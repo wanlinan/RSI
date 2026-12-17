@@ -56,8 +56,8 @@ AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一�
 | 项目 | 系统怎样利用上轮结果 | 团队报告的效果 |
 | --- | --- | --- |
 | [Google DeepMind · AlphaEvolve](docs/alphaevolve.md) | 把候选算法和实测成绩存入程序库，下一轮参考不同解法，改进矩阵分块策略 | 相关计算[提速 23%](https://deepmind.google/blog/alphaevolve-a-gemini-powered-coding-agent-for-designing-advanced-algorithms/)，Gemini 整体训练时间减少约 1% |
-| [OpenBMB · ForgeTrain](docs/forgetrain.md) | 对照参考数值检查新代码，再用性能记录定位下一处瓶颈 | 优化算子装回 MiniCPM4-0.5B 引擎后，算力利用率[从 41.66% 提高到 44.13%](https://arxiv.org/html/2609.13645v1#S4.SS2.SSS2) |
-| [小红书 RAI Studio · RedRSI-RL](docs/redrsi-rl.md) | 把冲突、失败和资源等待写进记录，调整下一轮的分工和测试流程 | Clip-Cov 实验中，固定初始流程每秒处理 8,610 个词元，持续调整流程达到 [11,560 个](https://github.com/redai-studio/RedRSI-RL#does-adapting-the-workflow-improve-throughput) |
+|** [OpenBMB · ForgeTrain](docs/forgetrain.md) **| 对照参考数值检查新代码，再用性能记录定位下一处瓶颈 | 优化算子装回 MiniCPM4-0.5B 引擎后，算力利用率[从 41.66% 提高到 44.13%](https://arxiv.org/html/2609.13645v1#S4.SS2.SSS2) |
+|** [小红书 RAI Studio · RedRSI-RL](docs/redrsi-rl.md)** | 把冲突、失败和资源等待写进记录，调整下一轮的分工和测试流程 | Clip-Cov 实验中，固定初始流程每秒处理 8,610 个词元，持续调整流程达到 [11,560 个](https://github.com/redai-studio/RedRSI-RL#does-adapting-the-workflow-improve-throughput) |
 | [Sakana AI 等 · Darwin Gödel Machine](docs/agents.md#dgm) | 智能体修改自己的编辑工具和检查步骤，改过的版本可以继续修改自己 | 80 轮搜索后，最佳版本在完整 Polyglot 编程题集上的通过率[从 14.2% 提高到 30.7%](https://arxiv.org/html/2505.22954v1#S4.SS4) |
 | [HyperAgents](docs/agents.md#hyperagents) | 把解决任务的程序和负责分析失败、提出改法的程序放在一起，两者都能被修改 | 机器人仿真中，固定由初始版本提出改法时得分为 0.213，允许自改并保留历史分支时为 [0.372](https://arxiv.org/html/2603.19461v1#S5.SS1) |
 
