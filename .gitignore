@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+runs/
+ASCEND_PROFILER_OUTPUT/
+*.log
+**/rank-*.json
+**/manifest.json
+**/argv.json
+**/profile-job/
+**/round-*/
