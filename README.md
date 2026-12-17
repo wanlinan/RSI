@@ -1,10 +1,53 @@
 # RSI 调研｜AI 怎样学会做下一轮实验
 
+## 实验跑完了，谁来决定下一步？
+
+逐轮交互时，Agent 每跑完一次实验，都要等人看报告、找原因、给出新指令。使用本仓库的 **Graph RSI** 时，人先设定优化目标、精度要求、显存上限和实验预算。**Agent 自己复盘并安排下一轮，人不用一直盯着实验。**
+
+```mermaid
+flowchart TB
+    subgraph rsi["Graph RSI 自动迭代"]
+        direction TB
+        R0["人设定目标、约束和预算"] --> R1["Agent 做优化，跑实验"]
+        R1 --> R2["系统验收并记录实验结果"]
+        R2 --> R3["Agent 总结经验，调整策略"]
+        R3 -->|自动开始下一轮| R1
+        R3 -->|达到停止条件| R4["人看报告，决定是否采用"]
+    end
+
+    subgraph manual["人逐轮指导"]
+        direction TB
+        M0["人给出目标和初始指令"] --> M1["Agent 做优化，跑实验"]
+        M1 --> M2["Agent 把实验结果交给人"]
+        M2 --> M3["人分析结果，决定下一步"]
+        M3 -->|人给出新指令| M1
+        M3 -->|决定结束| M4["人决定是否采用方案"]
+    end
+
+    classDef human fill:#FFF1D6,stroke:#C27A17,color:#60370A
+    classDef agent fill:#E1F3EB,stroke:#218564,color:#094E3B
+    classDef task fill:#EFF4FD,stroke:#6684AD,color:#203F6B
+    class M0,M3,M4,R0,R4 human
+    class M1,M2,R1,R2 task
+    class R3 agent
+    style manual fill:#FAFBFD,stroke:#B5C1D0,color:#213547
+    style rsi fill:#F3FBF7,stroke:#7DB8A3,color:#114D40
+    linkStyle default stroke:#738399,stroke-width:1.6px
+    linkStyle 3 stroke:#138561,stroke-width:2.5px
+    linkStyle 8 stroke:#AF6A10,stroke-width:2.5px
+```
+
+在[三轮模拟实验](docs/graph-rsi-agent.md#一次三轮离线演练)中，Codex 发现提前取回参数能缩短训练步时，但显存超限。它据此把预取预算降到原来的四分之一。第二轮步时仍为 95.95 毫秒，额外显存却从 1,536 MiB 降至 81.92 MiB。第三轮，Codex 保留了小预算预取，又尝试让梯度归约与计算重叠。
+
+预算用完、连续两轮实验无效，或没有值得验证的新想法时，Agent 停下来汇报。**人仍然决定是否采用方案。**
+
+## 从哪里开始
+
 **让 Codex 做下一轮实验**　打开 [Graph RSI 的 Agent 实践指南](docs/graph-rsi-agent.md)，使用仓库中的 [`$graph-rsi` Skill](.agents/skills/graph-rsi/SKILL.md)。Codex 分析性能证据、提出改动，也可以编写新的图优化 Pass。Python 负责运行训练、检查精度与显存并交错复测。
 
 **动手实验**　[HyperParallel 静态图 RSI 工具](docs/graph-rsi.md) 可以读取昇腾 prof、在 FX 图中发现重复计算和等待位置、生成新的图改写并做多轮验证。目标是在显存和精度约束下缩短训练步时。运行 `python -m graph_rsi demo --out runs/demo` 即可查看两轮模拟报告。当前已做 CPU 图改写和离线验证，八卡收益待实测。
 
-**一套训练程序越来越快，能说明负责优化它的 AI 也越来越厉害吗？**
+## 一套训练程序越来越快，能说明负责优化它的 AI 也越来越厉害吗？
 
 假设一个编程智能体连续三次尝试加速训练，终于找到了合适的通信参数。换一个模型，它又从头试起。我们知道第一套程序变快了，却还不知道这个智能体有没有进步。
 
