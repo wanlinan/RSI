@@ -5,6 +5,8 @@ from collections import Counter
 import json
 import math
 
+from .generated_passes import REGISTRY
+
 
 def baseline():
     return dict(fsdp_allgather_prefetch=False, fsdp_overlap_grad_reduce=False,
@@ -29,6 +31,8 @@ def _priority(prof, site):
     if site["kind"] == "sink":
         return prof["comm_fraction"] or 0
     names = _OPS.get(site["op"], set())
+    if site["kind"] in REGISTRY:
+        names = REGISTRY[site["kind"]].HOTSPOTS
     if site["kind"] == "commute":
         names = names | {"cast"}
     return sum(op["share"] for op in prof["ops"] if op["name"].lower().replace("_", "") in names)
@@ -41,7 +45,7 @@ def designs(prof, opportunities):
         weight = _priority(prof, site)
         if weight <= 0 or site["count"] <= 0:
             continue
-        limit = {"reuse": 64, "chain": 64, "sink": 32, "commute": min(64, site["count"])}[site["kind"]]
+        limit = {"reuse": 64, "chain": 64, "sink": 32}.get(site["kind"], min(64, site["count"]))
         span = min(limit, max(4, math.ceil(64 * weight)))
         rule = dict(kind=site["kind"], op=site["op"], span=span)
         if site["kind"] == "chain":
@@ -68,12 +72,19 @@ def validate_spec(spec):
         raise ValueError("搜索方案不在允许的静态图改动范围")
     for rule in spec["rules"]:
         if (not isinstance(rule, dict) or not isinstance(rule.get("op"), str)
+                or not isinstance(rule.get("kind"), str)
                 or type(rule.get("span")) is not int or not 1 <= rule["span"] <= 64):
             raise ValueError("改写规则的参数不合法")
         kind, op = rule.get("kind"), rule["op"]
+        fields = {"kind", "op", "span"}
+        if kind == "chain":
+            fields.add("pattern")
+        if set(rule) != fields:
+            raise ValueError("改写规则包含未知字段或缺少字段")
         if ((kind == "sink" and op == "_c10d_functional.wait_tensor.default")
                 or (kind == "commute" and op == "aten.index_select.default")
-                or (kind == "reuse" and op in _OPS)):
+                or (kind == "reuse" and op in _OPS)
+                or (kind in REGISTRY and op == REGISTRY[kind].OP)):
             continue
         pattern = rule.get("pattern")
         if (kind != "chain" or op not in _OPS or not isinstance(pattern, list)
@@ -158,7 +169,8 @@ def propose(prof, sites, state, tested, best, *, fixed=False):
     for r in generated:
         why = {"sink": "通信未覆盖，等待后移", "reuse": "消除重复计算", "commute": "在更小的张量上转换类型",
                "chain": "按图中发现的算子链合并重复计算"}
-        patches.append((dict(rules=[r]), f"{why[r['kind']]} {r['op']}，范围 {r['span']}",
+        action = why.get(r["kind"], "执行已注册的扩展 " + r["kind"])
+        patches.append((dict(rules=[r]), f"{action} {r['op']}，范围 {r['span']}",
                         .18 + _priority(prof, r) * .4))
     caps = (0.0, .0625) if tight else (.25, .0625)
     patches += [

@@ -4,11 +4,26 @@
 
 Graph RSI 的目标是**在训练量和数值对齐、每卡显存增幅受控的条件下，缩短一次参数更新的耗时**。它读取昇腾性能采样（prof），在 PyTorch FX 计算图上寻找可以改写的位置，组合自定义 Pass 和 HyperParallel 原生优化，再根据每次实验的结果安排下一次尝试。关闭 ACLGraph 时也能工作。
 
-这里的 RSI 指递归自我改进。一次成功的改写会成为下一次改图的起点，一次失败也会改变后续的搜索范围。当前系统能发现新的局部计算链、组合已有的改写方法并更新搜索记录。**改写算法和评分公式由开发者编写**，运行时不会让大模型自行编写 Python 或修改验收器。
+这里的 RSI 指递归自我改进。一次成功的改写会成为下一次改图的起点，一次失败也会改变下一次的选择。项目支持两种运行方式。
+
+| 方式 | 谁决定下一项改动 | 怎么开始 |
+| --- | --- | --- |
+| [Codex Agent + Skill](../docs/graph-rsi-agent.md) | Codex 查看采样和图结构，提出假设、编写新 Pass 并复盘 | 在仓库根目录使用 [`$graph-rsi`](../.agents/skills/graph-rsi/SKILL.md)，由 Codex 调用 `agent-init` 和 `agent-step` |
+| 内置自动搜索 | [策略代码](policy.py) 根据热点和历史成绩组合已有规则 | 用下方的 `demo` 或 `run` 命令 |
+
+两种方式共用实验和验收代码。Codex 工作在训练进程外，Python 不调用模型服务。提案只包含数据，新增 Python 算法通过源码和测试接入。每轮保存观测结果，工具不会修改模型权重来训练 Codex。
 
 > 已验证 Ascend CSV 解析、真实 PyTorch CPU 联合图改写，以及模拟环境中的多轮搜索和回退。八卡 NPU 训练尚未实跑，文中的模拟数字和 CPU 耗时均不能用来估算真机收益。
 
-## 先跑两轮，看第二轮为什么变了
+## 让 Codex 根据结果决定下一轮
+
+在 Codex 中打开 RSI 仓库根目录，直接给出任务。
+
+> 使用 $graph-rsi 做一次离线演练，最多测试三个候选。从参数预取开始，根据显存和步时结果调整下一轮，最后解释每次取舍。
+
+若当前会话没有显示 Skill，可让 Codex 读取 `.agents/skills/graph-rsi/SKILL.md` 后执行。打开 [三次实验实录与使用指南](../docs/graph-rsi-agent.md) 查看提案示例、失败复盘和新 Pass 开发方式。
+
+## 用内置策略跑两轮，看第二轮为什么变了
 
 以下命令都从 **RSI 仓库根目录**运行。如果当前在 `graph_rsi/`，先执行 `cd ..`。模拟实验只需要 Python 3.10 或更高版本。
 
@@ -88,7 +103,7 @@ python -m graph_rsi inspect --prof /data/ASCEND_PROFILER_OUTPUT --out runs/inspe
 
 ### 3. 从实际图结构生成改写规则
 
-[passes.py](passes.py) 实现了四类变换。[policy.py](policy.py) 中的 `designs()` 将热点和实际可改写位置配对，选择目标算子、匹配范围和计算链。
+[passes.py](passes.py) 实现四类基础变换，还能调用[已注册的扩展](generated_passes/)。[policy.py](policy.py) 中的 `designs()` 将热点和实际可改写位置配对，选择目标算子、匹配范围和计算链。
 
 | 规则 | 图上发生的变化 | 什么时候放弃 |
 | --- | --- | --- |
@@ -96,6 +111,7 @@ python -m graph_rsi inspect --prof /data/ASCEND_PROFILER_OUTPUT --out runs/inspe
 | `chain` | 沿输入向前追溯，匹配最多四个节点组成的重复表达式，移除冗余分支的私有节点 | 计算来源不同，遇到副作用或跨过前向、反向、重计算的边界 |
 | `sink` | 将 FSDP AllGather 或 ReduceScatter 的等待移到独立计算后，保持通信发起顺序 | 遇到第一个消费者、其他通信、写操作、未知操作或阶段边界 |
 | `commute` | 交换相邻的第 0 维索引与浮点类型转换，让更少的元素参与转换 | 形状或布局无法确认、中间结果有其他用户，或中间张量字节数没有减少 |
+| [`inverse_transpose`](generated_passes/inverse_transpose.py) | 消除相邻且互逆的两个转置视图，让后续纯计算直接读原输入 | 视图共享或逃逸，元数据、阶段、轴或步长不符合要求 |
 
 以两个分支重复执行 `Cast → Gather` 为例。直接比较两个索引节点时，它们的输入分别来自两次类型转换。`chain` 会继续向前检查，确认两条路径中的 `x` 和 `ids` 都指向同一个来源。
 

@@ -47,6 +47,42 @@ class CpuBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["rule"]["op"], "aten._to_copy.default")
         self.assertEqual(result["hits"], 1)
 
+    def test_inverse_transpose_joint_graph_and_full_gradient(self):
+        rng = torch.get_rng_state()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            result = benchmark(out, None, repeat=3, example="inverse_transpose")
+            self.assertEqual(json.loads((out / "cpu.json").read_text(encoding="utf-8")), result)
+        self.assertTrue(torch.equal(torch.get_rng_state(), rng))
+        self.assertEqual(result["profile_source"], "synthetic")
+        self.assertEqual(result["rule"]["kind"], "inverse_transpose")
+        self.assertTrue(result["loss_equal"] and result["grad_equal"])
+        self.assertEqual(result["checked_seeds"], [1337, 2026])
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["audit"]["edits"][0]["axes"], [0, 2])
+        self.assertNotEqual(result["audit"]["before"], result["audit"]["after"])
+        # The forward views disappear. Views that return the gradient are kept.
+        for name, count in (("baseline", 4), ("candidate", 2)):
+            self.assertEqual(result["code"][name].count("aten.transpose.int("), count)
+            samples = result["samples_ms"][name]
+            self.assertEqual(len(samples), 3)
+            self.assertTrue(all(ms > 0 for ms in samples))
+            self.assertEqual(result[name + "_ms"], median(samples))
+
+    def test_inverse_transpose_requires_matching_supplied_profile(self):
+        prof = dict(PROFILE, ops=[dict(name="TransposeV2", share=.2, us=12, count=3)])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            with self.assertRaises(ValueError):
+                benchmark(out, PROFILE, repeat=2, example="inverse_transpose")
+            with self.assertRaises(ValueError):
+                benchmark(out, PROFILE, repeat=2, example="unknown")
+            self.assertFalse((out / "cpu.json").exists())
+            result = benchmark(out, prof, repeat=2, example="inverse_transpose")
+        self.assertEqual(result["profile_source"], PROFILE["source"])
+        self.assertEqual(result["rule"]["op"], "aten.transpose.int")
+        self.assertEqual(result["hits"], 1)
+
     def test_never_report_noop_as_optimization(self):
         threads = torch.get_num_threads()
         with tempfile.TemporaryDirectory() as tmp:

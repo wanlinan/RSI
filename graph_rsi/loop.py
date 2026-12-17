@@ -9,11 +9,16 @@ from pathlib import Path
 from statistics import median
 import time
 
-from .demo import example_profile
 from .judge import MemoryViolation, evaluate, memory_check
 from .policy import baseline, designs, label, learn, propose, validate_spec
 from .profile import analyze
 from .report import render
+
+
+def source_hashes():
+    root = Path(__file__).parent
+    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(root.rglob("*.py"))}
 
 
 def save(path, data):
@@ -78,47 +83,55 @@ class Campaign:
         self.prof = prof
         self.demo = system.identity["backend"] == "simulation"
 
+    def manifest(self, replay=None):
+        return dict(contract=self.cfg, fixed=self.fixed, system=self.system.identity,
+                    source=source_hashes(), profile=self.prof, replay=replay)
+
+    def check_manifest(self, manifest):
+        dst = self.out / "manifest.json"
+        if dst.exists() and load(dst) != manifest:
+            raise ValueError("代码、环境、外部采样或实验规则发生变化，请另选目录")
+        if not dst.exists():
+            if any(p.name not in (".running", "check.log") for p in self.out.iterdir()):
+                raise ValueError("请使用空目录或已有实验目录")
+            save(dst, manifest)
+
     def run(self, cycles, replay=None):
         with lock(self.out):
-            files = sorted(Path(__file__).parent.glob("*.py"))
-            manifest = dict(contract=self.cfg, fixed=self.fixed, system=self.system.identity,
-                            source={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
-                            profile=self.prof, replay=replay)
-            dst = self.out / "manifest.json"
-            if dst.exists() and load(dst) != manifest:
-                raise ValueError("代码、环境、外部采样或实验规则发生变化，请另选目录")
-            if not dst.exists():
-                if any(p.name not in (".running", "check.log") for p in self.out.iterdir()):
-                    raise ValueError("请使用空目录或已有实验目录")
-                save(dst, manifest)
+            self.check_manifest(self.manifest(replay))
             statefile = self.out / "state.json"
             state = load(statefile) if statefile.exists() else {}
             for _ in range(cycles):
                 index = max((int(p.name[6:]) for p in self.out.glob("round-*")
                              if p.name[6:].isdigit()), default=0) + 1
-                self.folder = self.out / f"round-{index:04}"
-                self.folder.mkdir()
-                self.records = []
-                self.deadline = time.monotonic() + self.cfg["budget_s"]
-                self.profile = None
-                self.reference = None
-                self.bases = []
-                save(self.folder / "policy-in.json", state)
-                try:
-                    self.system.check(self.remaining())
-                    result = self.search(state, replay)
-                except (Exception, KeyboardInterrupt) as exc:
-                    self.finish(dict(status="aborted", reason=str(exc) or "实验中断", spec=None))
-                    raise
-                self.finish(result)
-                save(self.folder / "policy-out.json", state)
-                save(statefile, state)
+                result = self.run_round(index, state, replay)
                 if result["status"] == "stopped":
                     break
             return result
 
+    def run_round(self, index, state, replay=None):
+        self.folder = self.out / f"round-{index:04}"
+        self.folder.mkdir()
+        self.records = []
+        self.deadline = time.monotonic() + self.cfg["budget_s"]
+        self.profile = None
+        self.reference = None
+        self.bases = []
+        save(self.folder / "policy-in.json", state)
+        try:
+            self.system.check(self.remaining())
+            result = self.search(state, replay)
+        except (Exception, KeyboardInterrupt) as exc:
+            self.finish(dict(status="aborted", reason=str(exc) or "实验中断", spec=None))
+            raise
+        self.finish(result)
+        save(self.folder / "policy-out.json", state)
+        save(self.out / "state.json", state)
+        return result
+
     def finish(self, result):
         result["simulation"] = self.demo
+        result["source"] = source_hashes()
         result["limits"] = {k: self.cfg[k] for k in ("memory_slack", "memory_mib", "min_gain")}
         save(self.folder / "decision.json", result)
         (self.folder / "report.md").write_text(
@@ -158,6 +171,8 @@ class Campaign:
                 record["memory"] = memory_check(record["metrics"], self.bases, self.cfg)
                 record["gain"] = 1 - record["metrics"]["step_ms"] / self.base_ms
         except (ValueError, RuntimeError, FileNotFoundError) as error:
+            if isinstance(error, MemoryViolation):
+                record["memory"] = error.metrics
             record["status"] = ("memory" if isinstance(error, MemoryViolation) else
                                 "no_effect" if isinstance(error, NoEffect) else "invalid")
             record["reason"] = str(error)
@@ -170,32 +185,37 @@ class Campaign:
             raise RuntimeError("基线无效，" + record["reason"])
         return record
 
-    def search(self, state, replay=None):
+    def profile_for(self, state, target):
+        return self.collect_profile(target)
+
+    def collect_profile(self, target, name="profile-job"):
+        # Never mix profiled runs with timed baseline or acceptance data.
+        path = self.folder / name
+        self.launch(path, target, profiling=True)
+        ranks = [load(path / f"rank-{i}.json") for i in range(self.cfg["world_size"])]
+        for i, rank in enumerate(ranks):
+            steps = rank["steps"]
+            if (rank["rank"] != i or rank["world_size"] != len(ranks) or rank["spec"] != target
+                    or [s["step"] for s in steps] != list(range(1, self.cfg["warmup"] + 3))):
+                raise ValueError(f"采样任务 rank {i} 的配置或训练步数不符")
+            if target["aclgraph_mode"] == "static" and any(
+                    s["captures"] or s["replays"] <= 0 for s in steps[-2:]):
+                raise ValueError("采样时未进入稳定回放")
+        verify_edits(ranks, target)
+        # Some runtime versions aggregate multiple steps into one CSV
+        # row. Worker completion above is the authoritative step count.
+        return analyze(path / "profile" / "rank_0")
+
+    def prepare(self, state, replay=None):
         prev = state.get("champion") if not self.fixed else None
         if replay:
             self.profile = dict(source="recheck", ops=[], steps=0, comm_fraction=None)
         elif self.prof:
             self.profile = self.prof
         elif self.demo:
-            self.profile = example_profile()
+            self.profile = self.system.default_profile()
         else:
-            # Never mix profiled runs with timed baseline or acceptance data.
-            path = self.folder / "profile-job"
-            target = prev or baseline()
-            self.launch(path, target, profiling=True)
-            ranks = [load(path / f"rank-{i}.json") for i in range(self.cfg["world_size"])]
-            for i, rank in enumerate(ranks):
-                steps = rank["steps"]
-                if (rank["rank"] != i or rank["world_size"] != len(ranks) or rank["spec"] != target
-                        or [s["step"] for s in steps] != list(range(1, self.cfg["warmup"] + 3))):
-                    raise ValueError(f"采样任务 rank {i} 的配置或训练步数不符")
-                if target["aclgraph_mode"] == "static" and any(
-                        s["captures"] or s["replays"] <= 0 for s in steps[-2:]):
-                    raise ValueError("采样时未进入稳定回放")
-            verify_edits(ranks, target)
-            # Some runtime versions aggregate multiple steps into one CSV
-            # row. Worker completion above is the authoritative step count.
-            self.profile = analyze(path / "profile" / "rank_0")
+            self.profile = self.profile_for(state, prev or baseline())
         save(self.folder / "profile.json", self.profile)
         for _ in range(2):
             row = self.trial("base", baseline(), "未调优的联合图", control=True)
@@ -203,13 +223,17 @@ class Campaign:
         times = [b["step_ms"] for b in self.bases]
         self.base_ms = median(times)
         self.gate = max(self.cfg["min_gain"], variation(*times))
+        if not replay:
+            sites = self.reference[0]["audit"]["opportunities"]
+            save(self.folder / "designs.json", dict(sites=sites, rules=designs(self.profile, sites)))
+
+    def search(self, state, replay=None):
+        self.prepare(state, replay)
         if replay:
             save(self.folder / "designs.json", dict(replaying=replay))
             return self.confirm(replay)
         sites = self.reference[0]["audit"]["opportunities"]
-        save(self.folder / "designs.json", dict(sites=sites, rules=designs(self.profile, sites)))
         best, tried, failures = None, [], 0
-        state["champion"] = prev
         for _ in range(self.cfg["candidates"]):
             plan = propose(self.profile, sites, state, tried, best and best["spec"], fixed=self.fixed)
             if plan is None:
@@ -233,20 +257,24 @@ class Campaign:
                         if not any(label(s) == label(p) for p in sites):
                             sites = [*sites, s]
         state["champion"] = None
-        if not best or best["gain"] <= self.gate:
-            return dict(status="baseline", spec=baseline(), gate=self.gate, reason="初筛收益未超过基线波动与最低门槛")
-        result = self.confirm(best["spec"])
-        if not self.fixed:
+        result = self.decide(best)
+        if best and not self.fixed:
             if result["status"] == "accepted":
                 state["champion"] = best["spec"]
                 learn(state, best["spec"], "ok", result["gain"])
-            else:
-                learn(state, best["spec"], result.get("failure", "regression"))
+            elif "failure" in result:
+                learn(state, best["spec"], result["failure"])
         return result
+
+    def decide(self, best):
+        if not best or best["gain"] <= self.gate:
+            return dict(status="baseline", spec=baseline(), gate=self.gate, reason="初筛收益未超过基线波动与最低门槛")
+        return self.confirm(best["spec"])
 
     def confirm(self, spec):
         windows = []
         failed = None
+        failure_details = {}
         for n in (1, 2):
             def control():
                 return self.trial(f"control-{n}", baseline(), "交错复测基线", control=True)["metrics"]
@@ -257,6 +285,8 @@ class Campaign:
                 row = self.trial(f"confirm-{n}", spec, "独立重启复测初筛冠军")
                 if row["status"] != "ok":
                     failed = (row["status"], row["reason"])
+                    if row["status"] == "memory":
+                        failure_details["failed_memory"] = row["memory"]
                     break
                 candidates.append(row["metrics"])
             if failed:
@@ -268,6 +298,7 @@ class Campaign:
                 mem = [memory_check(m, pair, self.cfg) for m in candidates]
             except MemoryViolation as err:
                 failed = ("memory", str(err))
+                failure_details["failed_memory"] = err.metrics
                 break
             base_ms = median(m["step_ms"] for m in pair)
             step_ms = median(m["step_ms"] for m in candidates)
@@ -280,6 +311,6 @@ class Campaign:
                 break
         if failed:
             return dict(status="baseline", spec=baseline(), gate=self.gate, windows=windows,
-                        failure=failed[0], reason=failed[1])
+                        failure=failed[0], reason=failed[1], **failure_details)
         return dict(status="accepted", spec=deepcopy(spec), gate=self.gate, windows=windows,
                     gain=min(w["gain"] for w in windows), reason="两组复测均通过，取较小的步时降幅")

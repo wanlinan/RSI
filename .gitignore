@@ -9,4 +9,10 @@ ASCEND_PROFILER_OUTPUT/
 **/manifest.json
 **/argv.json
 **/profile-job/
+**/next-profile-job/
 **/round-*/
+**/context.json
+**/proposal.json
+**/state.json
+**/inspection.json
+**/cpu.json

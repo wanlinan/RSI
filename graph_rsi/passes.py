@@ -8,6 +8,9 @@ from __future__ import annotations
 from collections import Counter
 import hashlib
 
+from .evidence import graph_summary
+from .generated_passes import REGISTRY
+
 # Exact ATen overloads. Never infer equivalence from a substring in a kernel name.
 _REUSE = {
     "aten.index_select.default", "aten._to_copy.default", "aten.gather.default",
@@ -217,6 +220,10 @@ def _inventory(gm):
     chains = Counter(tuple(pattern) for *_, pattern in _chains(gm, 64))
     sites.extend(dict(kind="chain", op=p[-1], pattern=list(p), count=n)
                  for p, n in chains.most_common(32))
+    for kind, extension in sorted(REGISTRY.items()):
+        count = extension.count(gm)
+        if count:
+            sites.append(dict(kind=kind, op=extension.OP, count=count))
     return sites
 
 
@@ -256,6 +263,12 @@ def _apply(gm, rule, edits):
                 break
             _exchange(a, b, src, ids)
             note(a, b, saved_intermediate_bytes=saved)
+    elif kind in REGISTRY and op == REGISTRY[kind].OP:
+        before = _fingerprint(gm)
+        changed = REGISTRY[kind].apply(gm, span, note)
+        if (type(changed) is not int or not 0 <= changed == hits <= span
+                or bool(changed) != (before != _fingerprint(gm))):
+            raise ValueError("扩展 Pass 的实际改动与审计记录不符")
     else:
         raise ValueError("不支持的改写类型或算子")
     return hits
@@ -278,7 +291,7 @@ class ProfilePass:
         gm = graph_module
         info = self.audit
         keys = ("fsdp_prefetch", "fsdp_grad_overlap", "fsdp_ag_bucketing", "fsdp_rs_bucketing")
-        info.update(before=_fingerprint(gm), opportunities=_inventory(gm),
+        info.update(before=_fingerprint(gm), opportunities=_inventory(gm), graph=graph_summary(gm),
                     native={k: gm.meta[k] for k in keys if k in gm.meta}, edits=[], hits=[])
         for rule in self.rules:
             hits = _apply(gm, rule, info["edits"])

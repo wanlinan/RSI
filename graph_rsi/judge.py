@@ -12,6 +12,10 @@ MIB = 1 << 20
 class MemoryViolation(ValueError):
     """A valid measurement exceeded a memory budget."""
 
+    def __init__(self, message, metrics):
+        super().__init__(message)
+        self.metrics = metrics
+
 
 def _require(condition, message):
     if not condition:
@@ -147,6 +151,7 @@ def memory_check(metrics, baselines, contract):
                  "已分配显存峰值大于预留显存峰值")
 
     result = {"max_extra_mib": 0.0}
+    violations = []
     for key in ("allocated", "reserved"):
         growth = []
         for rank, peak in enumerate(metrics[key]):
@@ -154,11 +159,15 @@ def memory_check(metrics, baselines, contract):
             extra = (peak - base) / MIB
             ratio = (peak - base) / base
             if ratio > slack or extra > cap:
-                raise MemoryViolation(
-                    f"rank {rank} {key} 显存超限，增加 {ratio:.3%}、{extra:.3f} MiB，"
-                    f"上限 {slack:.3%}、{cap:g} MiB"
-                )
+                violations.append(dict(rank=rank, metric=key, growth=ratio, extra_mib=extra))
             growth.append(ratio)
             result["max_extra_mib"] = max(result["max_extra_mib"], extra)
         result[key + "_growth"] = max(growth)
+    if violations:
+        first = violations[0]
+        raise MemoryViolation(
+            f"rank {first['rank']} {first['metric']} 显存超限，增加 {first['growth']:.3%}、"
+            f"{first['extra_mib']:.3f} MiB，上限 {slack:.3%}、{cap:g} MiB",
+            dict(result, violations=violations),
+        )
     return result

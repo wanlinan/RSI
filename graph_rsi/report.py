@@ -14,6 +14,11 @@ def render(decision, rows, profile, cfg):
     lines += [f"**{status[decision['status']]}**　{decision['reason']}", ""]
     if "gain" in decision:
         lines += [f"两组复测中较小的稳态步时降幅为 **{decision['gain']:.2%}**。", ""]
+    if "promoted" in decision:
+        best = decision["best_round"] or "暂无"
+        action = "已更新最佳方案" if decision["promoted"] else "本轮未更新最佳方案"
+        lines += [f"{action}，当前最佳轮次为 {best}。"
+                  "查看 [Codex 提案](proposal.json) 和 [实验反馈](feedback.json)。", ""]
     lines += [f"逐卡已分配与预留峰值的增幅均须同时满足 ≤ {cfg['memory_slack']:.2%}"
               f" 和 ≤ {cfg['memory_mib']:g} MiB。前 {cfg['warmup']} 步不计入稳态，全部步骤核对数值。", ""]
     if profile and profile.get("source") != "recheck":

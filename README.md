@@ -1,5 +1,7 @@
 # RSI 调研｜AI 怎样学会做下一轮实验
 
+**让 Codex 做下一轮实验**　打开 [Graph RSI 的 Agent 实践指南](docs/graph-rsi-agent.md)，使用仓库中的 [`$graph-rsi` Skill](.agents/skills/graph-rsi/SKILL.md)。Codex 分析性能证据、提出改动，也可以编写新的图优化 Pass。Python 负责运行训练、检查精度与显存并交错复测。
+
 **动手实验**　[HyperParallel 静态图 RSI 工具](docs/graph-rsi.md) 可以读取昇腾 prof、在 FX 图中发现重复计算和等待位置、生成新的图改写并做多轮验证。目标是在显存和精度约束下缩短训练步时。运行 `python -m graph_rsi demo --out runs/demo` 即可查看两轮模拟报告。当前已做 CPU 图改写和离线验证，八卡收益待实测。
 
 **一套训练程序越来越快，能说明负责优化它的 AI 也越来越厉害吗？**

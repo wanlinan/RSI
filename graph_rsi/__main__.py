@@ -7,8 +7,8 @@ from pathlib import Path
 import sys
 
 from .ascend import Ascend
-from .demo import Demo, example_profile
-from .loop import Campaign, load, save
+from .demo import Demo
+from .loop import Campaign, load, save, source_hashes
 from .profile import analyze
 
 
@@ -35,11 +35,13 @@ def cli(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, help_text in (("inspect", "分析单卡 Ascend CSV"), ("cpu", "在真实 CPU FX 示例图上验证改写"),
                             ("demo", "模拟八卡实验，验证闭环"), ("check", "检查八卡环境"),
+                            ("agent-init", "创建 Codex 实验，采样并测量两次原图基线"),
+                            ("agent-step", "验证并执行一份 Codex 提案，更新下一轮上下文"),
                             ("run", "在已分配的八卡上优化 DSV4.1 联合图"),
                             ("verify", "独立复测已验收的真机方案")):
         s = sub.add_parser(name, help=help_text)
         s.add_argument("--out", type=Path, required=True)
-        if name not in ("check", "verify"):
+        if name not in ("check", "verify", "agent-step"):
             s.add_argument("--prof", type=Path, required=name == "inspect", help="单次单卡 ASCEND_PROFILER_OUTPUT")
         if name in ("run", "check", "verify"):
             s.add_argument("--repo", type=Path, required=True, help="HyperParallel checkout")
@@ -47,18 +49,31 @@ def cli(argv=None):
             s.add_argument("--decision", type=Path, required=True)
         if name == "cpu":
             s.add_argument("--repeat", type=int, default=24)
-        if name == "demo":
-            s.add_argument("--scenario", choices=["normal", "memory", "quality", "noop", "flat", "regression"],
-                           default="normal")
+            s.add_argument("--example", choices=["reuse", "inverse_transpose"], default="reuse")
+        if name in ("agent-init", "agent-step"):
+            s.add_argument("--repo", type=Path, help="仅在真机实验中指定 HyperParallel 仓库，省略时为离线模拟")
+        if name == "agent-step":
+            s.add_argument("--proposal", required=True, type=Path, help="包含本次 context_id 的 JSON 提案")
+        if name == "agent-init":
+            s.add_argument("--max-rounds", type=int, default=3, help="候选总数，不含初始化")
+            s.add_argument("--experience", type=Path, help="旧 Agent 实验目录，只参考已记录的经验")
+        if name in ("demo", "agent-init"):
+            s.add_argument("--scenario", choices=["normal", "memory", "quality", "noop", "flat", "regression", "transpose"],
+                           default="normal" if name == "demo" else None)
         if name in ("run", "demo"):
             s.add_argument("--cycles", type=int, default=2 if name == "demo" else 1)
             s.add_argument("--fixed", action="store_true", help="禁用反馈和跨轮记忆，使用固定次序")
-            for k in ("candidates", "memory_slack", "memory_mib", "min_gain", "timeout_s", "budget_s"):
+            s.add_argument("--candidates", default=DEFAULT["candidates"], type=int, help="每轮初筛数量")
+        if name in ("run", "demo", "agent-init"):
+            for k in ("memory_slack", "memory_mib", "min_gain", "timeout_s", "budget_s"):
                 s.add_argument("--" + k.replace("_", "-"), default=DEFAULT[k], type=type(DEFAULT[k]),
                                help=f"默认 {DEFAULT[k]}")
     args = p.parse_args(argv)
     out = args.out.resolve()
     prof = analyze(args.prof) if getattr(args, "prof", None) else None
+    if args.cmd in ("agent-init", "agent-step"):
+        from .agent.controller import initialize, step
+        return initialize(args, out, DEFAULT, prof) if args.cmd == "agent-init" else step(args, out, DEFAULT)
     if args.cmd == "inspect":
         out.mkdir(parents=True, exist_ok=True)
         save(out / "inspection.json", prof)
@@ -69,7 +84,7 @@ def cli(argv=None):
         return 0
     if args.cmd == "cpu":
         from .cpu import benchmark
-        r = benchmark(out, prof or example_profile(), args.repeat)
+        r = benchmark(out, prof, args.repeat, example=args.example)
         print(r["scope"])
         print(f"{r['rule']} 命中 {r['hits']} 处，{r['baseline_ms']:.3f} → {r['candidate_ms']:.3f} ms，"
               f"降幅 {r['gain']:.2%}。损失与完整梯度一致。")
@@ -83,6 +98,8 @@ def cli(argv=None):
         old = load(args.decision)
         if not isinstance(old, dict) or old.get("simulation") is not False or old.get("status") != "accepted":
             raise ValueError("只允许复测已验收的真机方案")
+        if "source" in old and old["source"] != source_hashes():
+            raise ValueError("复测需使用原实验版本的代码和 Pass")
         spec = old.get("spec")
         validate_spec(spec)
         cfg = recheck_config(old)
