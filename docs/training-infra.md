@@ -8,6 +8,8 @@
 
 ## 1. HyperInfraRSI 如何在 HyperParallel 上做实验？
 
+想沿着源码看一次完整实验，可以读[目标、Skill、实验循环与经验回写](hyperinfrarsi.md)。其中还分析了[如何为 `graph_trainer` 增加静态图 Pass](hyperinfrarsi.md#graph)，并用离线实验验证了显存约束应该放在哪里。
+
 **核心实现已公开。** 在 HyperParallel 官方仓库的 [`.agent/` 目录](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/AGENTS.md)里可以直接读到论文对应的 Skill、Python 控制器和经验库。以下链接固定到核对过的版本 `9e748be`。项目的[中文设计说明](https://github.com/mindspore-ai/hyper-parallel/issues/1519)介绍了各环节怎样协作。
 
 | 想查什么 | 从哪份源码开始 |

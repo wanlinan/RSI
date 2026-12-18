@@ -120,6 +120,8 @@ AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一�
 
 **想让 Agent 优化训练框架？** [训练性能调优的目标和 Skill 怎么写](docs/training-infra.md)解释了为什么 MFU 提高时，吞吐量仍可能下降。文中对照 HyperInfraRSI、TorchTitan 和 ATTUNE，给出了 Codex 任务模板和三次离线实验。
 
+**想看实验经验怎样写回代码？** [HyperInfraRSI 源码拆解](docs/hyperinfrarsi.md)追踪一次训练实验，解释 Agent 怎样选改动、怎样处理失败，以及怎样把有效的检查方法留给下一轮。文末附 HyperParallel 静态图扩展方案和离线验证。
+
 ## 本仓库的实践示例
 
 想自己动手，可以从 [Agent 实验指南](docs/graph-rsi-agent.md) 或 [对照实验设计](docs/experiment.md) 开始。[HyperParallel 静态图优化工具](graph_rsi/README.md) 和配套 [Skill](.agents/skills/graph-rsi/SKILL.md) 演示了如何让实验反馈影响下一轮决策。已完成离线演练和 CPU 图改写验证，八卡训练收益仍待实测。
