@@ -1,6 +1,6 @@
 # ForgeTrain 怎样让 Agent 一轮轮给训练提速？
 
-[返回总览](../README.md) · [对照阅读 RedRSI-RL](redrsi-rl.md) · [直接看 HyperParallel 的例子](#hyperparallel)
+[返回总览](../README.md) · [对照阅读 RedRSI-RL](redrsi-rl.md) · [看提示词示例](#prompts) · [直接看 HyperParallel 的例子](#hyperparallel)
 
 多张卡一起训练，每一步要花 **346 毫秒**。其中有 **18 毫秒**，梯度已经算完了，卡还在等数据传完。假如你是负责改代码的智能体（Agent），下一轮改什么？
 
@@ -62,6 +62,52 @@ flowchart TD
 启动时的 `new-looptask` Skill 像一份开实验前的操作手册。它指导 Agent 问清用什么模型和数据、在哪台机器上跑、拿什么作对照、如何验收等，再把答案写入七类 TOML 配置，探测环境并启动任务。[同步脚本](https://github.com/OpenBMB/ForgeTrain/blob/e3aa406ac565ae45832666ffcf90fcf75969f8bb/scripts/sync_skills.py#L24-L48)把同一份手册分发给 Cursor 和 Claude Code。
 
 那实验结果会改写这份手册吗？**论文能确认的是实验反馈会改变下一轮开发 Agent 看到的信息。** [仓库的忽略清单](https://github.com/OpenBMB/ForgeTrain/blob/e3aa406ac565ae45832666ffcf90fcf75969f8bb/.gitignore#L59-L70)列出本地性能记录 `perf_log.md`、改进建议 `recommendation.md` 和审查记录 `review.md`。[公开版本的 README](https://github.com/OpenBMB/ForgeTrain/blob/e3aa406ac565ae45832666ffcf90fcf75969f8bb/README.md#L200-L208)仍将完整 Harness 标为待发布，启动 Skill 原文也未随该版本提供。因此看不到循环如何逐行拼接提示词，也没有证据说明每轮会重写 `SKILL.md`。
+
+<a id="prompts"></a>
+
+### 提示词怎么写？用同一次实验看开发和审查的区别
+
+ForgeTrain 公开了一份[可以直接交给编程 Agent 的提示词](https://github.com/OpenBMB/ForgeTrain/blob/e3aa406ac565ae45832666ffcf90fcf75969f8bb/README_zh.md#L80-L107)。它把“帮我把训练跑起来”拆得很具体。先指定要读的引擎说明，再检查环境和导入，最后用 GSM8K 数据跑 5 步，报告损失值、每步耗时和算力利用率。这个例子教 Agent **怎么跑一次已有的训练程序**。
+
+要让 Agent 接着改代码，还得告诉它**这轮发现了什么、允许改什么、改完拿什么证明有效**。[仓库注释](https://github.com/OpenBMB/ForgeTrain/blob/e3aa406ac565ae45832666ffcf90fcf75969f8bb/.gitignore#L59-L70)提到了开发提示文件 `prompt/develop_prompt/torch/stage1.md`，但没有附上正文。下面三段是依据[论文中的分工](https://arxiv.org/html/2609.13645v1#S3.SS2)和[梯度通信实现](https://github.com/OpenBMB/ForgeTrain/blob/e3aa406ac565ae45832666ffcf90fcf75969f8bb/exports/train_engine_0.5B/src/training_engine_tensor/nccl.py#L504-L518)写的教学示例，均非官方原文或运行日志。
+
+**第一段交给开发 Agent。** 给出测量结果和限制，让它自己提出可验证的改法。
+
+```text
+你负责优化多卡训练中的梯度通信。本轮从上次通过验收的版本开始。
+每步约 346 毫秒，其中约 18 毫秒在等各卡交换梯度。
+
+请查清通信为什么要等到反向计算结束后才开始。
+能否在某一组梯度算完时就先传，让传输与后续计算同时进行？
+只修改候选实现。保持训练量、参考程序、计时范围和验收规则不变。
+
+交付代码差异和测试。说明哪段等待有望缩短、哪些结果必须保持一致，
+以及怎样从新的性能记录判断这个猜想是否成立。
+```
+
+**第二段交给审查 Agent。** 它拿到的是候选改动和测量证据，尤其要防止异步通信把耗时藏到计时区间外。
+
+```text
+请对照原版和候选版，检查代码差异、通信时间线和原始计时记录。
+每个参数的梯度是否都传了，是否恰好传了一次？
+优化器使用梯度前，所有相关通信是否已经完成？
+新版有没有把等待挪到计时结束之后，或者减少训练量？
+
+逐项给出证据。发现问题时指出具体位置和复查方法。
+缺少证据的项目标为待核实，不要根据开发者的结论直接判定通过。
+```
+
+**第三段是下一轮开发 Agent 收到的新信息。** 假设审查发现计时提前结束，程序退回上一版，下一轮就可以这样写。
+
+```text
+上轮未通过。候选版在记下结束时间之后才等待最后一组通信完成。
+因此两版的计时范围不同，暂时无法判断分组方案是否有效。
+
+从上次通过的版本重新试验。保留分组传输这个假设，
+确保候选在同一计时区间内完成全部工作，再比较整步耗时。
+```
+
+这里的计时问题是假设的反例。下一节会沿源码还原有记录可查的改动。两种情况下，开发职责和验收要求都可以沿用，**每轮需要换掉的是起点、证据和待验证的问题**。至于最终是否达标，仍由 Harness 根据实测结果判定。想看控制器具体如何填入这些信息，可以对照 [RedRSI-RL 公开的提示词模板](redrsi-rl.md#prompts)。
 
 <a id="buckets"></a>
 
