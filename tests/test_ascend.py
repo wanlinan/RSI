@@ -40,7 +40,8 @@ class LaunchTest(unittest.TestCase):
                         WIKITEXT_TRAIN_FILE=str(self.data), ENGRAM_ASSETS_FILE="",
                         ASCEND_RT_VISIBLE_DEVICES="8,9,10,11,12,13,14,15", LOCAL_RANK="")
         yaml = SimpleNamespace(safe_load=lambda _: {"model": {"config_overrides": {"num_hidden_layers": 4}}})
-        for ctx in (patch.dict(os.environ, self.env), patch.dict(sys.modules, yaml=yaml),
+        # Clearing/restoring the real Windows environment drops empty Git config values.
+        for ctx in (patch.object(os, "environ", {**os.environ, **self.env}), patch.dict(sys.modules, yaml=yaml),
                     patch.object(sys, "platform", "linux"), patch.object(ascend.platform, "node", return_value="test"),
                     patch.object(ascend.metadata, "version", return_value="fake"),
                     patch.object(subprocess, "check_output", side_effect=lambda cmd, **kw:

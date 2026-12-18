@@ -124,4 +124,6 @@ AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一�
 
 ## 本仓库的实践示例
 
+[从一次失败到下一轮少跑一次实验](docs/graph-rsi-hyperinfra.md)记录了一个完整的 RSI 闭环。Agent 从性能采样设计改写，HyperInfraRSI 复测并记录经验。第二个任务读取这份经验，直接避开已知会超限的方案。
+
 想自己动手，可以从 [Agent 实验指南](docs/graph-rsi-agent.md) 或 [对照实验设计](docs/experiment.md) 开始。[HyperParallel 静态图优化工具](graph_rsi/README.md) 和配套 [Skill](.agents/skills/graph-rsi/SKILL.md) 演示了如何让实验反馈影响下一轮决策。已完成离线演练和 CPU 图改写验证，八卡训练收益仍待实测。

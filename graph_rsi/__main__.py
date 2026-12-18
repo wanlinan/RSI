@@ -33,6 +33,8 @@ def recheck_config(decision):
 def cli(argv=None):
     p = argparse.ArgumentParser(description="HyperParallel 静态图实验与基于 prof 的 FX 改写")
     sub = p.add_subparsers(dest="cmd", required=True)
+    from .infra import campaign
+    campaign.arguments(sub)
     for name, help_text in (("inspect", "分析单卡 Ascend CSV"), ("cpu", "在真实 CPU FX 示例图上验证改写"),
                             ("demo", "模拟八卡实验，验证闭环"), ("check", "检查八卡环境"),
                             ("agent-init", "创建 Codex 实验，采样并测量两次原图基线"),
@@ -69,6 +71,8 @@ def cli(argv=None):
                 s.add_argument("--" + k.replace("_", "-"), default=DEFAULT[k], type=type(DEFAULT[k]),
                                help=f"默认 {DEFAULT[k]}")
     args = p.parse_args(argv)
+    if args.cmd == "infra":
+        return campaign.execute(args)
     out = args.out.resolve()
     prof = analyze(args.prof) if getattr(args, "prof", None) else None
     if args.cmd in ("agent-init", "agent-step"):

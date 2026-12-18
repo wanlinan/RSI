@@ -1,5 +1,7 @@
 # HyperInfraRSI 源码拆解｜从一次训练实验到下一条优化规则
 
+> **配套实现**　[从 prof 设计 Pass，跑通 HyperInfraRSI 离线闭环](graph-rsi-hyperinfra.md)。已经接通原生控制器、联合图改写和经验回写。本文保留当时的源码分析和多卡扩展设计。第六节的多通信等待调度仍待验证。
+
 [返回总览](../README.md) · [目标](#goal) · [Skill 分工](#skills) · [实验循环](#loop) · [经验回写](#learn) · [静态图扩展](#graph) · [首轮实验](#first) · [离线复现](#test)
 
 假设 Agent 试了一个图优化，训练快了 6%，但第 7 张卡显存多用了 2 GiB。下一轮应该从哪个版本出发？这次失败能留下什么？

@@ -1,5 +1,7 @@
 # 用 Codex 和 Skill 优化 HyperParallel 静态图
 
+> 使用 HyperInfraRSI 原生实验循环和跨任务经验时，请看 [`infra` 离线指南](graph-rsi-hyperinfra.md)。本文介绍保留的 `agent-*` 命令，两套目录与提案格式独立。
+
 目标是缩短一次参数更新的耗时，同时保证训练量、数值和逐卡显存满足验收条件。**Codex 在训练进程外做决策。** 它读取本地实验结果、查看源码、提出下一次改动。Python 工具只执行这一份提案，再把实验结果交还给 Codex。无需在训练节点配置额外的模型 API。
 
 ## 在 Codex 中开始

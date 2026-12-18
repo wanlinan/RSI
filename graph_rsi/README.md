@@ -4,14 +4,17 @@
 
 Graph RSI 的目标是**在训练量和数值对齐、每卡显存增幅受控的条件下，缩短一次参数更新的耗时**。它读取昇腾性能采样（prof），在 PyTorch FX 计算图上寻找可以改写的位置，组合自定义 Pass 和 HyperParallel 原生优化，再根据每次实验的结果安排下一次尝试。关闭 ACLGraph 时也能工作。
 
-这里的 RSI 指递归自我改进。一次成功的改写会成为下一次改图的起点，一次失败也会改变下一次的选择。项目支持两种运行方式。
+这里的 RSI 指递归自我改进。一次成功的改写会成为下一次改图的起点，一次失败也会改变下一次的选择。
 
 | 方式 | 谁决定下一项改动 | 怎么开始 |
 | --- | --- | --- |
+| [HyperInfraRSI 离线闭环](../docs/graph-rsi-hyperinfra.md) | Codex 或内置规划器按采样和真实联合图合成新规则，上游控制器判分、复测并积累经验 | 准备 HyperParallel `6c7d546` 后，用 `infra run` 全自动运行，或用 `infra init` 和 `infra step` 逐轮提案 |
 | [Codex Agent + Skill](../docs/graph-rsi-agent.md) | Codex 查看采样和图结构，提出假设、编写新 Pass 并复盘 | 在仓库根目录使用 [`$graph-rsi`](../.agents/skills/graph-rsi/SKILL.md)，由 Codex 调用 `agent-init` 和 `agent-step` |
 | 内置自动搜索 | [策略代码](policy.py) 根据热点和历史成绩组合已有规则 | 用下方的 `demo` 或 `run` 命令 |
 
-两种方式共用实验和验收代码。Codex 工作在训练进程外，Python 不调用模型服务。提案只包含数据，新增 Python 算法通过源码和测试接入。每轮保存观测结果，工具不会修改模型权重来训练 Codex。
+Codex 工作在训练进程外，Python 不调用模型服务。提案只包含数据。要新增规则语言以外的 Python 算法，通过源码和测试接入。每轮保存观测结果，工具不会修改模型权重来训练 Codex。
+
+如果你想验证“上一次失败怎样改变下一次实验”，优先看 [HyperInfraRSI 离线实录](../docs/graph-rsi-hyperinfra.md)。它使用独立的控制器、实验目录和经验库。以下章节保留原有的 `agent-*`、`demo`、`run` 用法。
 
 > 已验证 Ascend CSV 解析、真实 PyTorch CPU 联合图改写，以及模拟环境中的多轮搜索和回退。八卡 NPU 训练尚未实跑，文中的模拟数字和 CPU 耗时均不能用来估算真机收益。
 
