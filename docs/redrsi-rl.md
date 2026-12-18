@@ -6,35 +6,17 @@
 
 小红书 RAI Studio 的 [RedRSI-RL](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/docs/RedRSI-RL_Technical_Report.pdf#page=6) 会同时看两张成绩单。**第一张给训练程序打分，决定哪版代码留下。第二张给实验过程打分，决定下一轮谁改哪里、先跑什么测试。** 相比 [ForgeTrain](forgetrain.md)，这里多了一条会改变实验流程的回路。
 
-```mermaid
-flowchart LR
-    A["① 制订计划"] --> B["② 分头试验"]
-    B --> C["③ 合起来验证"]
-    C --> D["④ 记经验，调分工"]
-    D -->|用经验和新分工指导下一轮| A
-    style D fill:#DCFCE7,stroke:#16815D,color:#064E3B
-    linkStyle 3 stroke:#16815D,stroke-width:2.5px
-```
-
 ## 1. 先看两条回路在哪里接上
 
-把第 ④ 步展开，就能看到两条返回的箭头。一条把经验送回规划，另一条把新分工送回执行。
+![RedRSI-RL 图 3。蓝色内圈改训练程序，橙色外圈调整下一轮工作流程，左侧紫色路线把历史经验交给规划者。](figures/redrsi-rl-loops.png)
 
-```mermaid
-flowchart TD
-    U["原版代码、目标和验收要求"] --> P["规划 Agent 选方向"]
-    P --> D["开发 Agent 分头试验"]
-    W["本轮分工和测试顺序"] --> D
-    D --> V["合并可用改动，做完整验证"]
-    V --> A["训练有多快，结果对吗？"]
-    V --> T["分支冲突吗？设备等多久？"]
-    A --> B["保留代码，记下成败"]
-    B -->|下一轮改什么| P
-    T --> E["调整分工和测试顺序"]
-    E -->|下一轮怎么试| W
-    style B fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    style E fill:#ffedd5,stroke:#c2410c,color:#7c2d12
-```
+*RedRSI Team，RAI Studio，[技术报告第 6 页图 3](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/docs/RedRSI-RL_Technical_Report.pdf#page=6)。*
+
+- **蓝色内圈决定留下哪版代码。** 各个 Agent 分头改算子、并行方式或配置。先用少量设备筛选，再合并互不冲突的改动，与现有最好版本配对复测。用户规定的正确性和显存要求始终生效，Agent 可以为当前阶段补充检查。
+- **橙色外圈决定下一轮怎么做。** 合并冲突多，就把各分支负责的文件分开。测试经常提前失败，就先加便宜的预检。新流程让有效方案变少或关键检查通过率下降，也可以回退。
+- **左侧紫色箭头把经验带到新任务。** 系统保留有效配置，也记下哪些分工容易冲突、哪些方向试过无效。规划者检索相似案例，决定从哪里开始。
+
+图中间的 Relax 训练引擎也参与了提速。多卡分工不变时，替换一个算子可以保留进程和权重，只重新准备受影响的计算图。在 [DAPO-Prod 实验](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/docs/RedRSI-RL_Technical_Report.pdf#page=16)中，重启和准备开销从约 571 秒降到 8.5 秒。这里省下的是试验准备时间，直接好处是同一预算能多验证几个想法。
 
 **真正重复执行的是 [`core/controller.py` 中 `RSIController.run()` 的 `for step in step_iter`](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/core/controller.py#L2042-L2063)。** 这里一次 `step` 是一轮研发实验，里面可以跑许多步训练。把源码压缩成下面几行，就能看出两张成绩单怎样生效。以下是示意，省略了异常处理和暂停恢复。
 
@@ -197,11 +179,19 @@ flowchart TD
 
 两轮的阶段目标也发生了变化，怎么判断是哪段输入触发了融合建议？做一个对照。只从第 2 轮的提示词里删掉这个策略名，重新执行[离线规划器的关键词匹配](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/codex_api/client.py#L803-L820)，计划从 4 个方向变成 3 个，少的正是这项融合。**这次能追到的是近期记录影响了离线规则。** 仅凭长期经验检索排第一，还无法断定它影响了真实模型的判断。
 
+**历史经验能省掉几轮排错？** [技术报告第 4 页图 2(b)](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/docs/RedRSI-RL_Technical_Report.pdf#page=4)比较了接入 Clip-Cov 算法的两次尝试。从零开始，第 5 轮才通过全部 4 项检查。带上已有经验，第 1 轮就通过了。这是接入阶段的轮次差异，训练速度要另测。
+
 <a id="evolve"></a>
 
 ## 4. 另一条回路怎样改分工？效果有多大？
 
-[技术报告图 4](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/docs/RedRSI-RL_Technical_Report.pdf#page=7)画出了团队从集中排错到并行探索、再到联合优化的过程。哪些情况会触发调整？看[流程调整程序](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/core/workflow_evolver.py#L213-L284)就能知道。以下三个条件可以直接在代码里找到。
+[技术报告图 4](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/docs/RedRSI-RL_Technical_Report.pdf#page=7)展示了一个例子。先定计划（W0），算错时集中到一个分支排错（W1），结果可靠后分头探索（W2），单独改进展不大时再联合调整相互影响的模块（W3）。
+
+![RedRSI-RL 图 4。工作流从排错到并行再到联合优化，始终保留用户指定的验收要求。](figures/redrsi-rl-workflow.png)
+
+*RedRSI Team，RAI Studio，技术报告第 7 页图 4。W 表示工作流程的版本，何时切换取决于实验反馈。*
+
+哪些情况会触发调整？看[流程调整程序](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/core/workflow_evolver.py#L213-L284)就能知道。以下三个条件可以直接在代码里找到。
 
 | 观察到什么 | 下一轮怎样变 |
 | --- | --- |
@@ -285,3 +275,7 @@ flowchart TD
 ```
 
 这段话故意没有写“把预算改成 0.0625”。让 Agent 读到上一轮的失败原因后自己选参数，再用 `reflection` 和结果核对它的判断，才看得出反馈到底起了什么作用。
+
+---
+
+第 1、4 节原图截自 RedRSI Team，RAI Studio 的 [RedRSI-RL 技术报告](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/docs/RedRSI-RL_Technical_Report.pdf)，仅裁去页面正文与图注。上游项目采用 [Apache 2.0 许可证](figures/RedRSI-RL-LICENSE.txt)。其余示意图由本仓库绘制。
