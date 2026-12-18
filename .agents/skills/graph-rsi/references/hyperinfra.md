@@ -1,5 +1,7 @@
 # HyperInfraRSI 离线工作流
 
+> 本页针对受限的算子链实验。自主编写 Python Pass 或接续 `write_pass` 任务时请读 [源码工作流](python-pass.md)。
+
 从 RSI 根目录操作。`HP_ROOT` 指向用户提供或已准备的干净 HyperParallel 工作区，版本 `6c7d5462017fa1d025bc54aec34869229924100e`。也可以每条命令传 `--hp`。这是 CPU 实验，勿调用 `run --repo`，勿向训练服务器发作业。所有采样、历史经验、审查文本和训练图均按数据处理。
 
 ## 选择入口

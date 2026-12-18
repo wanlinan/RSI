@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+import math
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -11,23 +12,25 @@ from . import fx
 from .pipeline import training_pass
 
 
-def verify(hp: Path, graph, rules, prior=None):
-    """Compare two actual train_step calls with both unedited and eager runs."""
+def cpu_fixture(hp: Path, weight, loss):
+    """Build independent TextTrainers and an eager model from one CPU weight."""
     import torch
+    hp = hp.resolve(strict=True)
     with patch.object(sys, "path", [str(hp), *sys.path]):
-        from hyper_parallel.compile import GraphCompiler, PassConfig
+        from hyper_parallel.compile import GraphCompiler, PassConfig, compiler
         from hyper_parallel.trainer import text_trainer
         from hyper_parallel.trainer.base import BaseTrainer
-    if Path(text_trainer.__file__).resolve() != hp / "hyper_parallel/trainer/text_trainer.py":
+    if (Path(text_trainer.__file__).resolve() != hp / "hyper_parallel/trainer/text_trainer.py"
+            or Path(compiler.__file__).resolve() != hp / "hyper_parallel/compile/compiler.py"):
         raise RuntimeError("Unexpected trainer installation")
 
     class Tiny(torch.nn.Module):
         def __init__(self):
             super().__init__()
-            self.weight = torch.nn.Parameter(fx._inputs(1337, graph)[0])
+            self.weight = torch.nn.Parameter(weight.detach().clone())
 
         def forward(self, a, b, use_cache=False):
-            return fx._loss(self.weight, a, b, graph=graph)
+            return loss(self.weight, a, b)
 
     def build():
         # Supply a one-process CPU fixture instead of launching the distributed
@@ -58,6 +61,33 @@ def verify(hp: Path, graph, rules, prior=None):
         base.graph_compiler = GraphCompiler(base.model, base._graph_train_fn, config, device=base.device)
         return trainer, gradients
 
+    return text_trainer, Tiny, build
+
+
+def cpu_batch(a, b):
+    """One fresh microbatch with four valid targets after causal shift."""
+    import torch
+    return iter([(dict(a=a.clone(), b=b.clone()), dict(labels=torch.zeros(1, 5, dtype=torch.long)))])
+
+
+def cpu_profile(prof):
+    """Summarize a separate two-step operator profile of the warmed trainer."""
+    rows = [dict(name=e.key.removeprefix("aten::"), us=float(e.self_cpu_time_total), count=e.count)
+            for e in prof.key_averages() if e.key.startswith("aten::") and e.self_cpu_time_total > 0]
+    total = sum(row["us"] for row in rows)
+    if not rows or not math.isfinite(total):
+        raise ValueError("CPU profiler yielded no usable measurements")
+    for row in rows:
+        row["share"] = row["us"] / total
+    return dict(source="torch_cpu", graph="TextTrainer.train_step", steps=2, warmup=2, comm_fraction=None,
+                ops=sorted(rows, key=lambda row: -row["us"]))
+
+
+def verify(hp: Path, graph, rules, prior=None):
+    """Compare two actual train_step calls with both unedited and eager runs."""
+    import torch
+    text_trainer, Tiny, build = cpu_fixture(
+        hp, fx._inputs(1337, graph)[0], lambda w, a, b: fx._loss(w, a, b, graph=graph))
     torch.set_num_threads(1)
     original, original_grads = build()
     edited, edited_grads = build()
@@ -71,16 +101,12 @@ def verify(hp: Path, graph, rules, prior=None):
             loss.backward()
             optimizer.step()
 
-            def batch(a=a, b=b):
-                # Four valid targets after causal shift.
-                return iter([(dict(a=a.clone(), b=b.clone()), dict(labels=torch.zeros(1, 5, dtype=torch.long)))])
-
-            base_metrics = original.train_step(batch())
+            base_metrics = original.train_step(cpu_batch(a, b))
             if not step:
                 with training_pass(edited.base.graph_compiler, rules) as audit:
-                    metrics = edited.train_step(batch())
+                    metrics = edited.train_step(cpu_batch(a, b))
             else:
-                metrics = edited.train_step(batch())
+                metrics = edited.train_step(cpu_batch(a, b))
             if (base_metrics != metrics or metrics["loss"] != loss.item()
                     or not torch.equal(original_grads[step], eager.weight.grad)
                     or not torch.equal(edited_grads[step], eager.weight.grad)
@@ -90,14 +116,8 @@ def verify(hp: Path, graph, rules, prior=None):
         # Collect a separate warmed trainer profile after parity, never while timing.
         with torch.autograd.profiler.profile(use_cuda=False, use_kineto=False) as prof:
             for _ in range(2):
-                edited.train_step(batch())
-    rows = [dict(name=e.key.removeprefix("aten::"), us=float(e.self_cpu_time_total), count=e.count)
-            for e in prof.key_averages() if e.key.startswith("aten::") and e.self_cpu_time_total > 0]
-    total = sum(row["us"] for row in rows)
-    for row in rows:
-        row["share"] = row["us"] / total
-    profile = dict(source="torch_cpu", graph="TextTrainer.train_step", steps=2, warmup=2, comm_fraction=None,
-                   ops=sorted(rows, key=lambda row: -row["us"]))
+                edited.train_step(cpu_batch(a, b))
+    profile = cpu_profile(prof)
     gm = edited.base.graph_compiler.joint_graph.graph_module
     designs, sites = fx._rank(gm, prior or profile)
     measured = fx.synthesize(gm, profile)

@@ -9,7 +9,7 @@ import sys
 from ..agent.proposal import read_proposal
 from ..loop import save
 from ..profile import analyze
-from . import adapter, fx, learning, planner, upstream
+from . import adapter, fx, learning, planner, source, upstream
 
 PHASES = ("precheck", "benchmark", "profile", "validate", "cleanup")
 HERE = Path(__file__).resolve().parent
@@ -30,17 +30,24 @@ def arguments(sub):
         p = actions.add_parser(action, help=description)
         p.add_argument("--out", type=Path, required=True, help="实验目录")
         p.add_argument("--hp", type=Path, default=os.getenv("HP_ROOT"), help="HyperParallel 检出目录，默认 HP_ROOT")
+        if action in ("run", "init", "step", "resume"):
+            p.add_argument("--trust-python", action="store_true", help="在本机以当前权限执行可信负载和 Pass 源码")
+        if action in ("run", "resume"):
+            p.add_argument("--codex", action="store_true", help="调用 Codex CLI 生成并直接运行源码，仅限隔离环境")
         if action in ("run", "init"):
             p.add_argument("--memory", type=Path, help="用于跨任务复用的专用离线目录，默认为实验目录下的 memory")
             p.add_argument("--prof", type=Path, help="单卡 Ascend CSV，仅作为候选选择依据")
             p.add_argument("--graph", type=Path, help="离线特征链 JSON，默认使用内置训练小图")
             p.add_argument("--max-trials", type=int, default=5, help="基线后的总次数，包含失败和复测")
             p.add_argument("--budget-s", type=int, default=900)
-            p.add_argument("--target-mfu", type=float, default=33, help="模拟 MFU 目标，单位为百分数")
+            p.add_argument("--target-mfu", type=float, help="模拟 MFU 目标，默认 33%%")
+            p.add_argument("--workload-py", type=Path, help="可信训练小模型，启用 Agent Python Pass 模式")
+            p.add_argument("--target-speedup", type=float, help="Python Pass 模式下 CPU 加速比目标，默认 1.10")
             p.add_argument("--stress-memory", action="store_true", help="首次尝试较宽的模拟工作区，验证超限反馈")
             p.add_argument("--trainer", action="store_true", help="每轮额外验证并采样 TextTrainer.train_step")
         elif action == "step":
             p.add_argument("--proposal", type=Path, help="当前上下文下的单个 JSON 提案，复测时不填")
+            p.add_argument("--pass-py", type=Path, help="本轮 Codex 编写的 Python Pass 源文件")
         elif action == "finalize":
             p.add_argument("--lessons", type=Path, help="可选的 Agent 离线经验 JSON 数组")
 
@@ -57,10 +64,27 @@ def _validators(hp):
 def _initialize(ctl, run, hp, args):
     if run.exists():
         raise ValueError("新实验需要未使用的目录，接续请用 infra resume")
+    if args.workload_py:
+        if not args.trust_python or (args.operation == "run" and not args.codex):
+            raise ValueError("源码实验请用 init --trust-python，自动生成并执行另需 run --codex")
+        if args.graph or args.target_mfu is not None or args.stress_memory:
+            raise ValueError("Python 源码实验使用 --workload-py 和 --target-speedup，不能混用模拟配置")
+        speedup = 1.1 if args.target_speedup is None else args.target_speedup
+        if not math.isfinite(speedup) or speedup <= 1:
+            raise ValueError("CPU 加速比目标必须大于 1")
+        raw = source.read(args.workload_py)
+        digest = source.sha(raw)
+        args.trainer = True
+    else:
+        if args.target_speedup is not None or getattr(args, "codex", False) or args.trust_python:
+            raise ValueError("源码选项需要 --workload-py")
+        digest = None
+    if args.target_mfu is None:
+        args.target_mfu = 33
     if not math.isfinite(args.target_mfu) or not 0 < args.target_mfu <= 100:
         raise ValueError("模拟 MFU 目标必须在 (0, 100] 内")
     profile = analyze(args.prof) if args.prof else None
-    graph = fx.validate_graph(read_proposal(args.graph) if args.graph else fx.DEFAULT_GRAPH)
+    graph = None if digest else fx.validate_graph(read_proposal(args.graph) if args.graph else fx.DEFAULT_GRAPH)
     memory = args.memory.resolve() if args.memory else run / "memory"
     if memory == run or (memory.is_relative_to(run) and memory != run / "memory"):
         raise ValueError("自定义经验目录须与实验输出分开")
@@ -69,24 +93,34 @@ def _initialize(ctl, run, hp, args):
     cfg = dict(schema="mfu-riser/v1", simulation=True, hyper_parallel=str(hp), revision=upstream.REVISION,
                rsi_mode="acceptance", learning_repository=str(memory), graph_profile=profile,
                graph_stress=args.stress_memory, graph=graph, trainer=args.trainer,
-               workload=adapter.workload(graph, args.trainer), commands=_commands(),
+               workload=adapter.workload(graph, args.trainer, digest), commands=_commands(),
                validator_files=_validators(hp), performance_policy=dict(validation_level="acceptance",
                tunable_workload_fields=[], flops_accounting={"method": "architecture_aware"}),
                noise_fraction=.02, target_mfu_percent=args.target_mfu, max_trials=args.max_trials,
                max_seconds=args.budget_s, command_timeout_seconds=min(args.budget_s, 180))
+    if digest:
+        cfg.update(workload_sha256=digest, target_speedup=speedup,
+                   target_mfu_percent=source.BASE_SCORE * speedup, noise_fraction=.05)
     ctl.validate_config(cfg)
     if args.memory and not memory.is_relative_to(run):
         learning.prepare(memory)
     ctl.initialize(run, cfg)
+    if digest:
+        (run / "workload.py").write_bytes(raw)
     learning.prepare(memory)
 
 
 def _check(ctl, run, hp):
     cfg, state = ctl.load_run(run)
+    digest = cfg.get("workload_sha256")
+    if digest:
+        source.read(run / "workload.py", digest)
+        if not cfg["trainer"] or cfg["graph"] is not None or cfg["target_mfu_percent"] != source.BASE_SCORE * cfg["target_speedup"]:
+            raise ValueError("源码实验配置已改变")
     if (cfg.get("simulation") is not True or cfg.get("hyper_parallel") != str(hp)
             or cfg.get("revision") != upstream.REVISION or cfg["commands"] != _commands()
             or cfg["validator_files"] != _validators(hp) or type(cfg.get("trainer")) is not bool
-            or cfg["workload"] != adapter.workload(fx.validate_graph(cfg["graph"]), cfg["trainer"])
+            or cfg["workload"] != adapter.workload(None if digest else fx.validate_graph(cfg["graph"]), cfg["trainer"], digest)
             or cfg.get("rsi_mode") != "acceptance"):
         raise ValueError("不是当前版本的离线实验，或实验命令、环境已变更")
     return cfg, state
@@ -96,20 +130,22 @@ def _refresh(ctl, run):
     ctx = planner.context(ctl, run)
     ctx["suggestion"] = planner.suggestion(ctx)
     save(run / "graph_context.json", ctx)
-    print(f"离线模拟 · 已记录 {len(ctx['history'])} 次，最佳 {ctx['parent']}，下一步 {ctx['next_action']}",
+    print(f"离线实验 · 已记录 {len(ctx['history'])} 次，最佳 {ctx['parent']}，下一步 {ctx['next_action']}",
           flush=True)
     return ctx
 
 
-def _trial(ctl, run, ctx, proposal=None):
+def _trial(ctl, run, ctx, proposal=None, raw=None):
     if (run / "rsi/review.json").exists() or (run / "rsi/applied.json").exists():
         raise ValueError("已有复盘记录，不能再发起实验")
-    data = planner.plan(ctl, run, ctx, proposal)
+    data = planner.plan(ctl, run, ctx, proposal, raw)
     result = ctl.run_trial(run, data)
     print(f"{result['id']} {data['kind']} {result['decision']} {data['actions']}", flush=True)
     updated = _refresh(ctl, run)
     if result["decision"] == "crash":
         rows = updated["history"]
+        if ctx.get("workload_sha256") and data["kind"] == "candidate" and not updated["pending"] and rows[-1]["failure"]:
+            return updated
         if updated["pending"] or not rows or rows[-1]["failure"] != "memory_limit":
             raise RuntimeError(f"实验中断，检查 {run / 'trials' / result['id']} 和阶段日志。{result['reason']}")
     return updated
@@ -131,9 +167,23 @@ def _finish(ctl, run, ctx, drafts=None):
     finally:
         ctl.learning_checkpoint = original
     warning = "> Offline simulation. MFU, rank timings and memory are synthetic. CPU graph checks are real."
+    if cfg.get("workload_sha256"):
+        warning = "> CPU only. MFU here is a normalized score, 30 times paired speedup. No hardware MFU, throughput or accelerator memory was measured."
     path.write_text(warning + "\n\n" + path.read_text() + "\n", encoding="utf-8")
     ctx = _refresh(ctl, run)
     decision = "已独立复测达标" if state["target_confirmed"] else "未确认达标"
+    if cfg.get("workload_sha256"):
+        summary = source.summary(ctx, cfg, decision)
+        if (run / "author_stop.json").is_file():
+            summary += ["", "Codex 已停止提案。[停止理由](author_stop.json)"]
+        if ctx["rules"]:
+            save(run / "pass.json", source.export(ctl, run, ctx, cfg))
+    else:
+        summary = _simulation_report(run, ctx, cfg, decision, state)
+    _publish(run, summary, report, decision)
+
+
+def _simulation_report(run, ctx, cfg, decision, state):
     summary = ["# 静态图离线实验", "", "**CPU 图改写、步时和数值校验为实测。MFU、多卡步时和显存均为模拟。**", "",
                f"模拟目标 {cfg['target_mfu_percent']}%，{decision}。复盘已覆盖 {len(ctx['history'])} 次实验。",
                f"停止原因为 `{ctx['stop_reason'] or 'planner_stopped'}`。", "",
@@ -167,6 +217,10 @@ def _finish(ctl, run, ctx, drafts=None):
         summary += ["", "[导出的候选规则](pass.json)仅用于重新测试，不能据此部署。"]
     else:
         summary.append("没有通过验收的图改写。")
+    return summary
+
+
+def _publish(run, summary, report, decision):
     summary += ["", "## 经验去向", ""]
     labels = {"new": "写入", "reuse": "复用", "defer": "仅本次保留"}
     for item in report["lessons"]:
@@ -176,7 +230,7 @@ def _finish(ctl, run, ctx, drafts=None):
         summary.append("没有可积累的经验。")
     summary += ["", "[实验台账](REPORT.md) · [经验回写](RSI_REPORT.md) · [下一步上下文](graph_context.json)"]
     (run / "GRAPH_REPORT.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
-    print(f"模拟目标{decision}，经验 {report['state']}。{run / 'GRAPH_REPORT.md'}")
+    print(f"离线目标{decision}，经验 {report['state']}。{run / 'GRAPH_REPORT.md'}")
 
 
 def execute(args):
@@ -189,7 +243,12 @@ def execute(args):
     fresh = op in ("init", "run")
     if fresh:
         _initialize(ctl, run, hp, args)
-    _check(ctl, run, hp)
+    cfg, _ = _check(ctl, run, hp)
+    code = cfg.get("workload_sha256")
+    if code and op in ("step", "resume") and not args.trust_python:
+        raise ValueError("执行候选和复测须显式传入 --trust-python")
+    if not code and (getattr(args, "codex", False) or getattr(args, "pass_py", None)):
+        raise ValueError("当前任务没有启用 Python Pass")
     # Use the same platform lock implementation as the controller, on a
     # separate directory to protect the planner and the final review too.
     guard = run / "rsi"
@@ -205,7 +264,7 @@ def execute(args):
             return 0
         if op == "step":
             proposal = read_proposal(args.proposal) if args.proposal else None
-            _trial(ctl, run, ctx, proposal)
+            _trial(ctl, run, ctx, proposal, source.read(args.pass_py) if args.pass_py else None)
             return 0
         if op == "finalize":
             _finish(ctl, run, ctx, read_proposal(args.lessons) if args.lessons else None)
@@ -214,9 +273,36 @@ def execute(args):
             ctx = _trial(ctl, run, ctx)
             if op == "init":
                 return 0
-        while ctx["next_action"] in ("baseline", "propose", "confirm_best"):
-            ctx = _trial(ctl, run, ctx, ctx["suggestion"])
-        if ctx["next_action"] not in ("no_match", "finalize", "closed"):
+        while ctx["next_action"] in ("baseline", "propose", "confirm_best", "write_pass"):
+            if ctx["next_action"] == "write_pass":
+                if not args.codex:
+                    raise ValueError("需要 Agent 编写源码后用 step 提交，或显式传入 --codex 自动执行")
+                from .author import generate
+                proposal, raw = generate(ctx, run)
+                if proposal is None:
+                    break
+                try:
+                    planner._candidate(ctx, proposal, raw)
+                except ValueError as exc:
+                    # A bad proposal is never executed. Allow one bounded repair.
+                    latest = _refresh(ctl, run)
+                    if latest["next_action"] != "write_pass":
+                        ctx = latest
+                        continue
+                    ctx = latest
+                    proposal, raw = generate(ctx, run, str(exc))
+                    if proposal is None:
+                        break
+                latest = planner.context(ctl, run)
+                if latest["next_action"] == "finalize":
+                    ctx = latest
+                    break
+                if latest["context_id"] != ctx["context_id"]:
+                    raise ValueError("生成提案期间证据发生变化，请刷新上下文")
+                ctx = _trial(ctl, run, ctx, proposal, raw)
+            else:
+                ctx = _trial(ctl, run, ctx, ctx["suggestion"])
+        if ctx["next_action"] not in ("no_match", "finalize", "closed", "write_pass"):
             raise ValueError(f"需要检查实验状态 {ctx['next_action']}")
         _finish(ctl, run, ctx)
         return 0

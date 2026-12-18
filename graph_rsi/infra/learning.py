@@ -93,6 +93,10 @@ def _classify(hp, run, event):
     evidence = [dict(path=event["path"], sha256=event["sha256"])]
     if event["decision"] == "crash" and "failure.json" in hashes:
         failure = receipt("failure.json")
+        if (result.get("plan", {}).get("candidate", {}).get("scope") == "python"
+                and failure.get("reason") in ("no_effect", "numerical_mismatch", "memory_limit")):
+            evidence.append(dict(path=f"{root}/failure.json", sha256=hashes["failure.json"]))
+            return "rejected_code", evidence
         if (failure.get("reason") == "memory_limit" and failure.get("stage") == "validate"
                 and failure.get("metrics", {}).get("violations")):
             evidence.append(dict(path=f"{root}/failure.json", sha256=hashes["failure.json"]))
@@ -164,6 +168,7 @@ def _compose(hp, repo, run, current, facts, drafts):
         ids = [key for key, (status, _) in facts.items() if status == kind]
         if ids:
             add(rule, ids, kind, "仅归纳离线验证流程，设备性能需要实测")
+    _code_lessons(hp, run, facts, add)
     # Promote an observed pattern only after an independent confirmation.
     # Store a diagnostic procedure, not the estimated cost or a deployable patch.
     from .fx import validate_rule
@@ -174,6 +179,8 @@ def _compose(hp, repo, run, current, facts, drafts):
         if result["decision"] != "confirmed" or not result.get("target_met"):
             continue
         candidate = result["plan"]["candidate"]
+        if candidate.get("scope") == "python":
+            continue
         for raw in candidate["rules"]:
             rule = validate_rule(raw)
             before = " → ".join(rule["pattern"])
@@ -206,6 +213,67 @@ def _compose(hp, repo, run, current, facts, drafts):
         else:
             add(note, ids, None, "离线证据不足，保留在本次复盘中")
     return lessons, links
+
+
+def _code_lessons(hp, run, facts, add):
+    """Archive concrete diagnostics. Never inject prior executable Python into a trial."""
+    rejected = {
+        "no_effect": "先检查实际图中的输入边和阶段，避免无命中的修改。",
+        "numerical_mismatch": "核对所有消费者和反向依赖，逐项对比输入梯度、参数和损失。",
+        "memory_limit": "逐步核对 CPU 分配量，检查新增的中间张量和拷贝。",
+    }
+    groups = {}
+    introductions = {}
+    for key, (status, _) in facts.items():
+        if status not in ("validated", "rejected_code"):
+            continue
+        root = run / "trials" / key
+        result = hp.read(root / "result.json")
+        candidate = result.get("plan", {}).get("candidate", {})
+        if candidate.get("scope") != "python":
+            continue
+        if status == "rejected_code":
+            reason = hp.read(root / "failure.json")["reason"]
+            rule = candidate["rules"][-1]
+            groups.setdefault((reason, rule["name"]), []).append(key)
+        elif result["decision"] == "keep":
+            introductions[candidate["rules"][-1]["sha256"]] = (key, result["plan"]["mechanism"])
+        elif result["decision"] == "confirmed" and result.get("target_met"):
+            for item in candidate["rules"]:
+                name = item["name"]
+                if not re.fullmatch(r"[A-Za-z0-9_.:]{1,72}", item["hotspot"]):
+                    continue
+                title = f"复查 {item['hotspot']} 上的 {name}"
+                targets = hp.read(root / "audit.json")["audit"]["edits"]
+                edit = next(e for e in targets if e["sha256"] == item["sha256"])
+                ops = [op for op in edit["targets"] if re.fullmatch(r"aten\.[a-zA-Z0-9_.]{1,80}", op)]
+                # Only propagate the method from the trial that introduced this
+                # particular file. Keep measurements and deployment details local.
+                introduced, explanation = introductions.get(item["sha256"], (None, ""))
+                method = ""
+                if introduced:
+                    try:
+                        hp._portable(explanation)
+                    except ValueError:
+                        explanation = ""
+                    if not re.search(r"[<>\[\]`|%％]|://|MFU|NPU|GPU|加速比|步时|提速|耗时|吞吐", explanation, re.I):
+                        method = explanation.rstrip("。") + "。" if explanation else ""
+                note = dict(id="graph-python-" + item["sha256"][:16], title=title,
+                            keywords=["pythonpass", "fx_" + name], trigger=title,
+                            mechanism="核对候选源码和图的实际变化，检查相同输入在当前图中是否仍然等价。",
+                            claim=f"{title}。已验证组合涉及 {', '.join(ops[:6]) or '联合图节点'}。"
+                                  f"{method}重新核对边、布局和梯度，再用交替测量比较完整训练步。",
+                            applicability="单进程 CPU 训练器的小模型，已独立复测。",
+                            limits="组合结论不能归因给单个文件，不能直接复用源码或推断设备性能。")
+                add(note, [introduced, key] if introduced else [key], "validated", "源码复测与数值对照通过，留下再次定位的线索")
+    for (reason, name), ids in groups.items():
+        note = dict(id="graph-reject-" + hp.digest([name, reason])[:16], title=f"排查 {name} 的 {reason}",
+                    trigger="出现同类 Python Pass 的验证失败。",
+                    mechanism="验证失败的方案不能成为后续试验的父版。",
+                    keywords=["rejectedpass", "check_" + name], claim=f"{name} 触发 {reason}。{rejected[reason]}",
+                    applicability="仅适用于离线 CPU 验证。",
+                    limits="检查修订版实际证据，不按名称否决整个优化方向。")
+        add(note, ids, "negative", "按失败凭据保留验证方法")
 
 
 def review(learning, repo: Path, run: Path, lessons=None) -> dict:

@@ -1,5 +1,7 @@
 # HyperInfraRSI 源码拆解｜从一次训练实验到下一条优化规则
 
+> 最新实践见[从 prof 编写 Python Pass](graph-rsi-python.md)。Agent 可以在不修改控制器或扩展注册表的情况下实现新的 FX 图优化。
+
 > **配套实现**　[从 prof 设计 Pass，跑通 HyperInfraRSI 离线闭环](graph-rsi-hyperinfra.md)。已经接通原生控制器、联合图改写和经验回写。本文保留当时的源码分析和多卡扩展设计。第六节的多通信等待调度仍待验证。
 
 [返回总览](../README.md) · [目标](#goal) · [Skill 分工](#skills) · [实验循环](#loop) · [经验回写](#learn) · [静态图扩展](#graph) · [首轮实验](#first) · [离线复现](#test)

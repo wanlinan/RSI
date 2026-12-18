@@ -1,4 +1,6 @@
-# Graph RSI 离线实践｜用 HyperInfraRSI 从采样设计新 Pass
+# Graph RSI 离线实践｜在受限算子链中搜索改写
+
+> 本文介绍早期的规则合成与模拟验收。需要让 Agent 从采样直接编写新的 Python 图优化算法，请看[自主编写 Pass 与训练器实测](graph-rsi-python.md)。
 
 [工具说明](../graph_rsi/README.md) · [源码分析与接入方案](hyperinfrarsi.md) · [Codex 工作流](../.agents/skills/graph-rsi/references/hyperinfra.md) · [实验代码](../graph_rsi/infra/)
 

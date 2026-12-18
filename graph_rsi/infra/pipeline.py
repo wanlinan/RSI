@@ -14,9 +14,12 @@ def attach(pipeline, rules):
     This hook accepts a built PassPipeline, not an already compiled/captured graph.
     It is also usable on a joint graph supplied by the training process.
     """
-    extension = SynthesizedPass(rules)
+    return _attach(pipeline, SynthesizedPass(rules))
+
+
+def _attach(pipeline, extension):
     if any(getattr(p, "name", None) == extension.name for p in pipeline.passes):
-        raise ValueError("A synthesized graph pass is already installed")
+        raise ValueError("Graph pass already installed")
     terminal = {"PpPass", "InductorPass", "ACLGraphPass"}
     names = [type(p).__name__ for p in pipeline.passes]
     if names[:2] != ["DeadCodeEliminationPass", "CanonicalizeGraphPass"]:
@@ -36,24 +39,28 @@ def design_for(compiler, profile):
     return synthesize(graph.graph_module, profile)
 
 
-@contextmanager
 def training_pass(compiler, rules):
     """Intercept the trainer's first lazy compile inside an isolated worker."""
+    if not isinstance(rules, list) or len(rules) > 64:
+        raise ValueError("Invalid graph rule list")
+    return _training_pass(compiler, SynthesizedPass([validate_rule(rule) for rule in rules]))
+
+
+@contextmanager
+def _training_pass(compiler, extension):
+    """Attach one audited extension only to this compiler's native pipeline."""
     from unittest.mock import patch
     from hyper_parallel.compile.passes.pipeline import PassPipeline
 
     if compiler.joint_graph is not None:
         raise ValueError("A fresh GraphCompiler is required for each candidate")
-    if not isinstance(rules, list) or len(rules) > 64:
-        raise ValueError("Invalid graph rule list")
-    rules = [validate_rule(rule) for rule in rules]
     installed = []
     build = PassPipeline.build
 
     def with_candidate(pipe):
         result = build(pipe)
         if pipe.config is compiler.pass_config:
-            installed.append(attach(result, rules))
+            installed.append(_attach(result, extension))
         return result
 
     # Only inside an isolated worker. Never patch a concurrent training service.

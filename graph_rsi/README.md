@@ -8,11 +8,12 @@ Graph RSI 的目标是**在训练量和数值对齐、每卡显存增幅受控�
 
 | 方式 | 谁决定下一项改动 | 怎么开始 |
 | --- | --- | --- |
-| [HyperInfraRSI 离线闭环](../docs/graph-rsi-hyperinfra.md) | Codex 或内置规划器按采样和真实联合图合成新规则，上游控制器判分、复测并积累经验 | 准备 HyperParallel `6c7d546` 后，用 `infra run` 全自动运行，或用 `infra init` 和 `infra step` 逐轮提案 |
+| [Agent 自主编写 Python Pass](../docs/graph-rsi-python.md) | Codex 读取 prof 和整张联合图，编写并迭代 `rewrite(gm)`。上游控制器按配对的 CPU 训练步耗时晋级、复测并回写经验 | 用 `infra init --workload-py` 让当前 Agent 执行，或用 `infra run --codex` 自动调用 Codex CLI |
+| [HyperInfraRSI 算子链实验](../docs/graph-rsi-hyperinfra.md) | 在一元算子和精度转换链内搜索，模拟性能与显存 | 准备 HyperParallel `6c7d546` 后，用 `infra run` 或 `infra init` 和 `infra step` |
 | [Codex Agent + Skill](../docs/graph-rsi-agent.md) | Codex 查看采样和图结构，提出假设、编写新 Pass 并复盘 | 在仓库根目录使用 [`$graph-rsi`](../.agents/skills/graph-rsi/SKILL.md)，由 Codex 调用 `agent-init` 和 `agent-step` |
 | 内置自动搜索 | [策略代码](policy.py) 根据热点和历史成绩组合已有规则 | 用下方的 `demo` 或 `run` 命令 |
 
-Codex 工作在训练进程外，Python 不调用模型服务。提案只包含数据。要新增规则语言以外的 Python 算法，通过源码和测试接入。每轮保存观测结果，工具不会修改模型权重来训练 Codex。
+Codex 工作在训练进程外。默认由当前会话提出改动，显式使用 `--codex` 时会调用本机 Codex CLI。源码模式需要 `--trust-python`，负载和 Pass 在本机有完整 Python 权限，应使用无凭据的隔离实验环境。其他模式仍只接收数据提案。
 
 如果你想验证“上一次失败怎样改变下一次实验”，优先看 [HyperInfraRSI 离线实录](../docs/graph-rsi-hyperinfra.md)。它使用独立的控制器、实验目录和经验库。以下章节保留原有的 `agent-*`、`demo`、`run` 用法。
 
