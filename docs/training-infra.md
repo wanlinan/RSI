@@ -8,6 +8,17 @@
 
 ## 1. HyperInfraRSI 如何在 HyperParallel 上做实验？
 
+**核心实现已公开。** 在 HyperParallel 官方仓库的 [`.agent/` 目录](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/AGENTS.md)里可以直接读到论文对应的 Skill、Python 控制器和经验库。以下链接固定到核对过的版本 `9e748be`。项目的[中文设计说明](https://github.com/mindspore-ai/hyper-parallel/issues/1519)介绍了各环节怎样协作。
+
+| 想查什么 | 从哪份源码开始 |
+| --- | --- |
+| Agent 如何从性能采样生成下一轮提案 | [mfu-riser 操作说明](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/skills/mfu-riser/SKILL.md#L56-L92)和[性能优化手册](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/skills/perf-playbook/SKILL.md) |
+| 怎样测试一处局部改动，保留或回退代码 | [autoresearch 操作说明](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/skills/autoresearch/SKILL.md)和[Python 入口](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/skills/autoresearch/scripts/autoresearch.py) |
+| 完整训练如何执行和验收 | [训练 RSI 实验规则](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/skills/perf-playbook/references/training-rsi.md)和 [mfu_riser.py 的 run_trial](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/skills/mfu-riser/scripts/mfu_riser.py#L323) |
+| 哪些经验已经留给下一轮 | [经验登记表 registry.json](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/learning/registry.json)记录适用条件、负责的 Skill 和对应文件 |
+
+[运行说明](https://github.com/mindspore-ai/hyper-parallel/blob/9e748be74c4c2183b542bd7521ec5fa53252ad32/.agent/skills/mfu-riser/SKILL.md#L98-L144)明确区分了两项工作。Agent 负责读结果、提出下一项改动，Python 的 `trial` 每次执行一份提案。接入自己的集群时，需要把已有训练启动命令接到控制器。下文的真机数字来自论文，本次只核对了源码。
+
 [HyperInfraRSI 论文图 1 与第 2 节](https://arxiv.org/html/2612.05885v1#S2)直接研究了 HyperParallel。它把一次改进分成三个决定。
 
 | 谁来做 | 决定什么 | 交给下一步的证据 |
@@ -42,13 +53,15 @@
 
 [论文第 4 节](https://arxiv.org/html/2612.05885v1#S4)把实验结论分成经验手册、可执行检查和回归测试。相似记录先查重，已有条目可以补充适用条件和反例，修改后跑测试、留版本。29 条经验中有 11 条被修订过，另有 2 条记录负面结果。
 
+核对公开版本时，`registry.json` 的 `lessons` 下有 20 个条目，与论文报告的 29 条数量不同。因此可以直接研究经验如何保存，不能据此认定论文所用的全部经验都已发布。
+
 作者还冻结了两版工具，用相同的四个模型各考两道题，检查参数布局和共享权重保存。正确判断从 **2/8 提高到 8/8**。这项[对照实验](https://arxiv.org/html/2612.05885v1#S5.SS8)测到的是工具判断能力的变化。上面的 MFU 数据测到的是训练程序的变化。两者分别提供证据。
 
 <a id="skills"></a>
 
 ## 2. 还有哪些实际的 Skill 可以直接读？
 
-HyperInfraRSI 的分工依据论文整理，暂未找到可以核对的独立官方实现仓库。下面这些项目可以直接读到原始指令。它们有的负责完整实验，有的只解决一个环节。
+除了 HyperParallel 自带的工作流，下面这些项目也公开了原始指令。它们有的负责完整实验，有的只解决一个环节。
 
 | 项目与源码 | 最值得借鉴的细节 | 放到 HyperParallel 怎么用 |
 | --- | --- | --- |
