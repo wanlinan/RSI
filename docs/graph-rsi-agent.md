@@ -1,6 +1,6 @@
 # 用 Codex 和 Skill 优化 HyperParallel 静态图
 
-> 要让 Agent 自主编写独立 Python Pass 并在同一基线上迭代，请看[源码模式](graph-rsi-python.md)。
+> 推荐先看 [Codex 主导的多轮实验](graph-rsi-lead.md)。下文介绍原有的逐轮提案接口。手动提交独立 Pass 见[源码模式](graph-rsi-python.md)。
 
 > 使用 HyperInfraRSI 原生实验循环和跨任务经验时，请看 [`infra` 离线指南](graph-rsi-hyperinfra.md)。本文介绍保留的 `agent-*` 命令，两套目录与提案格式独立。
 

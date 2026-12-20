@@ -68,8 +68,40 @@ def history(repo: Path) -> list[dict]:
     for key, item in registry["lessons"].items():
         if item["owner"] == "graph-rsi" and item["qualification"] in ("validated", "negative"):
             fields = ("title", "claim", "owner", "qualification", "revision")
-            rows.append({"id": key, **{k: item[k] for k in fields}})
+            row = {"id": key, **{k: item[k] for k in fields}}
+            if not key.startswith("graph-"):
+                row.update(_reflection(repo, key, item))
+            rows.append(row)
     return rows
+
+
+def _reflection(repo, key, item):
+    """Read an Agent's reasoning and limits from the native Skill document.
+
+    The native registry only stores title and claim. Do not follow arbitrary
+    paths from the registry or copy an unbounded Markdown file into prompts.
+    """
+    _require(re.fullmatch("[a-z][a-z0-9-]{2,79}", key), "经验 ID 无效")
+    relative = f".agent/skills/graph-rsi/references/experience/{key}.md"
+    path = repo / relative
+    _require(relative in item["files"] and not path.is_symlink() and path.is_file()
+             and path.resolve().is_relative_to(repo.resolve()) and path.stat().st_size <= 16384,
+             "经验正文缺失或路径无效")
+    sections = path.read_text(encoding="utf-8").split("\n## ")
+    _require(sections[0] == f"# {item['title']}\n\nEvidence qualification: {item['qualification']}\n"
+             and len(sections) == 6, "经验正文与索引不符")
+    fields = {}
+    for section in sections[1:]:
+        label, _, text = section.partition("\n\n")
+        value = text.rstrip("\n")
+        _require(value and value.isprintable() and len(value) <= 600
+                 and not re.search(r"[<>\[\]`|]|://", value), "经验正文无效")
+        fields[label] = value
+    _require(fields.get("Reusable rule") == item["claim"]
+             and set(fields) == {"Trigger", "Mechanism", "Applicability", "Limits and counterexamples", "Reusable rule"},
+             "经验规则与索引不符")
+    return dict(trigger=fields["Trigger"], mechanism=fields["Mechanism"], applicability=fields["Applicability"],
+                limits=fields["Limits and counterexamples"], evidence_sha256=item["evidence_sha256"])
 
 
 def _classify(hp, run, event):
@@ -101,7 +133,10 @@ def _classify(hp, run, event):
                 and failure.get("metrics", {}).get("violations")):
             evidence.append(dict(path=f"{root}/failure.json", sha256=hashes["failure.json"]))
             return "negative", evidence
-    if event["decision"] in ("keep", "confirmed") and "audit.json" in hashes:
+    plan = result.get("plan", {})
+    discarded = (event["decision"] == "discard" and plan.get("kind") == "candidate"
+                 and plan.get("candidate", {}).get("scope") == "python")
+    if (event["decision"] in ("keep", "confirmed") or discarded) and "audit.json" in hashes:
         data = receipt("audit.json")
         audit, numerics = data["audit"], data["numerics"]
         checks = ("passed", "loss_equal", "grad_equal", "input_grad_equal", "update_equal")
@@ -109,6 +144,15 @@ def _classify(hp, run, event):
                 and audit["before"] != audit["after"] and audit["hits"]
                 and all(type(n) is int and n > 0 for n in audit["hits"])):
             evidence.append(dict(path=f"{root}/audit.json", sha256=hashes["audit.json"]))
+            if discarded:
+                if "benchmark.json" not in hashes:
+                    return None, evidence
+                benchmark = receipt("benchmark.json")
+                if (benchmark.get("audit_sha256") != hashes["audit.json"] or not benchmark.get("paired_cpu")
+                        or benchmark.get("profiler_during_benchmark") is not False):
+                    return None, evidence
+                evidence.append(dict(path=f"{root}/benchmark.json", sha256=hashes["benchmark.json"]))
+                return "discarded_code", evidence
             return "validated", evidence
     return None, evidence
 
@@ -199,6 +243,7 @@ def _compose(hp, repo, run, current, facts, drafts):
         note = item.copy()
         ids = note.pop("event_ids")
         valid = all(facts[key][0] == "validated" for key in ids)
+        negative = all(facts[key][0] in ("rejected_code", "discarded_code") for key in ids)
         performance = r"NPU|GPU|MFU|TFLOPS|tokens/s|吞吐|提速|加速|步时|耗时|收益|更快|speedup|faster|%|％"
         unsupported = re.search(performance, " ".join(note[k] for k in _TEXT - {"limits"}), re.I)
         # Keep the original caveat in the sealed draft. Do not promote any
@@ -208,6 +253,11 @@ def _compose(hp, repo, run, current, facts, drafts):
         note["applicability"] = "仅限当前离线 CPU 用例。" + note["applicability"]
         if valid and not unsupported:
             add(note, ids, "validated", "Agent 的离线方法复盘，附联合图和参数更新对照记录")
+        elif negative and not unsupported:
+            reasons = sorted({hp.read(run / "trials" / key / "failure.json")["reason"]
+                              if facts[key][0] == "rejected_code" else "discard" for key in ids})
+            note["applicability"] = "失败记录 " + ", ".join(reasons) + "。仅供排查。" + note["applicability"]
+            add(note, ids, "negative", "Agent 的候选失败复盘，凭据仅证明本轮结果，原因仍需复验")
         elif unsupported:
             add(note, ids, None, "正文涉及设备或性能结论，离线实验只支持验证方法")
         else:

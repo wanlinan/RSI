@@ -1,0 +1,179 @@
+"""Run ONE requested eight-rank experiment in an allocated Linux job."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from graph_rsi.ascend import ROOT, _CHECK, _digest, _run
+from graph_rsi.infra import source
+from graph_rsi.judge import evaluate, memory_check
+from graph_rsi.loop import load, save
+from graph_rsi.policy import baseline
+from .verify import CONTRACT, WINDOWS
+
+
+REVISION = "07350f73d2a5c4b53262013b3c50b3f6af48f0d9"
+ORDER = sum(WINDOWS, ())
+MODULE = "examples.hyperinfrarsi.dsv41."
+
+
+def environment(hp):
+    if not sys.platform.startswith("linux") or "LOCAL_RANK" in os.environ:
+        raise ValueError("Start once in the allocated Linux job, outside torchrun")
+    env = os.environ.copy()
+    ids = env.get("ASCEND_RT_VISIBLE_DEVICES", "").split(",")
+    if len(ids) != 8 or not all(i.isascii() and i.isdecimal() for i in ids) or len(set(map(int, ids))) != 8:
+        raise ValueError("Set ASCEND_RT_VISIBLE_DEVICES to 8 distinct allocated devices")
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(hp), *args], text=True, timeout=30).strip()
+
+    if git("rev-parse", "HEAD") != REVISION or git("status", "--porcelain", "--", "hyper_parallel/*.py"):
+        raise ValueError(f"Need HyperParallel {REVISION} with unchanged Python sources")
+    env.update(HP_ROOT=str(hp), PYTHONDONTWRITEBYTECODE="1", PYTHONHASHSEED="0", OMP_NUM_THREADS="1",
+               MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", HF_HUB_OFFLINE="1", HF_DATASETS_OFFLINE="1",
+               HCCL_DETERMINISTIC="true", HCCL_OP_EXPANSION_MODE="HOST",
+               PYTHONPATH=os.pathsep.join(filter(None, (str(ROOT), str(hp), env.get("PYTHONPATH")))))
+    return env
+
+
+def recipe(cfg):
+    expected = {
+        "model": {"num_hidden_layers": 4, "num_routed_experts": 16, "load_base_model": False,
+                  "_target_": "hyper_parallel.models.deepseek_v41.adapter.validation.cropped_model.build_cropped_deepseek_v41"},
+        "training": {"max_steps": 30, "global_batch_size": 8, "micro_batch_size": 1, "seed": 42},
+        "accelerator": {"tp_size": 2, "ep_size": 2, "pp_size": 1, "cp_size": 1, "sequence_parallel": True},
+        "fsdp_config": {"dp_shard_size": 4, "edp_shard_size": 4},
+        "compile": {"enabled": True, "use_joint_graph": True, "fsdp_allgather_prefetch": False,
+                    "fsdp_overlap_grad_reduce": False},
+        "profiler": {"enable": False}, "checkpoint": {"save_ckpt": False},
+        "optimizer": {"_target_": "hyper_parallel.components.optim.builders.Muon"},
+        "activation_checkpoint": {"mode": "full"},
+    }
+    for section, options in expected.items():
+        for key, value in options.items():
+            if cfg[section].get(key) != value:
+                raise ValueError(f"Unexpected DSV4.1 demo setting {section}.{key}")
+    data = cfg["dataset"]
+    if data["data_config"]["max_seq_len"] != 2304:
+        raise ValueError("Expected sequence length 2304")
+    for asset in (cfg["model"]["config_path"], cfg["model"]["engram_assets_path"], data["data_path"],
+                  data["model_assets"]["tokenizer"]["pretrained_model_name_or_path"]):
+        if not Path(asset).is_absolute() or not Path(asset).exists():
+            raise ValueError("Set absolute, existing paths for model config, assets, data and tokenizer")
+
+
+def records(directory, config):
+    if ((directory / "exit.code").read_text().strip() != "0"
+            or (directory / "config.sha256").read_text().split()[0] != config
+            or load(directory / "request.json") != dict(spec=baseline(), contract=CONTRACT, profile=False)):
+        raise ValueError("Need a successful matching run")
+    return [load(directory / f"rank-{i}.json") for i in range(8)]
+
+
+def check_pass(rows, digest):
+    for row in rows:
+        audit = row["audit"]["python"]
+        if (len(audit["edits"]) != 1 or audit["edits"][0]["sha256"] != digest
+                or audit["before"] == audit["after"] or len(audit["hits"]) != 1 or audit["hits"][0] <= 0):
+            raise ValueError("Pass not audited on every rank")
+
+
+def compare(rows, control):
+    result = evaluate(rows, baseline(), CONTRACT, control)
+    if control:
+        ref = evaluate(control, baseline(), CONTRACT)
+        result["memory"] = memory_check(result, [ref], CONTRACT)
+        result["gain"] = 1 - result["step_ms"] / ref["step_ms"]
+    return result
+
+
+def plan(root, stage, config, digest):
+    if stage == "baseline":
+        return root / stage, None
+    control = records(root / "baseline", config)
+    evaluate(control, baseline(), CONTRACT)
+    preflight = root / "preflight" / (digest or "")
+    if stage == "preflight":
+        return preflight, control
+    if stage in ORDER or stage == "profile-pass":
+        rows = records(preflight, config)
+        check_pass(rows, digest)
+        if compare(rows, control)["gain"] <= CONTRACT["min_gain"]:
+            raise ValueError("Insufficient preflight speedup")
+    if stage in ORDER:
+        for name in ORDER[:ORDER.index(stage)]:
+            previous = records(root / name, config)
+            for row in previous:
+                audit = row["audit"]["comparison"]
+                if audit["sha256"] != digest or audit["variant"] != name[0]:
+                    raise ValueError("Frozen comparison changed")
+            compare(previous, control)
+    return root / stage, control
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", required=True, choices=("baseline", "profile", "preflight", "profile-pass", *ORDER))
+    for key in ("hp", "config", "out"):
+        parser.add_argument("--" + key, required=True, type=Path)
+    parser.add_argument("--pass-py", type=Path)
+    parser.add_argument("--trust-python", action="store_true")
+    parser.add_argument("--timeout", type=int, default=900)
+    args = parser.parse_args(argv)
+    stage, config = args.stage, args.config.resolve(strict=True)
+    root, hp = args.out.resolve(), args.hp.resolve(strict=True)
+    if root.is_relative_to(hp) or args.timeout <= 0:
+        parser.error("Use a directory outside HP and a positive timeout")
+    needs_pass = stage not in ("baseline", "profile")
+    if needs_pass != bool(args.pass_py) or needs_pass != args.trust_python:
+        parser.error("Only candidate and paired stages require --pass-py FILE --trust-python")
+    env = environment(hp)
+    import yaml
+    raw = config.read_bytes()
+    cfg = yaml.safe_load(raw)
+    recipe(cfg)
+    digest = source.sha(source.read(args.pass_py)) if needs_pass else None
+    directory, control = plan(root, stage, source.sha(raw), digest)
+    directory.mkdir(parents=True, exist_ok=False)
+    env["RSI_TRIAL_DIR"] = str(directory)
+    module = "graph_rsi.worker"
+    if needs_pass:
+        env.update(GRAPH_RSI_TRUST_PYTHON="1", GRAPH_RSI_PASS=str(args.pass_py.resolve()), GRAPH_RSI_SHA256=digest)
+        module = MODULE + "pass_worker"
+        if stage in ORDER:
+            module = MODULE + "compare_worker"
+            env["GRAPH_RSI_VARIANT"] = stage[0]
+    profiling = stage in ("profile", "profile-pass")
+    if profiling:
+        cfg["training"]["max_steps"] = 10
+        cfg["profiler"].update(enable=True, start_step=9, stop_step=10, output_path="./sampling", rank_ids=[0],
+                               level=1, analysis=dict(enable=True, async_mode=False))
+        raw = yaml.safe_dump(cfg, sort_keys=False).encode()
+    frozen = directory / "config.yaml"
+    frozen.write_bytes(raw)
+    (directory / "config.sha256").write_text(f"{source.sha(raw)}  config.yaml\n")
+    save(directory / "request.json", dict(spec=baseline(), contract=CONTRACT, profile=profiling))
+    _run([sys.executable, "-c", _CHECK], hp, env, directory / "device.log", min(args.timeout, 150))
+    _run([sys.executable, "-B", "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=8",
+          "--max_restarts=0", "--module", module, str(frozen)], directory, env, directory / "train.log", args.timeout)
+    if _digest(frozen) != source.sha(raw):
+        raise ValueError("Configuration changed while running")
+    (directory / "exit.code").write_text("0\n")
+    if profiling:
+        print(directory / "sampling")
+        return
+    rows = records(directory, source.sha(raw))
+    if stage == "preflight":
+        check_pass(rows, digest)
+    metrics = compare(rows, control)
+    save(directory / "metrics.json", metrics)
+    print(json.dumps(metrics, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

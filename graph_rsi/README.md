@@ -1,5 +1,15 @@
 # Graph RSI · HyperParallel 静态图训练优化
 
+**推荐入口**　[让 Codex 按 Skill 主导多轮优化](../docs/graph-rsi-lead.md) · [离线调用记录](../examples/hyperinfrarsi/python/lead-evidence.json) · [DSV4.1 八卡实测](../docs/graph-rsi-dsv41.md)
+
+在已登录 Codex CLI 且设置好 `HP_ROOT` 的隔离环境中，从仓库根目录运行。`--trust-python` 允许本机以当前用户权限执行负载和 Agent 编写的代码。
+
+```bash
+python -m graph_rsi lead --trust-python --workload-py examples/hyperinfrarsi/python/migrate.py --seed-pass examples/hyperinfrarsi/python/codex_generated.py --memory runs/learning --out runs/first
+```
+
+一个 Codex 会话负责选方向、写 Pass、查失败、决定重试和提交经验。这个命令只跑 CPU。真机实验另用 [DSV4.1 分步工具](../.agents/skills/graph-rsi/references/device.md)。
+
 [项目首页](../README.md) · [昇腾八卡部署与运行手册](../docs/graph-rsi.md) · [实验主循环](loop.py) · [图改写](passes.py) · [测试用例](../tests/)
 
 Graph RSI 的目标是**在训练量和数值对齐、每卡显存增幅受控的条件下，缩短一次参数更新的耗时**。它读取昇腾性能采样（prof），在 PyTorch FX 计算图上寻找可以改写的位置，组合自定义 Pass 和 HyperParallel 原生优化，再根据每次实验的结果安排下一次尝试。关闭 ACLGraph 时也能工作。
