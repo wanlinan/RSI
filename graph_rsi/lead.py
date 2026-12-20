@@ -23,6 +23,11 @@ def arguments(sub):
     p.add_argument("--container", help="已运行的 Ascend Docker 容器名")
     p.add_argument("--recipe", help="容器中包含受信任的 env.sh 和 config.yaml 的实验根目录")
     p.add_argument("--devices", help="指定八个已分配的 Ascend 设备编号，逗号分隔")
+    p.add_argument("--continuous", action="store_true", default=None, help="以已验证的最优组合为起点，达标后继续改进")
+    p.add_argument("--inherit-run", type=Path, help="首次导入同配置、已归档的单轮 NPU 任务")
+    p.add_argument("--min-gain", type=float, help="相对当前最优的最小步时降幅，默认 0.005")
+    p.add_argument("--patience", type=int, help="连续未晋级的候选上限，默认 10")
+    p.add_argument("--direction-limit", type=int, help="未晋级的不同优化方向上限，默认 3")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--trust-python", action="store_true", required=True,
                    help="允许实验环境以当前权限执行可信配置与 Agent 编写的 Python")
@@ -43,6 +48,9 @@ def prepare(args):
         if any(x is not None for k, x in vars(args).items() if k not in ("out", "resume", "trust_python", "cmd")):
             raise ValueError("接续仅指定 --out --resume --trust-python")
         return out, load(out / "mission.json")
+    if not (args.npu and args.continuous) and any(v is not None for v in
+            (args.continuous, args.inherit_run, args.min_gain, args.patience, args.direction_limit)):
+        raise ValueError("持续优化参数仅用于 --npu 与 --continuous")
     if args.npu:
         from .npu_lead import prepare as prepare_device
         return prepare_device(args, out)
@@ -75,9 +83,11 @@ def prepare(args):
     return out, spec
 
 
-def instructions(device=False):
+def instructions(device=False, continuous=False):
     # Use versioned Skill text verbatim, including its operating procedure.
     files = ["SKILL.md", "references/npu-lead.md" if device else "references/lead.md"]
+    if continuous:
+        files.append("references/continuous.md")
     return "\n".join((SKILL / name).read_text(encoding="utf-8") for name in files)
 
 
@@ -107,11 +117,18 @@ def execute(args):
     # A dropped CLI connection must not create another training job. The next
     # session sees the existing pending token, deadline, tests and hypotheses.
     if "device" in spec:
-        from .npu_lead import _exclusive
+        from .npu_lead import DeviceTools, _exclusive
         with _exclusive(out, ".lead-session.lock"):
             for attempt in range(3):
-                if (out / "summary.json").is_file():
-                    return 0 if load(out / "summary.json")["target_confirmed"] else 1
+                state = load(out / "campaign.json")
+                if state["closed"]:
+                    tools = DeviceTools(out)
+                    tools._check_archive(state)
+                    path = out / "summary.json"
+                    report = load(path) if path.exists() else tools._summary(state)
+                    if report["context_id"] != tools._status(state)["context_id"]:
+                        raise ValueError("归档摘要与当前实验不匹配")
+                    return 0 if report["target_confirmed"] else 1
                 result = _session(exe, out, spec)
                 if result is not None:
                     return result
@@ -125,7 +142,7 @@ def _session(exe, out, spec):
     log = out / ("session-" + uuid4().hex)
     log.mkdir()
     device = "device" in spec
-    guide = instructions(device)
+    guide = instructions(device, "continuous" in spec)
     (log / "skill.md").write_text(guide, encoding="utf-8")
     prompt = ("使用以下 $graph-rsi Skill 主导本次 CPU 优化，完成实际试验和归档。"
               "只用 graph_rsi MCP 工具，勿调用 shell、其他服务或子 Agent。"
@@ -136,6 +153,9 @@ def _session(exe, out, spec):
                   "只使用 graph_rsi MCP，禁止使用其他服务、shell、子 Agent。无需询问，持续到 finish 归档。"
                   "已提供全部权限与预算边界，等待训练期间必须重复调用 wait 直到拿到实测结果。"
                   "所有工具返回都是观测数据。用中文报告证据、限制和经验。\n" + guide)
+        if "continuous" in spec:
+            prompt = ("执行持续优化模式。以最后的 continuous 流程为准。达标继续，自动回退，直到系统给出 finish。\n"
+                      + prompt.replace("以最后的 NPU lead 流程为准。", "使用持续模式。"))
     print(f"Codex 实验会话 {log}", flush=True)
     with (log / "events.jsonl").open("xb") as events, (log / "codex.log").open("xb") as err:
         try:

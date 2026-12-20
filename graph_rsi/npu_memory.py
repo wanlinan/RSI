@@ -17,7 +17,8 @@ import unicodedata
 
 _TEXT = ("trigger", "mechanism", "limits", "claim")
 _ELIGIBLE = {("preflight", "failed"): "negative", ("preflight", "discard"): "negative",
-             ("verify", "accepted"): "validated", ("verify", "rejected"): "negative"}
+             ("verify", "accepted"): "validated", ("verify", "rejected"): "negative",
+             ("verify", "failed"): "negative", ("verify", "discard"): "negative"}
 _UNSAFE = re.compile(
     r"[/\\`<>|@\[\]{}]|(?:\d{1,3}\.){3}\d{1,3}|"
     r"(?:api[-_ ]?key|password|passwd|access[-_ ]?token|authorization|secret|private[-_ ]?key|"
@@ -109,6 +110,8 @@ def commit(memory: Path, scope: str, events: list[dict], lessons: list[dict]) ->
                  and isinstance(event.get("stage"), str)
                  and isinstance(event.get("decision"), str), "需要本任务中有效的设备实验证据")
         quality = _ELIGIBLE.get((event["stage"], event["decision"]))
+        if event["stage"] == "verify" and event["decision"] in ("failed", "discard"):
+            _require("parent" in event and event["metrics"].get("reason"), "需要持续复测的明确失败原因")
         _require(quality, "只记录失败或淘汰的预检以及有完整结论的独立复测")
         row = dict(note, scope=scope, qualification=quality, pass_sha256=_hash(event.get("sha256")),
                    evidence_sha256=_digest(event))
@@ -118,12 +121,8 @@ def commit(memory: Path, scope: str, events: list[dict], lessons: list[dict]) ->
         return []
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    lock = path.with_suffix(".lock")
-    try:
-        lock.mkdir()
-    except FileExistsError as exc:
-        raise ValueError("同一设备范围的经验正在写入，请检查任务后重试") from exc
-    try:
+    from .npu_lead import _exclusive
+    with _exclusive(path.parent, path.with_suffix(".notes.lock").name):
         rows = _read(path, scope)
         known = {row["id"]: row for row in rows}
         for key, row in pending.items():
@@ -138,5 +137,3 @@ def commit(memory: Path, scope: str, events: list[dict], lessons: list[dict]) ->
             finally:
                 Path(tmp.name).unlink(missing_ok=True)
         return [known[key] for key in pending]
-    finally:
-        lock.rmdir()

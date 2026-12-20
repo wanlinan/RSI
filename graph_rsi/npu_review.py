@@ -80,6 +80,10 @@ def review(raw: bytes) -> None:
     """Reject unsupported source without importing torch or running the proposed code."""
     if not isinstance(raw, bytes) or not 0 < len(raw) <= 256 * 1024:
         raise ValueError("Pass 需要 256 KiB 以内的 UTF-8 源码字节")
+    from .npu_chain import _MARKER, unpack
+    if raw.startswith(_MARKER.encode()):
+        unpack(raw)  # Validate each independent source and the exact generated wrapper.
+        return
     try:
         if detect_encoding(BytesIO(raw).readline)[0] not in ("utf-8", "utf-8-sig"):
             raise ValueError("Pass 只支持 UTF-8 编码")

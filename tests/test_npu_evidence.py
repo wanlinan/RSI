@@ -79,6 +79,26 @@ class NpuEvidenceTest(unittest.TestCase):
         for word in ("alice", "private", "555", "unsafe.py"):
             self.assertNotIn(word, json.dumps(page))
 
+    def test_cast_guards_are_visible_but_paths_and_unknown_options_are_hidden(self):
+        cast = dict(name="copy", target="aten._to_copy.default", kwargs={
+            "dtype": {"dtype": "torch.float32"}, "device": {"device": "npu:0"},
+            "layout": {"layout": "torch.strided"}, "non_blocking": False,
+            "private": {"value": "/home/private/input"}})
+        (self.base / "rank-0-graph.json").write_text(json.dumps([cast]))
+        item, = evidence(self.root, "baseline", "graph", query="copy")["items"]
+        self.assertEqual(item["cast_options"], dict(dtype="torch.float32", device="npu:0",
+                                                    layout="torch.strided", non_blocking=False))
+        self.assertEqual(item["extra_options"], 1)
+        self.assertNotIn("private", json.dumps(item))
+
+    def test_dynamic_guard_diagnostics_do_not_disclose_the_expression(self):
+        (self.base / "train.log").write_text(
+            "torch.fx.experimental.symbolic_shapes.GuardOnDataDependentSymNode: "
+            "Could not guard on data-dependent expression Eq(u2 + u3, 1)\n")
+        page = evidence(self.root, "baseline", "failure")
+        self.assertIn("symbolic_shape_guard", page["items"][0]["issues"])
+        self.assertNotIn("u2", json.dumps(page))
+
     def test_validation(self):
         for stage in ("../baseline", "preflight/..", "/tmp", "B9", "profile01"):
             with self.assertRaises(ValueError):

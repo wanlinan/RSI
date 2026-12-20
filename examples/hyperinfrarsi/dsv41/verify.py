@@ -31,7 +31,7 @@ def _require(ok, reason):
         raise ValueError(reason)
 
 
-def _read(directory, digest, reference, fingerprints):
+def _read(directory, digest, reference, fingerprints, *, parent="", min_gain=None, expected=None):
     _require((directory / "exit.code").read_text().strip() == "0", "unsuccessful training exit")
     config = (directory / "config.sha256").read_text(encoding="utf-8").strip()
     _require(re.fullmatch(f"{SHA} [ *].+", config), "bad configuration digest")
@@ -52,8 +52,16 @@ def _read(directory, digest, reference, fingerprints):
         before, after = audit["before"], audit["after"]
         _require(audit["variant"] == variant and audit["sha256"] == digest,
                  f"rank {rank} Pass digest or variant mismatch")
-        _require(re.fullmatch(SHA, before) and re.fullmatch(SHA, after) and (before != after) == (variant == "B"),
+        _require(re.fullmatch(SHA, before) and re.fullmatch(SHA, after)
+                 and (before != after) == bool(variant == "B" or parent),
                  f"rank {rank} unexpected graph effect")
+        if expected is not None:
+            _require(audit["parent_sha256"] == parent and audit["min_gain"] == min_gain,
+                     "parent or threshold changed")
+            _require((before, after) == expected[variant][rank], f"rank {rank} preflight graph mismatch")
+        else:
+            _require("parent_sha256" not in audit and "min_gain" not in audit,
+                     "continuous comparison requires an explicit threshold and parent")
         fingerprints["before"][rank].add(before)
         if variant == "B":
             fingerprints["after_b"][rank].add(after)
@@ -76,7 +84,7 @@ def _group(records):
                 peak_reserved_mib=max(max(row["reserved"]) for row in records) / MIB)
 
 
-def _window(names, stats, gate, noise):
+def _window(names, stats, gate, noise, original=None):
     left, first, second, right = names
     controls = [stats[left], stats[right]]
     candidates = [stats[first], stats[second]]
@@ -94,21 +102,69 @@ def _window(names, stats, gate, noise):
         reasons.append("steady_gain")
     if total_gain <= 0:
         reasons.append("total_gain")
+    cumulative = {}
+    if original is not None:
+        initial = {}
+        for name in names:
+            try:
+                initial[name] = memory_check(stats[name], [original], CONTRACT)
+            except MemoryViolation as exc:
+                initial[name] = exc.metrics
+                reasons.append(f"{name}_cumulative_memory")
+        # Each side of the pair contains two full launches.
+        cumulative = dict(cumulative_memory=initial,
+                          cumulative_gain=1 - b["step_ms"] / original["step_ms"],
+                          cumulative_total_gain=1 - b["total_ms"] / (2 * original["total_ms"]))
+        for key in ("cumulative_gain", "cumulative_total_gain"):
+            if cumulative[key] <= 0:
+                reasons.append(key)
     return dict(runs=names, control=a, candidate=b, variation=noise, gain=gain, total_gain=total_gain,
                 throughput_gain=b["tokens_per_s"] / a["tokens_per_s"] - 1,
                 max_error=_errors(controls + candidates), memory=memory,
-                accepted=not reasons, reasons=reasons)
+                accepted=not reasons, reasons=reasons, **cumulative)
 
 
-def verify(root: Path, pass_py: Path):
+def _controls(root, digest, parent, min_gain):
+    from .experiment import check_pass, compare, records
+    _require(type(min_gain) in (int, float) and 0 < min_gain < 1, "invalid continuous threshold")
+    _require(parent == "" or (re.fullmatch(SHA, parent) and parent != digest), "invalid parent")
+    config = (root / "baseline/config.sha256").read_text().split()[0]
+    _require(re.fullmatch(SHA, config), "invalid original digest")
+    original = records(root / "baseline", config)
+    initial = compare(original, None)
+    expected = {}
+    for variant, key in (("B", digest), ("A", parent)):
+        if not key:
+            expected[variant] = [(before, before) for before, _ in expected["B"]]
+            continue
+        ranks = records(root / "preflight" / key, config)
+        check_pass(ranks, key)
+        compare(ranks, original)
+        audits = [r["audit"]["python"] for r in ranks]
+        expected[variant] = [(a["before"], a["after"]) for a in audits]
+    _require(all(a[0] == b[0] for a, b in zip(expected["A"], expected["B"])),
+             "incompatible preflight graphs")
+    _require(expected["A"] != expected["B"], "candidate did not change parent")
+    return config, original, initial, expected
+
+
+def verify(root: Path, pass_py: Path, *, parent_sha256="", min_gain=None):
     """Return a shareable summary. No paths, tensor samples or graph text."""
     digest = source.sha(source.read(pass_py))
-    stats, reference, config = {}, None, None
+    stats, reference, config, original, expected = {}, None, None, None, None
+    if min_gain is not None:
+        try:
+            config, reference, original, expected = _controls(root, digest, parent_sha256, min_gain)
+        except (OSError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError, ValueError):
+            return dict(status="invalid", trial="preflight", error="missing or incompatible continuous controls")
+    elif parent_sha256:
+        return dict(status="invalid", trial="preflight", error="missing continuous threshold")
     prints = {key: [set() for _ in range(CONTRACT["world_size"])] for key in ("before", "after_b")}
     for names in WINDOWS:
         for name in names:
             try:
-                current, ranks, stats[name] = _read(root / name, digest, reference, prints)
+                current, ranks, stats[name] = _read(root / name, digest, reference, prints,
+                                                    parent=parent_sha256, min_gain=min_gain, expected=expected)
                 if reference is None:
                     reference, config = ranks, current
                 _require(current == config, "configuration changed")
@@ -117,24 +173,31 @@ def verify(root: Path, pass_py: Path):
             except ValueError as exc:
                 return dict(status="invalid", trial=name, error=str(exc))
     noise = [variation(stats[left]["step_ms"], stats[right]["step_ms"]) for left, _, _, right in WINDOWS]
-    gate = max(CONTRACT["min_gain"], *noise)
-    windows = [_window(names, stats, gate, delta) for names, delta in zip(WINDOWS, noise)]
+    gate = max(CONTRACT["min_gain"] if min_gain is None else min_gain, *noise)
+    windows = [_window(names, stats, gate, delta, original) for names, delta in zip(WINDOWS, noise)]
+    cumulative = {}
+    if original is not None:
+        cumulative = dict(parent_sha256=parent_sha256, min_gain=min_gain, original=_group([original]),
+                          cumulative_gain=min(w["cumulative_gain"] for w in windows),
+                          cumulative_total_gain=min(w["cumulative_total_gain"] for w in windows))
     changed = {key: [i for i, values in enumerate(ranks) if len(values) > 1] for key, ranks in prints.items()}
     return dict(status="accepted" if all(w["accepted"] for w in windows) else "rejected",
                 pass_sha256=digest, config_sha256=config, contract=CONTRACT,
                 gate=gate, gain=min(w["gain"] for w in windows), windows=windows,
                 max_error=_errors(stats.values()), varying_graph_ranks=changed,
                 measurements={name: dict(_group([row]), compile_ms=row["compile_ms"], max_error=row["max_error"])
-                              for name, row in stats.items()})
+                              for name, row in stats.items()}, **cumulative)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--pass-py", required=True, type=Path)
+    parser.add_argument("--parent-sha256", default="", help="Verified incumbent, empty for original graph")
+    parser.add_argument("--min-gain", type=float, help="Required for continuous comparisons")
     args = parser.parse_args(argv)
     try:
-        report = verify(args.root, args.pass_py)
+        report = verify(args.root, args.pass_py, parent_sha256=args.parent_sha256, min_gain=args.min_gain)
         output = json.dumps(report, indent=2, allow_nan=False)
     except (OSError, ValueError, ArithmeticError):
         report = dict(status="invalid", error="invalid Pass file or non-finite measurement")

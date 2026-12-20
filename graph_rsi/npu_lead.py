@@ -8,7 +8,7 @@ from pathlib import Path
 import time
 from uuid import uuid4
 
-from . import npu_memory, npu_transport
+from . import npu_memory, npu_transport, npu_continuous as cont
 from .infra import source
 from .instrument import Tools, STR, tool, CONTEXT
 from .loop import load, save
@@ -20,11 +20,13 @@ def prepare(args, out):
         raise ValueError("设备模式使用固定的 DSV4.1 训练任务，不接受本机 HP、负载或采样")
     if not args.recipe or not args.devices or not args.container or out.exists():
         raise ValueError("需要 --container、--recipe、--devices 和未使用过的输出目录")
-    budget = 3600 if args.budget_s is None else args.budget_s
-    trials = 5 if args.max_trials is None else args.max_trials
+    config = cont.options(args) if args.continuous else None
+    budget = (43200 if config else 3600) if args.budget_s is None else args.budget_s
+    trials = (100 if config else 5) if args.max_trials is None else args.max_trials
+    limit = 100 if config else 32
     goal = 1.02 if args.target_speedup is None else args.target_speedup
-    if not 1 <= trials <= 32 or not 1 < goal <= 100 or not 1 <= budget <= 86400:
-        raise ValueError("预算上限 24 小时，候选数在 1 至 32 之间，加速比大于 1")
+    if not 1 <= trials <= limit or not 1 < goal <= 100 or not 1 <= budget <= 86400:
+        raise ValueError(f"预算上限 24 小时，候选数在 1 至 {limit} 之间，加速比大于 1")
     seed = source.read(args.seed_pass) if args.seed_pass else None
     if seed:
         review(seed)
@@ -33,7 +35,12 @@ def prepare(args, out):
     npu_memory.history(memory, device["scope"])
     spec = dict(device=device, deadline=int(time.time()) + budget, trials=trials, target=goal,
                 seed=source.sha(seed) if seed else None, memory=str(memory))
+    if config:
+        inherited = cont.bootstrap(spec, args.inherit_run, config)
+        spec["continuous"] = config
     out.mkdir(parents=True)
+    if config and inherited:
+        (out / "inherited.py").write_bytes(inherited)
     if seed:
         (out / "seed.py").write_bytes(seed)
     save(out / "mission.json", spec)
@@ -65,6 +72,27 @@ TOOLS = [
          dict(**CONTEXT, reason=STR, lessons=dict(type="array", items=dict(type="object"))),
          ["context_id", "reason", "lessons"]),
 ]
+
+
+def _continuous_tools():
+    from copy import deepcopy
+    tools = deepcopy(TOOLS)
+    by_name = {item["name"]: item for item in tools}
+    schema = by_name["trial"]["inputSchema"]
+    schema["properties"]["mode"]["enum"] = ["new"]
+    schema["properties"]["direction"] = STR
+    schema["required"].extend(["direction", "source"])
+    by_name["trial"]["description"] = "Append ONE new layer to current best. Stable direction label [a-z][a-z0-9_]{1,47}."
+    by_name["profile"]["description"] = "Capture current best profile and post-transform graph. Omit trial_id."
+    by_name["inspect"]["description"] += " Graph and profile default to CURRENT BEST. Source returns layer list."
+    tools.append(tool("restore", "Remeasure the historical champion against original.", CONTEXT, ["context_id"]))
+    by_name["finish"]["description"] = (
+        "Only on next_action finish. Supply reason, lessons=[] unless lesson_ids_due remains. "
+        "Each lesson has trial_id, trigger, mechanism, claim, limits. Include failed/discard verification if due.")
+    note = by_name["finish"]["inputSchema"]["properties"]["lessons"]
+    tools.append(tool("reflect", "Write one lesson for first lesson_ids_due, using the finish format.",
+                      dict(**CONTEXT, lessons=note), ["context_id", "lessons"]))
+    return tools
 
 
 def _hash(data):
@@ -102,7 +130,9 @@ def _receipt(pending, result, config):
         try:
             windows = data["windows"]
             valid = (data["status"] == "accepted" and data["config_sha256"] == config
-                     and data["pass_sha256"] == pending["sha256"] and data["gate"] >= 0.02
+                     and data["pass_sha256"] == pending["sha256"] and data["gate"] >= pending.get("min_gain", 0.02)
+                     and ("parent" not in pending or (data["parent_sha256"] == pending["parent"]
+                         and data["min_gain"] == pending["min_gain"] and data["cumulative_gain"] > 0))
                      and data["gain"] == min(w["gain"] for w in windows)
                      and len(windows) == len(WINDOWS)
                      and all(tuple(w["runs"]) == names and w["accepted"] is True and not w["reasons"]
@@ -112,7 +142,8 @@ def _receipt(pending, result, config):
             valid = False
         if not valid:
             raise ValueError("Invalid ABBA verification receipt")
-    return {k: pending[k] for k in ("id", "stage", "sha256", "hypothesis")} | result
+    return {k: pending[k] for k in ("id", "stage", "sha256", "hypothesis", "parent", "restore",
+                                       "direction") if k in pending} | result
 
 
 def _event(state, key):
@@ -126,7 +157,7 @@ def _short(event):
     metrics = event["metrics"]
     row = {key: event[key] for key in ("id", "stage", "decision", "sha256")}
     row.update({k: metrics[k] for k in ("step_ms", "tokens_per_s", "gain", "memory", "max_error", "reason",
-                                        "hits", "errors", "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
+                                        "hits", "layer_hits", "cumulative_gain", "errors", "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
                 if k in metrics})
     if "windows" in metrics:
         row["windows"] = [{k: w[k] for k in ("gain", "throughput_gain", "total_gain", "accepted", "reasons")}
@@ -175,6 +206,9 @@ class DeviceTools(Tools):
         self.scope = self.device["scope"]
         self.memory = Path(self.spec["memory"])
         self.path = out / "campaign.json"
+        self.config = self.spec.get("continuous")
+        if self.config:
+            self.catalog = _continuous_tools()
 
     def _rpc(self, action, **data):
         return npu_transport.rpc(self.device, action, **data)
@@ -183,7 +217,10 @@ class DeviceTools(Tools):
         history = [_short(e) for e in state["events"]]
         left = int(self.spec["deadline"] - time.time())
         remaining = self.spec["trials"] - sum(e["stage"] == "preflight" for e in history)
-        return dict(context_id=_hash([self.spec, state["events"], state["closed"]]),
+        context = [self.spec, state["events"], state["closed"]]
+        if self.config:
+            context.append(state.get("reflected", {}))
+        result = dict(context_id=_hash(context),
                     next_action=_next(state, left, remaining, self.spec["target"]), seconds_left=left,
                     attempts_left=remaining,
                     history=history, pending=state["pending"]["stage"] if state["pending"] else None,
@@ -192,11 +229,19 @@ class DeviceTools(Tools):
                                          and 1 / (1 - e["gain"]) >= self.spec["target"] for e in history),
                     learning_complete=state["closed"], lessons=npu_memory.history(self.memory, self.scope))
 
+        if self.config:
+            return cont.status(state, self.config, result)
+        return result
+
     def _inspect(self, state, args):
         view = args.get("view", "status")
         if view == "status":
             return self._status(state)
         key = args.get("trial_id")
+        if self.config and view in ("profile", "graph") and not key:
+            key = self._status(state)["profile_id"]
+            if not key:
+                raise ValueError("Capture the incumbent profile first")
         event = _event(state, key) if key else None
         if view == "model":
             return self._rpc("model")
@@ -205,6 +250,8 @@ class DeviceTools(Tools):
         if view == "verification" and event and event["stage"] == "verify":
             return event["metrics"]
         if view == "source" and event and event["stage"] == "preflight":
+            if self.config:
+                return dict(layers=cont.best_source(self.out, event), hypothesis=event["hypothesis"])
             return dict(source=source.read(self.out / (key + ".py"), event["sha256"]).decode("utf-8-sig"),
                         hypothesis=event["hypothesis"])
         if view == "failure" and event and event["decision"] in ("failed", "discard", "blocked", "rejected"):
@@ -212,12 +259,14 @@ class DeviceTools(Tools):
         if view not in ("profile", "graph"):
             raise ValueError("No such evidence, check the trial_id and view")
         stage = event["stage"] if event else "profile"
-        if stage not in ("profile", "profile-pass") or (view == "graph" and stage != "profile"):
+        if stage not in ("profile", "profile-pass") or (not self.config and view == "graph" and stage != "profile"):
             raise ValueError("Use the profile trial id or omit trial_id for original graph")
-        result = self._rpc("inspect", stage=stage, view=view, offset=args.get("offset", 0),
+        extra = {"winner": event["sha256"]} if self.config and stage == "profile-pass" else {}
+        result = self._rpc("inspect", stage=stage, view=view, offset=args.get("offset", 0), **extra,
                            query=args.get("query", ""))
-        if view == "graph" and result.get("items") and "graph" not in state["reads"]:
-            state["reads"].append("graph")
+        read_key = key if self.config else "graph"
+        if view == "graph" and result.get("items") and read_key not in state["reads"]:
+            state["reads"].append(read_key)
             save(self.path, state)
         return result
 
@@ -232,6 +281,15 @@ class DeviceTools(Tools):
                 data = dict(result=dict(decision="blocked", metrics=dict(reason="missing_ticket")))
             if "result" in data:
                 event = _receipt(pending, data["result"], self.device["identity"]["resources"][0])
+                if self.config:
+                    from .npu_bank import StaleParent
+                    try:
+                        cont.promote(self, state, event)
+                    except StaleParent:
+                        # Preserve the measured result, but never re-submit a
+                        # verification or overwrite a newer published lineage.
+                        event["decision"] = "blocked"
+                        event["metrics"]["reason"] = "stale_parent"
                 save(self.out / (event["id"] + ".json"), event)
                 state["pending"] = None
                 state["events"].append(event)
@@ -250,6 +308,27 @@ class DeviceTools(Tools):
         reason, notes = args["reason"], args["lessons"]
         if not isinstance(reason, str) or not reason.strip() or not isinstance(notes, list) or len(notes) > 33:
             raise ValueError("Need a reason and at most 33 notes")
+        relevant = self._check_archive(state)
+        reflected = state.get("reflected", {})
+        if self.config:
+            status = self._status(state)
+            state["stop_reason"] = status["stop_reason"]
+            relevant = set(status["lesson_ids_due"])
+            if len(notes) != len(relevant):
+                raise ValueError("Only provide outstanding lessons")
+        if not relevant <= {n.get("trial_id") for n in notes if isinstance(n, dict)}:
+            raise ValueError("Include one lesson each for failed/discard preflights and accepted/rejected verify")
+        learned = npu_memory.commit(self.memory, self.scope, state["events"], notes)
+        citations = [*reflected.values(), *(row["id"] for row in learned)]
+        if self.config and notes:
+            # Ordinary continuous turns checkpoint one reflection immediately.
+            # A deadline can race the last result and leave one note for finish.
+            state.setdefault("reflected", {})[notes[0]["trial_id"]] = learned[0]["id"]
+        state.update(closed=True, reason=reason, learned=citations)
+        save(self.path, state)
+        return self._summary(state)
+
+    def _check_archive(self, state):
         relevant = set()
         for event in state["events"]:
             if load(self.out / (event["id"] + ".json")) != event:
@@ -260,17 +339,17 @@ class DeviceTools(Tools):
                     relevant.add(event["id"])
             if event["stage"] == "verify" and event["decision"] in ("accepted", "rejected"):
                 relevant.add(event["id"])
-        if not relevant <= {n.get("trial_id") for n in notes if isinstance(n, dict)}:
-            raise ValueError("Include one lesson each for failed/discard preflights and accepted/rejected verify")
-        learned = npu_memory.commit(self.memory, self.scope, state["events"], notes)
-        state.update(closed=True, reason=reason, learned=[row["id"] for row in learned])
-        save(self.path, state)
+        return relevant
+
+    def _summary(self, state):
+        if not state["closed"] or state["pending"]:
+            raise ValueError("Cannot summarize an incomplete campaign")
         status = self._status(state)
         save(self.out / "summary.json", status)
         return status
 
     def call(self, name, args):
-        schema = next((item["inputSchema"] for item in TOOLS if item["name"] == name), None)
+        schema = next((item["inputSchema"] for item in self.catalog if item["name"] == name), None)
         if (not schema or not isinstance(args, dict) or set(args) - set(schema["properties"])
                 or not set(schema["required"]) <= set(args)):
             raise ValueError("Unknown device operation or invalid arguments")
@@ -284,6 +363,22 @@ class DeviceTools(Tools):
             action = current["next_action"]
             if current["context_id"] != args["context_id"] or action in ("closed", "wait"):
                 raise ValueError("Stale context, closed task or pending job. Inspect status.")
+            if self.config:
+                if action != name:
+                    raise ValueError(f"Expected {action}")
+                if name == "reflect":
+                    return cont.reflect(self, state, args, current)
+                if name != "finish":
+                    token = uuid4().hex
+                    key = f"t{len(state['events']):02d}-{token[:8]}"
+                    meta, candidate = cont.proposal(self.out, state, args, current, key)
+                    state["pending"] = dict(token=token, id=key, submitted=time.time(), **meta)
+                    save(self.path, state)
+                    request = dict(stage=meta["stage"], candidate=candidate, sha256=meta["sha256"], timeout=600,
+                                   config_sha256=self.device["identity"]["resources"][0], deadline=self.spec["deadline"],
+                                   min_gain=meta["min_gain"], parent_sha256=meta["parent"], restore=meta["restore"])
+                    self._rpc("start", token=token, request=request)
+                    return self._collect(state)
             if name == "finish":
                 return self._finish(state, args)
             permitted = {"baseline": ["baseline"], "profile": ["profile"], "trial": ["trial"],

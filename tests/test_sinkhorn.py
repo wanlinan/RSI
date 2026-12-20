@@ -38,6 +38,25 @@ def fixture(iterations=20, tokens=32):
 
 @unittest.skipIf(torch is None, "Requires PyTorch FX")
 class SinkhornPassTest(unittest.TestCase):
+    def test_agent_layer_after_recomputation(self):
+        raw = (Path(__file__).resolve().parents[1] /
+               "examples/hyperinfrarsi/dsv41/agent_norm_grad.py").read_bytes()
+        gm, inputs, divisions = fixture(tokens=1152)
+        nodes = list(gm.graph.nodes)
+        for n in nodes[:nodes.index(divisions[38]) + 1]:
+            n.meta["ac_recomputed"] = True
+        before = gm(*inputs)
+        audit = transform(gm, [raw])
+        self.assertIn("aten.sub.Tensor", audit["edits"][0]["targets"])
+        self.assertIn("aten.div.Tensor", audit["edits"][0]["targets"])
+        for actual, expected in zip(gm(*inputs), before, strict=True):
+            self.assertTrue(torch.equal(actual.view(torch.int32), expected.view(torch.int32)))
+        with self.assertRaisesRegex(ValueError, "no_effect"):
+            transform(gm, [raw])
+        other, _, _ = fixture(tokens=32)
+        with self.assertRaisesRegex(ValueError, "no_effect"):
+            transform(other, [raw])
+
     def test_exact_value_and_derivative_after_reuse(self):
         gm, inputs, divisions = fixture(tokens=1152)
         before = gm(*inputs)

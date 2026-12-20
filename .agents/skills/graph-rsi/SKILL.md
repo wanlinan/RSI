@@ -9,7 +9,11 @@ description: 用 Codex 分析 HyperParallel graph_trainer 的静态图训练性�
 
 ## 选择实验
 
-- 已有 `graph_rsi` MCP 的 `profile` 和 `wait` 时，仅按 [NPU lead](references/npu-lead.md) 执行。用户要求自动进行八卡 DSV4.1 闭环时，使用 `lead --npu`。以下手动和离线流程不适用。
+- 用户要求在 DSV4.1 上持续优化、叠加 Pass 或继承最优版本时，如已连接 MCP，先 inspect。若返回 continuous=true，读取 [设备操作](references/npu-lead.md) 和 [持续模式](references/continuous.md)，以持续模式的顺序和终止条件为准，不再启动其他会话。
+
+- 未连接 MCP 时，未结束的原任务用 `python -m graph_rsi lead --trust-python --out <原目录> --resume`。新任务用 `lead --npu ... --continuous`，保留原配置和 `--memory`，改用新 `--out`。首次从已结案的单次模式任务导入用 `--inherit-run <旧目录>`。详见[持续运行](../../../docs/graph-rsi-continuous.md)。核对初始 inherited 摘要，空值表示从原图开始。
+
+- 单次模式已有 `graph_rsi` MCP 的 `profile` 和 `wait` 时，仅按 [NPU lead](references/npu-lead.md) 执行。用户要求自动进行八卡 DSV4.1 闭环时，使用 `lead --npu`。以下手动和离线流程不适用。
 
 - 用户指定真机验证 DSV4.1 图训练示例或部署自编 Python Pass 时，读取[设备实验流程](references/device.md)。该流程只适配列出的版本与配置。授权和分配确认后由当前会话分步操作，先检查模型裁剪和显存容量，再决定能验证多大规模。离线经验不得当作真机结论。
 

@@ -95,6 +95,19 @@ def _node(row):
             data[k + "_count"] = len(row[k])
     if type(row.get("users")) is int:
         data["users"] = row["users"]
+    # Match the type conversion contract without returning arbitrary kwargs,
+    # tensor values, parameter names or source paths.
+    if row.get("target") == "aten._to_copy.default" and isinstance(row.get("kwargs"), dict):
+        options = row["kwargs"]
+        visible = {}
+        for key in ("dtype", "layout", "device", "memory_format"):
+            value = options.get(key)
+            if isinstance(value, dict) and isinstance(value.get(key), str):
+                visible[key] = _symbol(value[key])
+        for key in ("non_blocking", "pin_memory"):
+            if type(options.get(key)) is bool:
+                visible[key] = options[key]
+        data.update(cast_options=visible, extra_options=len(options) - len(visible))
     return data
 
 
@@ -129,6 +142,7 @@ def _graph(folder, query, offset):
 
 # Never echo free-form exception messages, source lines, paths, or tensors.
 _ISSUES = {
+    "symbolic_shape_guard": r"GuardOnDataDependentSymNode|Could not guard on data-dependent expression",
     "out_of_memory": r"out of memory|\bOOM\b|memory allocation failed",
     "timeout": r"timed? ?out|timeout",
     "collective": r"(?:HCCL|collective).{0,80}(?:fail|error|timeout)",

@@ -1,0 +1,830 @@
+{
+  "schema": "graph-rsi/continuous-evidence/v1",
+  "model": "DSV4.1 Flash, 4 layers, random initialization, reduced Engram",
+  "hp": "07350f73d2a5c4b53262013b3c50b3f6af48f0d9",
+  "versions": {
+    "torch": "2.14.0.dev20260811+cpu",
+    "torch-npu": "2.14.0+git2d91fb5",
+    "transformers": "5.13.0",
+    "torchdata": "0.11.0"
+  },
+  "codex_sessions": 1,
+  "mcp_calls": 71,
+  "tools": [
+    "inspect",
+    "baseline",
+    "wait",
+    "restore",
+    "wait",
+    "profile",
+    "inspect/graph",
+    "inspect/source",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/model",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/profile",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/profile",
+    "inspect/profile",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/profile",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect",
+    "trial/new",
+    "inspect/failure",
+    "inspect/source",
+    "reflect",
+    "trial/new",
+    "wait",
+    "confirm",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "inspect/verification",
+    "inspect/failure",
+    "inspect/source",
+    "reflect",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/profile",
+    "inspect/graph",
+    "inspect/profile",
+    "inspect/profile",
+    "inspect/graph",
+    "trial/new",
+    "wait",
+    "inspect/failure",
+    "inspect/source",
+    "reflect",
+    "inspect/profile",
+    "inspect",
+    "trial/new",
+    "inspect/failure",
+    "inspect/source",
+    "reflect",
+    "finish"
+  ],
+  "limits": {
+    "min_gain": 0.005,
+    "patience": 4,
+    "direction_limit": 3,
+    "inherited": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+    "origin_id": "t04-e10230af",
+    "max_trials": 4,
+    "target_speedup": 1.03
+  },
+  "experiments": [
+    {
+      "id": "t00-80cea52e",
+      "stage": "baseline",
+      "decision": "ok",
+      "step_ms": 1691.233312,
+      "tokens_per_s": 10846.696588012099,
+      "peak_allocated_mib": 10519.3037109375,
+      "peak_reserved_mib": 14040.0,
+      "max_error": {
+        "loss": 0.0,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "retained_sha256": ""
+    },
+    {
+      "id": "t01-8d47b89d",
+      "stage": "preflight",
+      "decision": "keep",
+      "sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "restore": true,
+      "layer_sha256": [
+        "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a"
+      ],
+      "step_ms": 1557.928846,
+      "tokens_per_s": 11754.018892393773,
+      "gain": 0.07882086111605635,
+      "cumulative_gain": 0.07882086111605635,
+      "peak_allocated_mib": 10519.5859375,
+      "peak_reserved_mib": 14040.0,
+      "max_error": {
+        "loss": 1.2772479554001848e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "memory": {
+        "max_extra_mib": 0.8466796875,
+        "allocated_growth": 8.051184359863983e-05,
+        "reserved_growth": 0.0
+      },
+      "layer_hits": [
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ]
+      ],
+      "retained_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "device_recheck": {
+        "training_completed": true,
+        "step_ms": 1557.928846,
+        "tokens_per_s": 11754.018892393773,
+        "total_ms": 74046.472836,
+        "compile_ms": 24584.037176,
+        "max_error": {
+          "loss": 1.2772479554001848e-06,
+          "grad_norm": 0,
+          "sample": 0
+        },
+        "max_extra_mib": 0.8466796875,
+        "layer_hits_per_rank": [
+          270
+        ]
+      }
+    },
+    {
+      "id": "t02-047de092",
+      "stage": "profile-pass",
+      "decision": "ok",
+      "sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "rank": 0,
+      "steps": 2,
+      "ops": [
+        {
+          "name": "BatchMatMulV2",
+          "us": 437442.597,
+          "count": 550,
+          "share": 0.17757375803693728
+        },
+        {
+          "name": "MatMulV3",
+          "us": 294518.587,
+          "count": 508,
+          "share": 0.1195557375161584
+        },
+        {
+          "name": "Cast",
+          "us": 185964.135,
+          "count": 3172,
+          "share": 0.07548956260434404
+        },
+        {
+          "name": "GroupedMatmul",
+          "us": 141343.94,
+          "count": 112,
+          "share": 0.05737661300860323
+        },
+        {
+          "name": "Mul",
+          "us": 128543.798,
+          "count": 4654,
+          "share": 0.05218057281056454
+        },
+        {
+          "name": "MaskedFill",
+          "us": 108339.59400000001,
+          "count": 404,
+          "share": 0.043978956285265526
+        },
+        {
+          "name": "Transpose",
+          "us": 93163.861,
+          "count": 1194,
+          "share": 0.03781857785331513
+        },
+        {
+          "name": "Slice",
+          "us": 88815.695,
+          "count": 944,
+          "share": 0.03605350014372839
+        },
+        {
+          "name": "Add",
+          "us": 82315.062,
+          "count": 5604,
+          "share": 0.03341465829488821
+        },
+        {
+          "name": "Muls",
+          "us": 80890.894,
+          "count": 818,
+          "share": 0.032836537038361494
+        },
+        {
+          "name": "ReduceSum",
+          "us": 75387.699,
+          "count": 4716,
+          "share": 0.030602591318255767
+        },
+        {
+          "name": "ConcatD",
+          "us": 74910.552,
+          "count": 628,
+          "share": 0.030408900108238445
+        }
+      ],
+      "retained_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "graph_nodes": 13251,
+      "gather": {
+        "name": "GatherV3",
+        "us": 10479.26,
+        "count": 104,
+        "share": 0.004253910324252568
+      }
+    },
+    {
+      "id": "t03-baf5c6d7",
+      "stage": "preflight",
+      "decision": "failed",
+      "sha256": "c0972b1553984049142adb254d315e26ad50d9ee71045c315486c4f18611023f",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "direction": "sinkhorn_grad",
+      "hypothesis": {
+        "observation": "第零卡两步中，4乘4矩阵按行列归一化的RealDiv共6240次约56.09毫秒，显式广播1248次约11.83毫秒，Neg约4.06毫秒。div_1391与div_1239的两个输入完全相同，后者只供再次相除。归约结果仅经expand参与梯度相加。",
+        "mechanism": "在归一化反向链中复用同一反向阶段已有的重计算商。将负梯度乘商后求和再展开相加，改为梯度乘商后同轴求和并直接广播相减，不改变除法和归约顺序。只命中固定浮点形状和独占链。",
+        "falsifier": "若隐式广播减法内核更慢，或这些小核被通信覆盖，整步下降可能不足百分之零点五。符号变换若造成数值偏差或复用增加活跃显存则回退。"
+      },
+      "layer_sha256": [
+        "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+        "1f1d2e0ee111c9c5b6db3d964063bec2c1a0a5fa46bcacc54074ef5369408181"
+      ],
+      "reason": "experiment_failed",
+      "retained_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "device_recheck": {
+        "training_completed": false,
+        "issue": "symbolic_shape_guard"
+      }
+    },
+    {
+      "id": "t04-bae79844",
+      "stage": "preflight",
+      "decision": "keep",
+      "sha256": "bc413fe73bd21c7a46cb5fed4f8353ded59d403fd372c1c6de59dddf1cb17f64",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "direction": "sinkhorn_grad",
+      "hypothesis": {
+        "observation": "上次预检在全图形状筛选处报错，无性能证据。当前两步采样仍显示归一化除法累计56.09毫秒，4乘4梯度的Neg与Broadcast共约15.89毫秒，div_1391和div_1239具有相同输入。",
+        "mechanism": "把匹配入口收窄到反向除法与带显式展开的反向加法，检查输入类型和四维静态整数，跳过无关形状。按同一分子分母复用重计算商，独占梯度链以归约后广播相减替代先取负再展开相加。",
+        "falsifier": "若隐式广播减法内核更慢，或这些小核被通信覆盖，整步下降可能不足百分之零点五。符号变换若造成数值偏差或复用增加活跃显存则回退。"
+      },
+      "layer_sha256": [
+        "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+        "26a4be1e8b425494fd05eaf8604b758e71c34a4413d7fd1b772a3f0ce644922b"
+      ],
+      "step_ms": 1547.183688,
+      "tokens_per_s": 11823.856359646586,
+      "gain": 0.006897078789951272,
+      "cumulative_gain": 0.0851743062165985,
+      "peak_allocated_mib": 10519.09130859375,
+      "peak_reserved_mib": 14040.0,
+      "max_error": {
+        "loss": 1.2787811005665617e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "memory": {
+        "max_extra_mib": 0.35205078125,
+        "allocated_growth": 3.35487932066346e-05,
+        "reserved_growth": 0.0
+      },
+      "parent_memory": {
+        "max_extra_mib": 0.775390625,
+        "allocated_growth": 7.389408176808249e-05,
+        "reserved_growth": 0.0
+      },
+      "layer_hits": [
+        [
+          270,
+          1856
+        ],
+        [
+          270,
+          1856
+        ],
+        [
+          270,
+          1856
+        ],
+        [
+          270,
+          1856
+        ],
+        [
+          270,
+          1856
+        ],
+        [
+          270,
+          1856
+        ],
+        [
+          270,
+          1856
+        ],
+        [
+          270,
+          1856
+        ]
+      ],
+      "retained_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "device_recheck": {
+        "training_completed": true,
+        "step_ms": 1547.183688,
+        "tokens_per_s": 11823.856359646586,
+        "total_ms": 76812.380702,
+        "compile_ms": 27826.949609,
+        "max_error": {
+          "loss": 1.2787811005665617e-06,
+          "grad_norm": 0,
+          "sample": 0
+        },
+        "max_extra_mib": 0.35205078125,
+        "layer_hits_per_rank": [
+          270,
+          1856
+        ]
+      }
+    },
+    {
+      "id": "t05-77b2054a",
+      "stage": "verify",
+      "decision": "rejected",
+      "sha256": "bc413fe73bd21c7a46cb5fed4f8353ded59d403fd372c1c6de59dddf1cb17f64",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "direction": "sinkhorn_grad",
+      "comparison": {
+        "status": "rejected",
+        "pass_sha256": "bc413fe73bd21c7a46cb5fed4f8353ded59d403fd372c1c6de59dddf1cb17f64",
+        "config_sha256": "a2d52e2c66f28370576969b855ced1da9fc29c743832d6cba47624645ca53177",
+        "contract": {
+          "world_size": 8,
+          "tp_size": 2,
+          "steps": 30,
+          "warmup": 8,
+          "atol": 1e-05,
+          "rtol": 0.0001,
+          "memory_slack": 0.03,
+          "memory_mib": 1024.0,
+          "min_gain": 0.02
+        },
+        "gate": 0.005,
+        "gain": 0.006351777136568318,
+        "windows": [
+          {
+            "runs": [
+              "A1",
+              "B1",
+              "B2",
+              "A2"
+            ],
+            "control": {
+              "step_ms": 1559.10791375,
+              "tokens_per_s": 11752.376286421531,
+              "total_ms": 137837.708038,
+              "peak_allocated_mib": 10519.44482421875,
+              "peak_reserved_mib": 14040.0
+            },
+            "candidate": {
+              "step_ms": 1549.20480775,
+              "tokens_per_s": 11829.051432178316,
+              "total_ms": 141280.538658,
+              "peak_allocated_mib": 10519.1650390625,
+              "peak_reserved_mib": 14040.0
+            },
+            "variation": 0.0032917648611614082,
+            "gain": 0.006351777136568318,
+            "total_gain": -0.02497742213655244,
+            "throughput_gain": 0.006524224879131291,
+            "max_error": {
+              "loss": 1.7050414662378444e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            },
+            "memory": {
+              "B1": {
+                "max_extra_mib": 0.35205078125,
+                "allocated_growth": 3.3473985977324786e-05,
+                "reserved_growth": 0.0
+              },
+              "B2": {
+                "max_extra_mib": 0.4931640625,
+                "allocated_growth": 4.7006509144906916e-05,
+                "reserved_growth": 0.0
+              }
+            },
+            "accepted": false,
+            "reasons": [
+              "total_gain"
+            ],
+            "cumulative_memory": {
+              "A1": {
+                "max_extra_mib": 0.564453125,
+                "allocated_growth": 5.3789743338238005e-05,
+                "reserved_growth": 0.0
+              },
+              "B1": {
+                "max_extra_mib": 0.35205078125,
+                "allocated_growth": 3.35487932066346e-05,
+                "reserved_growth": 0.0
+              },
+              "B2": {
+                "max_extra_mib": 0.35205078125,
+                "allocated_growth": 3.35487932066346e-05,
+                "reserved_growth": 0.0
+              },
+              "A2": {
+                "max_extra_mib": 0.564453125,
+                "allocated_growth": 5.3789743338238005e-05,
+                "reserved_growth": 0.0
+              }
+            },
+            "cumulative_gain": 0.0839792494874888,
+            "cumulative_total_gain": 0.038514965238696686
+          },
+          {
+            "runs": [
+              "A3",
+              "B3",
+              "B4",
+              "A4"
+            ],
+            "control": {
+              "step_ms": 1557.8269215,
+              "tokens_per_s": 11752.082606959384,
+              "total_ms": 140643.30191,
+              "peak_allocated_mib": 10519.3037109375,
+              "peak_reserved_mib": 14040.0
+            },
+            "candidate": {
+              "step_ms": 1545.97255525,
+              "tokens_per_s": 11849.464700335988,
+              "total_ms": 140587.59311999998,
+              "peak_allocated_mib": 10519.65576171875,
+              "peak_reserved_mib": 14040.0
+            },
+            "variation": 0.0022706279376076667,
+            "gain": 0.007609552824126176,
+            "total_gain": 0.0003960998443827941,
+            "throughput_gain": 0.008286369032067142,
+            "max_error": {
+              "loss": 1.7073703766357085e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            },
+            "memory": {
+              "B3": {
+                "max_extra_mib": 0.52685546875,
+                "allocated_growth": 5.0085465578520085e-05,
+                "reserved_growth": 0.0
+              },
+              "B4": {
+                "max_extra_mib": 0.35205078125,
+                "allocated_growth": 3.354969552139019e-05,
+                "reserved_growth": 0.0
+              }
+            },
+            "accepted": true,
+            "reasons": [],
+            "cumulative_memory": {
+              "A3": {
+                "max_extra_mib": 0.564453125,
+                "allocated_growth": 5.367456239909321e-05,
+                "reserved_growth": 0.0
+              },
+              "B3": {
+                "max_extra_mib": 0.35205078125,
+                "allocated_growth": 3.3467118254600194e-05,
+                "reserved_growth": 0.0
+              },
+              "B4": {
+                "max_extra_mib": 0.06982421875,
+                "allocated_growth": 6.6539215375156e-06,
+                "reserved_growth": 0.0
+              },
+              "A4": {
+                "max_extra_mib": 0.42333984375,
+                "allocated_growth": 4.0350046660849804e-05,
+                "reserved_growth": 0.0
+              }
+            },
+            "cumulative_gain": 0.08589043020812981,
+            "cumulative_total_gain": 0.043230807710846864
+          }
+        ],
+        "max_error": {
+          "loss": 1.7073703766357085e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        },
+        "varying_graph_ranks": {
+          "before": [],
+          "after_b": []
+        },
+        "measurements": {
+          "A1": {
+            "step_ms": 1561.6698055000002,
+            "tokens_per_s": 11720.056758789719,
+            "total_ms": 69015.147431,
+            "peak_allocated_mib": 10519.3037109375,
+            "peak_reserved_mib": 14040.0,
+            "compile_ms": 19547.991793,
+            "max_error": {
+              "loss": 1.2787811005665617e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            }
+          },
+          "B1": {
+            "step_ms": 1548.0670055,
+            "tokens_per_s": 11836.189948646372,
+            "total_ms": 71138.547151,
+            "peak_allocated_mib": 10519.09130859375,
+            "peak_reserved_mib": 14040.0,
+            "compile_ms": 21946.388833,
+            "max_error": {
+              "loss": 1.7050414662378444e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            }
+          },
+          "B2": {
+            "step_ms": 1550.3426100000001,
+            "tokens_per_s": 11821.92152113187,
+            "total_ms": 70141.991507,
+            "peak_allocated_mib": 10519.1650390625,
+            "peak_reserved_mib": 14040.0,
+            "compile_ms": 20795.320326,
+            "max_error": {
+              "loss": 1.2786415695131836e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            }
+          },
+          "A2": {
+            "step_ms": 1556.546022,
+            "tokens_per_s": 11784.874557268678,
+            "total_ms": 68822.560607,
+            "peak_allocated_mib": 10519.44482421875,
+            "peak_reserved_mib": 14040.0,
+            "compile_ms": 19583.553474,
+            "max_error": {
+              "loss": 1.2788508758632133e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            }
+          },
+          "A3": {
+            "step_ms": 1559.5935385,
+            "tokens_per_s": 11746.226698513648,
+            "total_ms": 71088.804638,
+            "peak_allocated_mib": 10519.3037109375,
+            "peak_reserved_mib": 14040.0,
+            "compile_ms": 21550.542924,
+            "max_error": {
+              "loss": 1.2792696892915956e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            }
+          },
+          "B3": {
+            "step_ms": 1544.5250585,
+            "tokens_per_s": 11856.701794749793,
+            "total_ms": 70308.847692,
+            "peak_allocated_mib": 10519.65576171875,
+            "peak_reserved_mib": 14040.0,
+            "compile_ms": 21318.718856,
+            "max_error": {
+              "loss": 1.7073703766357085e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            }
+          },
+          "B4": {
+            "step_ms": 1547.420052,
+            "tokens_per_s": 11842.236435289233,
+            "total_ms": 70278.745428,
+            "peak_allocated_mib": 10518.74169921875,
+            "peak_reserved_mib": 14040.0,
+            "compile_ms": 20959.875614,
+            "max_error": {
+              "loss": 1.7050414662378444e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            }
+          },
+          "A4": {
+            "step_ms": 1556.0603045,
+            "tokens_per_s": 11757.94435707134,
+            "total_ms": 69554.49727200001,
+            "peak_allocated_mib": 10518.9541015625,
+            "peak_reserved_mib": 14040.0,
+            "compile_ms": 20480.661414,
+            "max_error": {
+              "loss": 1.2805277833649598e-06,
+              "grad_norm": 0.0,
+              "sample": 0.0
+            }
+          }
+        },
+        "parent_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+        "min_gain": 0.005,
+        "original": {
+          "step_ms": 1691.233312,
+          "tokens_per_s": 10846.696588012099,
+          "total_ms": 73469.962376,
+          "peak_allocated_mib": 10519.3037109375,
+          "peak_reserved_mib": 14040.0
+        },
+        "cumulative_gain": 0.0839792494874888,
+        "cumulative_total_gain": 0.038514965238696686
+      },
+      "gain": 0.006351777136568318,
+      "cumulative_gain": 0.0839792494874888,
+      "max_error": {
+        "loss": 1.7073703766357085e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "retained_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a"
+    },
+    {
+      "id": "t06-5dab6110",
+      "stage": "preflight",
+      "decision": "discard",
+      "sha256": "e25dd0b64a9aaa3ba23b5000cc835547c4e9e0ab815edc9e207dc621bfab7060",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "direction": "sink_slice",
+      "hypothesis": {
+        "observation": "两步里注意力从3457和2305列去掉末列的FP32切片共45.63毫秒，BF16同形状单次成本约一半。反向先扩宽再补零的两个FP32拷贝核共29.90毫秒。切片和反向扩宽各只有一个消费者。",
+        "mechanism": "前向及重计算只在去末列分支先转BF16，再按原参数切片并连续化。反向保留原切片反传参数，在BF16补零之后转FP32。零可精确表示，保留反传保存的完整FP32概率和原有输出布局。",
+        "falsifier": "若连续化触发额外搬运，或补零在BF16实现更慢，则净步时下降不足百分之零点五。大张量的活跃区间变化也可能触发显存限制。"
+      },
+      "layer_sha256": [
+        "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+        "feab31fe48520252cb3695839e075b262c0439f27e50d8cf30665c008b8e8151"
+      ],
+      "memory": {
+        "max_extra_mib": 1138.0,
+        "allocated_growth": 0.0001386236307608715,
+        "reserved_growth": 0.0882033793210355,
+        "violations": [
+          {
+            "rank": 1,
+            "metric": "reserved",
+            "growth": 0.0882033793210355,
+            "extra_mib": 1138.0
+          },
+          {
+            "rank": 4,
+            "metric": "reserved",
+            "growth": 0.03782359324135793,
+            "extra_mib": 488.0
+          },
+          {
+            "rank": 7,
+            "metric": "reserved",
+            "growth": 0.06154544079842734,
+            "extra_mib": 814.0
+          }
+        ]
+      },
+      "reason": "memory_limit",
+      "retained_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "device_recheck": {
+        "training_completed": true,
+        "step_ms": 1543.587861,
+        "tokens_per_s": 11859.329521549857,
+        "total_ms": 76588.214785,
+        "compile_ms": 27765.506016,
+        "max_error": {
+          "loss": 1.2787810987902049e-06,
+          "grad_norm": 0,
+          "sample": 0
+        },
+        "max_extra_mib": 1138,
+        "layer_hits_per_rank": [
+          270,
+          52
+        ]
+      }
+    },
+    {
+      "id": "t07-b87ed7e2",
+      "stage": "preflight",
+      "decision": "failed",
+      "sha256": "7c9c0511cbc490e8c25d3e0cd2768d2b8ef5430ae212d70e61487271f5b366b1",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "direction": "sink_slice",
+      "hypothesis": {
+        "observation": "前后向同时换序的预检在三卡保留显存超限。独立反向分支getitem_318到_to_copy_357到slice_backward只为最后一列补零。两步两个FP32拷贝核共29.90毫秒，原先先生成完整宽度减一的FP32梯度。",
+        "mechanism": "保持原前向与重计算不变。只针对反向连续BF16梯度的末列零扩展，用常量右填充直接构造BF16带末列梯度，再一次转成FP32。保留Softmax反传接口，不再构造少一列的大型FP32临时量。",
+        "falsifier": "若填充核不能减少零初始化和分散拷贝，单独反向分支节省可能达不到整步百分之零点五。若保留显存再超限则不能接受。"
+      },
+      "layer_sha256": [
+        "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+        "48875a163b4c1b8b2d0d1938b121cbf351d5216e64beb39629addfd555951d16"
+      ],
+      "reason": "no_effect",
+      "retained_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "device_recheck": {
+        "training_completed": false,
+        "issue": "other"
+      }
+    }
+  ],
+  "lessons": [
+    {
+      "trial_id": "t03-baf5c6d7",
+      "qualification": "negative",
+      "trigger": "四乘四归一化反向链的重计算商与梯度分支除法输入相同，且归约后只展开给梯度加法。",
+      "mechanism": "尝试复用商并以广播减法合并取负与展开。初版在检查目标算子前就对全图函数节点读取形状与布局。",
+      "claim": "预检运行失败并自动回退，日志只定位到形状筛选及其调用行，未取得步时和显存结果。",
+      "limits": "通用错误码不足以确定异常根因。应先按目标算子及连接关系筛选，再对候选验证静态整数维度，不能据此否定算子复用的性能。",
+      "pass_sha256": "c0972b1553984049142adb254d315e26ad50d9ee71045c315486c4f18611023f",
+      "evidence_sha256": "e896f3bcb8f269f8475959780dcee40dbbbd5cb5cb66a8141dd353a3c8181c92"
+    },
+    {
+      "trial_id": "t05-77b2054a",
+      "qualification": "negative",
+      "trigger": "四乘四归一化的反向图中有重复相除，负梯度乘商后归约并显式展开，展开只用于梯度加法。",
+      "mechanism": "限定反向静态形状后复用重计算商，将梯度取负与展开合到最后的广播减法，保持除法与归约顺序。",
+      "claim": "两组复测相对父版稳态步时下降0.635%和0.761%，最大显存增量0.527 MiB，数值通过。但首组含预热总耗时增加2.498%，第二组仅下降0.040%，未晋级。",
+      "limits": "首组候选两次编译合计比父版多约3.61秒，超过整组总耗时差3.44秒。不能据此认定编译变慢的唯一原因。复查独立窗口总耗时，避免把小核稳态收益当作整轮收益。",
+      "pass_sha256": "bc413fe73bd21c7a46cb5fed4f8353ded59d403fd372c1c6de59dddf1cb17f64",
+      "evidence_sha256": "378cc780b323936fe6e533d85cbbd7dbe484d4765fa41b071cf88a2a276c151d"
+    },
+    {
+      "trial_id": "t06-5dab6110",
+      "qualification": "negative",
+      "trigger": "注意力概率末轴宽3457或2305，去末列后转换为BF16，反向先扩宽再补零，单独切片及拷贝开销高。",
+      "mechanism": "在前向及重计算的切片前缩窄并连续化，在反向补零后扩宽，尝试使两边的大张量拷贝都使用BF16。",
+      "claim": "预检因保留显存超限而回退。第1卡增加1138 MiB即8.82%，第4和第7卡分别增加488和814 MiB。已分配显存增长仅约0.014%，无法据此判定符合约束。",
+      "limits": "同时改动两端不能确定是哪段导致峰值。需分开检查大张量的分配尺寸和生存期，按逐卡保留显存与已分配显存双重判断。没有通过门槛的步时证据。",
+      "pass_sha256": "e25dd0b64a9aaa3ba23b5000cc835547c4e9e0ab815edc9e207dc621bfab7060",
+      "evidence_sha256": "0060580a4aef3c20e1e9f3aa595f1b0b4b263186628d8c51f9fc7a607064da55"
+    },
+    {
+      "trial_id": "t07-b87ed7e2",
+      "qualification": "negative",
+      "trigger": "注意力反向的类型转换只供切片反传，输出比输入末轴宽一列，两个形状对应的单卡两步拷贝耗时合计约29.90毫秒。",
+      "mechanism": "保留原前向与重计算，尝试在反向先以BF16末列常量补零再扩宽到FP32，严格筛选切片参数、类型转换参数、元数据和消费者。",
+      "claim": "预检报告无有效改写并回退，没有可判定的步时或显存收益。形状差一列和连接关系不足以保证严格匹配。",
+      "limits": "图摘要未展示全部标量参数和关键字，错误记录未指明具体守卫。重新评估前需核对起止值、步长与转换参数的实际表示和逐卡命中，不能据此认定填充核慢。",
+      "pass_sha256": "7c9c0511cbc490e8c25d3e0cd2768d2b8ef5430ae212d70e61487271f5b366b1",
+      "evidence_sha256": "dfac1062f72188863b63d547f6cac66d858d731d106dc829731261cdd851b2d5"
+    }
+  ],
+  "promotions": 0,
+  "attempts_left": 0,
+  "stop_reason": "patience",
+  "best_id": "t01-8d47b89d",
+  "best_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+  "target_confirmed": false,
+  "learning_complete": true,
+  "cumulative_verified_gain": null,
+  "consecutive_misses": 4,
+  "missed_directions": [
+    "sink_slice",
+    "sinkhorn_grad"
+  ],
+  "verified_readback": {
+    "source_layers": 1,
+    "matching_lessons": 6,
+    "next_action": "baseline"
+  }
+}

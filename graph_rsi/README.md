@@ -1,6 +1,6 @@
 # Graph RSI · HyperParallel 静态图训练优化
 
-**推荐入口**　[Codex 自主优化 DSV4.1 八卡训练](../docs/graph-rsi-npu-lead.md) · [CPU 离线实验](../docs/graph-rsi-lead.md) · [离线调用记录](../examples/hyperinfrarsi/python/lead-evidence.json)
+**推荐入口**　[持续优化与自动回退](../docs/graph-rsi-continuous.md) · [Codex 自主优化 DSV4.1 八卡训练](../docs/graph-rsi-npu-lead.md) · [CPU 离线实验](../docs/graph-rsi-lead.md) · [离线调用记录](../examples/hyperinfrarsi/python/lead-evidence.json)
 
 一个 Codex 会话负责采样、分析瓶颈、编写 Pass、复查失败、重试和提交经验。Python 工具执行训练与硬性验收。已有授权、SSH 别名和八卡环境时，用下面的命令启动真机闭环。各变量的含义、设备准备和权限边界见[运行说明](../docs/graph-rsi-npu-lead.md)。
 
@@ -8,6 +8,12 @@
 python -m graph_rsi lead --npu "$NPU_HOST" --container "$NPU_CONTAINER" --devices "$NPU_DEVICES" \
   --recipe "$NPU_RECIPE" --trust-python --memory runs/device-memory --out runs/device-first
 ```
+
+### 继承已验证的组合并继续优化
+
+在上述命令加上 `--continuous`。历史实验初次迁移时还要指定 `--inherit-run runs/device-first`，使用相同的 `--memory`，并为 `--out` 选一个新目录。后续任务自动从经验库继承。每个新 Pass 只追加到当前最优版本，先预检，再按父版本与候选交错复测。没有通过就保留父版本。达到目标后会继续采样，直到连续无收益、达到预算或出现安全停止条件。
+
+[真机运行、双基线判分和终止条件](../docs/graph-rsi-continuous.md) · [持续模式 Skill](../.agents/skills/graph-rsi/references/continuous.md)
 
 ### 在 CPU 上体验改写和复测
 

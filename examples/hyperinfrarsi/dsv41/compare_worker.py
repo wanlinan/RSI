@@ -1,12 +1,11 @@
 """Time a previously audited Pass and a matched control in fresh processes."""
-import hashlib
 import os
 from pathlib import Path
 from unittest.mock import patch
 
 from graph_rsi import passes, worker
 from graph_rsi.infra.codepass import _fingerprint, _interface
-from graph_rsi.infra.source import read
+from graph_rsi.infra.source import read, sha
 
 
 def main():
@@ -18,7 +17,15 @@ def main():
     mode = os.environ["GRAPH_RSI_VARIANT"]
     if mode not in {"A", "B"} or len(expected) != 64:
         raise ValueError("Need matched control A or candidate B and an audited digest")
-    raw = read(Path(os.environ["GRAPH_RSI_PASS"]), expected)
+    candidate = read(Path(os.environ["GRAPH_RSI_PASS"]), expected)
+    continuous = "GRAPH_RSI_MIN_GAIN" in os.environ
+    parent = os.environ.get("GRAPH_RSI_PARENT_SHA256", "") if continuous else ""
+    control = read(Path(os.environ["GRAPH_RSI_PARENT"]), parent) if parent else None
+    raw = candidate if mode == "B" else control
+    layers = [raw] if raw is not None else []
+    if continuous and raw is not None:
+        from graph_rsi.npu_chain import unpack
+        layers = unpack(raw)
     original = passes.ProfilePass.run
 
     def apply(self, gm, config, **kwargs):
@@ -26,17 +33,19 @@ def main():
             raise ValueError("Do not combine with other rules")
         gm = original(self, gm, config, **kwargs)
         before, interface = _fingerprint(gm), _interface(gm)
-        if mode == "B":
-            namespace = {"__name__": "graph_pass_" + expected}
-            exec(compile(raw, "frozen_pass.py", "exec", dont_inherit=True), namespace)
+        for layer in layers:
+            namespace = {"__name__": "graph_pass_" + sha(layer)}
+            exec(compile(layer, "frozen_pass.py", "exec", dont_inherit=True), namespace)
             namespace["rewrite"](gm)
             gm.graph.lint()
             gm.recompile()
         after = _fingerprint(gm)
-        if (before != after) != (mode == "B") or _interface(gm) != interface:
+        if (before != after) != (raw is not None) or _interface(gm) != interface:
             raise ValueError("Unexpected graph effect")
-        self.audit["comparison"] = dict(variant=mode, sha256=hashlib.sha256(raw).hexdigest(),
-                                        before=before, after=after)
+        audit = dict(variant=mode, sha256=expected, before=before, after=after)
+        if continuous:
+            audit.update(parent_sha256=parent, min_gain=float(os.environ["GRAPH_RSI_MIN_GAIN"]))
+        self.audit["comparison"] = audit
         return gm
 
     with patch.object(passes.ProfilePass, "run", apply):

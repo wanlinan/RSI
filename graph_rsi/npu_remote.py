@@ -77,7 +77,12 @@ def rpc(data):
         save(HERE / "binding.json", binding)
         return binding["identity"]
     if action == "inspect":
-        return evidence(ROOT, data["stage"], data["view"], data["offset"], data["query"])
+        root = ROOT
+        if data.get("winner"):
+            if data["stage"] != "profile-pass" or not re.fullmatch(r"[0-9a-f]{64}", data["winner"]):
+                raise ValueError("Invalid profile digest")
+            root = ROOT / "profiles" / data["winner"]
+        return evidence(root, data["stage"], data["view"], data["offset"], data["query"])
     if action == "model":
         path = Path(os.environ["HP_ROOT"]) / "hyper_parallel/components/ops/impl/dsa_indexer_kl.py"
         return {"module": "dsa_indexer_kl", "lines": path.read_text(encoding="utf8").splitlines()[160:225]}
