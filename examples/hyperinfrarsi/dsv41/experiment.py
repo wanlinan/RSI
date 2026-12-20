@@ -151,9 +151,14 @@ def main(argv=None):
         parser.add_argument("--" + key, required=True, type=Path)
     parser.add_argument("--pass-py", type=Path)
     parser.add_argument("--trust-python", action="store_true")
+    parser.add_argument("--profile-all-ranks", action="store_true",
+                        help="Collect steps 9 and 10 on all eight ranks during a separate profile stage")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--deadline", type=float, help="Absolute campaign cutoff, Unix seconds")
     args = parser.parse_args(argv)
+    profiling = args.stage in ("profile", "profile-pass")
+    if args.profile_all_ranks and not profiling:
+        parser.error("--profile-all-ranks requires --stage profile or --stage profile-pass")
     stage, config = args.stage, args.config.resolve(strict=True)
     root, hp = args.out.resolve(), args.hp.resolve(strict=True)
     if root.is_relative_to(hp) or args.timeout <= 0:
@@ -177,10 +182,10 @@ def main(argv=None):
         if stage in ORDER:
             module = MODULE + "compare_worker"
             env["GRAPH_RSI_VARIANT"] = stage[0]
-    profiling = stage in ("profile", "profile-pass")
     if profiling:
         cfg["training"]["max_steps"] = 10
-        cfg["profiler"].update(enable=True, start_step=9, stop_step=10, output_path="./sampling", rank_ids=[0],
+        ranks = list(range(CONTRACT["world_size"])) if args.profile_all_ranks else [0]
+        cfg["profiler"].update(enable=True, start_step=9, stop_step=10, output_path="./sampling", rank_ids=ranks,
                                level=1, analysis=dict(enable=True, async_mode=False))
         raw = yaml.safe_dump(cfg, sort_keys=False).encode()
     frozen = directory / "config.yaml"

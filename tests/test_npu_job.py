@@ -88,6 +88,25 @@ class JobTest(TestCase):
         self.assertNotIn("secret", json.dumps(result))
         self.assertEqual(self.submit("verify")["decision"], "blocked")
 
+    def test_memory_veto_preserves_valid_preflight_timing_only(self):
+        self.submit("baseline")
+        def excess(argv):
+            self.trial(argv)
+            path = self.root / "preflight" / self.digest / "rank-7.json"
+            data = load(path)
+            data["steps"][-1]["reserved_bytes"] += 800 * job.MIB
+            save(path, data)
+        with patch.object(job.experiment, "main", side_effect=excess):
+            result = self.submit("preflight")
+        self.assertEqual(result["decision"], "discard")
+        details = result["metrics"]
+        self.assertEqual(details["reason"], "memory_limit")
+        self.assertEqual(details["memory"]["violations"][0]["rank"], 7)
+        self.assertEqual(details["step_ms"], 90)
+        self.assertAlmostEqual(details["gain"], .1)
+        self.assertNotIn("secret", json.dumps(result))
+        self.assertEqual(job._rejected_measurement(self.root, "preflight/bad", self.config, "", ""), {})
+
     def test_reject_rank_mismatch_even_with_speedup(self):
         self.submit("baseline")
         self.submit("preflight")

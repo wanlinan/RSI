@@ -8,7 +8,7 @@ from pathlib import Path
 import time
 from uuid import uuid4
 
-from . import npu_memory, npu_transport, npu_continuous as cont
+from . import prof_lead, npu_memory, npu_transport, npu_continuous as cont
 from .infra import source
 from .instrument import Tools, STR, tool, CONTEXT
 from .loop import load, save
@@ -30,7 +30,11 @@ def prepare(args, out):
     seed = source.read(args.seed_pass) if args.seed_pass else None
     if seed:
         review(seed)
-    device = npu_transport.bind(args.recipe, args.devices, args.npu, args.container)
+    wait = args.wait_devices_s if args.wait_devices_s is not None else 0
+    if not 0 <= wait <= budget:
+        raise ValueError("等待设备的时间不得超过总预算")
+    device = npu_transport.bind(args.recipe, args.devices, args.npu, args.container,
+                                defer_idle=bool(wait or args.profile_run))
     memory = args.memory.resolve() if args.memory else out.parent / "device-memory"
     npu_memory.history(memory, device["scope"])
     spec = dict(device=device, deadline=int(time.time()) + budget, trials=trials, target=goal,
@@ -38,6 +42,12 @@ def prepare(args, out):
     if config:
         inherited = cont.bootstrap(spec, args.inherit_run, config)
         spec["continuous"] = config
+        if wait:
+            spec["wait_devices_s"] = wait
+        if args.profile_run or args.analyze_prof:
+            spec["analyze_prof"] = True
+        if args.profile_run:
+            spec["profile_archive"] = prof_lead.archive(args.profile_run, device, config["inherited"])
     out.mkdir(parents=True)
     if config and inherited:
         (out / "inherited.py").write_bytes(inherited)
@@ -156,7 +166,7 @@ def _event(state, key):
 def _short(event):
     metrics = event["metrics"]
     row = {key: event[key] for key in ("id", "stage", "decision", "sha256")}
-    row.update({k: metrics[k] for k in ("step_ms", "tokens_per_s", "gain", "memory", "max_error", "reason",
+    row.update({k: metrics[k] for k in ("step_ms", "total_ms", "tokens_per_s", "gain", "memory", "max_error", "reason",
                                         "hits", "layer_hits", "cumulative_gain", "errors", "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
                 if k in metrics})
     if "windows" in metrics:
@@ -209,6 +219,11 @@ class DeviceTools(Tools):
         self.config = self.spec.get("continuous")
         if self.config:
             self.catalog = _continuous_tools()
+        self.prof_tools = set()
+        if self.spec.get("analyze_prof"):
+            extra = prof_lead.catalog()
+            self.catalog.extend(extra)
+            self.prof_tools.update(x["name"] for x in extra)
 
     def _rpc(self, action, **data):
         return npu_transport.rpc(self.device, action, **data)
@@ -220,6 +235,8 @@ class DeviceTools(Tools):
         context = [self.spec, state["events"], state["closed"]]
         if self.config:
             context.append(state.get("reflected", {}))
+        if self.prof_tools:
+            context.extend([state.get("diagnoses"), state.get("draft")])
         result = dict(context_id=_hash(context),
                     next_action=_next(state, left, remaining, self.spec["target"]), seconds_left=left,
                     attempts_left=remaining,
@@ -230,13 +247,19 @@ class DeviceTools(Tools):
                     learning_complete=state["closed"], lessons=npu_memory.history(self.memory, self.scope))
 
         if self.config:
-            return cont.status(state, self.config, result)
+            cont.status(state, self.config, result)
+            if self.prof_tools:
+                return prof_lead.status(self, state, result)
         return result
 
     def _inspect(self, state, args):
         view = args.get("view", "status")
         if view == "status":
             return self._status(state)
+        if self.prof_tools:
+            data = prof_lead.inspect(self, state, args)
+            if data is not None:
+                return data
         key = args.get("trial_id")
         if self.config and view in ("profile", "graph") and not key:
             key = self._status(state)["profile_id"]
@@ -329,6 +352,8 @@ class DeviceTools(Tools):
         return self._summary(state)
 
     def _check_archive(self, state):
+        if self.prof_tools:
+            prof_lead.verify_decisions(self, state)
         relevant = set()
         for event in state["events"]:
             if load(self.out / (event["id"] + ".json")) != event:
@@ -360,6 +385,8 @@ class DeviceTools(Tools):
             if name == "wait":
                 return self._collect(state)
             current = self._status(state)
+            if name in self.prof_tools:
+                return prof_lead.call(self, state, name, args, current)
             action = current["next_action"]
             if current["context_id"] != args["context_id"] or action in ("closed", "wait"):
                 raise ValueError("Stale context, closed task or pending job. Inspect status.")
@@ -369,6 +396,8 @@ class DeviceTools(Tools):
                 if name == "reflect":
                     return cont.reflect(self, state, args, current)
                 if name != "finish":
+                    if self.prof_tools:
+                        prof_lead.verify_decisions(self, state)
                     token = uuid4().hex
                     key = f"t{len(state['events']):02d}-{token[:8]}"
                     meta, candidate = cont.proposal(self.out, state, args, current, key)
@@ -377,6 +406,10 @@ class DeviceTools(Tools):
                     request = dict(stage=meta["stage"], candidate=candidate, sha256=meta["sha256"], timeout=600,
                                    config_sha256=self.device["identity"]["resources"][0], deadline=self.spec["deadline"],
                                    min_gain=meta["min_gain"], parent_sha256=meta["parent"], restore=meta["restore"])
+                    if self.prof_tools and name == "profile":
+                        request["profile_all_ranks"] = True
+                    if "wait_devices_s" in self.spec:
+                        request["wait_devices_s"] = self.spec["wait_devices_s"]
                     self._rpc("start", token=token, request=request)
                     return self._collect(state)
             if name == "finish":

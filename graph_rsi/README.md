@@ -13,7 +13,9 @@ python -m graph_rsi lead --npu "$NPU_HOST" --container "$NPU_CONTAINER" --device
 
 在上述命令加上 `--continuous`。历史实验初次迁移时还要指定 `--inherit-run runs/device-first`，使用相同的 `--memory`，并为 `--out` 选一个新目录。后续任务自动从经验库继承。每个新 Pass 只追加到当前最优版本，先预检，再按父版本与候选交错复测。没有通过就保留父版本。达到目标后会继续采样，直到连续无收益、达到预算或出现安全停止条件。
 
-[真机运行、双基线判分和终止条件](../docs/graph-rsi-continuous.md) · [持续模式 Skill](../.agents/skills/graph-rsi/references/continuous.md)
+若已有同一最优版本的真机采样，在持续模式加 `--profile-run runs/上次归档目录`。Codex 先分析通信、计算、跨卡差异和 FX 依赖，编写调度草稿，在旧图上回放。随后重测原图和父版本、重新采集八卡 prof，再决定如何实跑。没有旧采样时用 `--analyze-prof`。单独分析文件用 `python -m graph_rsi.prof_analysis <阶段目录>`。
+
+[分析方法和实跑记录](../docs/ascend-prof-analysis.md) · [分析 Skill](../.agents/skills/ascend-prof-analysis/SKILL.md) · [真机运行、双基线判分和终止条件](../docs/graph-rsi-continuous.md) · [持续模式 Skill](../.agents/skills/graph-rsi/references/continuous.md)
 
 ### 在 CPU 上体验改写和复测
 

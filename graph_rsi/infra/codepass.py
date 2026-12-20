@@ -152,12 +152,16 @@ def _run(gm, code, name):
     rewrite = namespace.get("rewrite")
     if not callable(rewrite):
         raise ValueError("Pass must define rewrite(gm)")
+    from .. import prof_fx
+    schedule = prof_fx.snapshot(gm)
     result = rewrite(gm)
     if result is not None and result is not gm:
         raise ValueError("rewrite(gm) must mutate in place and return None or gm")
     gm.graph.lint()
     if _interface(gm) != interface:
         raise ValueError("Changed FX input or output interface")
+    if prof_fx.needs_check(gm, schedule):
+        prof_fx.check_schedule(gm, schedule)
     for node in gm.graph.nodes:
         if node in metadata and _metadata(node) != metadata[node]:
             raise ValueError(f"Changed layout or training metadata on {node.name}")

@@ -1,0 +1,1261 @@
+{
+  "schema": "graph-rsi/ascend-prof-evidence/v1",
+  "model": "DSV4.1 Flash, 4 layers, random initialization, reduced Engram, 8 Ascend NPUs",
+  "hp": "07350f73d2a5c4b53262013b3c50b3f6af48f0d9",
+  "versions": {
+    "torch": "2.14.0.dev20260811+cpu",
+    "torch-npu": "2.14.0+git2d91fb5",
+    "transformers": "5.13.0",
+    "torchdata": "0.11.0"
+  },
+  "codex_sessions": 1,
+  "mcp_calls": 178,
+  "calls_by_tool": {
+    "inspect": 116,
+    "inspect_step_breakdown": 3,
+    "inspect_communication": 3,
+    "inspect_timeline": 3,
+    "inspect_rank_imbalance": 3,
+    "inspect_kernel_hardware": 3,
+    "inspect_fx_dependency": 3,
+    "inspect_critical_path": 3,
+    "inspect_memory_lifetime": 3,
+    "diagnose": 3,
+    "draft": 1,
+    "baseline": 1,
+    "wait": 15,
+    "restore": 1,
+    "profile": 2,
+    "compare_profiles": 2,
+    "inspect_draft": 1,
+    "replay_schedule": 2,
+    "trial": 4,
+    "reflect": 4,
+    "confirm": 1,
+    "finish": 1
+  },
+  "limits": {
+    "trials": 4,
+    "target": 1.03,
+    "min_gain": 0.005,
+    "patience": 4,
+    "direction_limit": 3
+  },
+  "inherited": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+  "profiles": [
+    {
+      "id": "archive",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "report_sha256": "ffeb4cb0272a8c7ab0a6e13c347e8a665f3552bd569ed916c1606c6fd437b1f7",
+      "step_breakdown": {
+        "stage_us": 3162922.5,
+        "compute_us": 2463555.757,
+        "comm_us": 590852.442,
+        "exposed_us": 590270.351,
+        "overlap_us": 582.091,
+        "free_us": 109096.167,
+        "bubble_us": 0.0,
+        "preparing_us": 11364.5,
+        "exposed_stage_pct": 18.6622
+      },
+      "communication": {
+        "calls": 2058,
+        "comm_us": 590852.442,
+        "exposed_us": 590392.049,
+        "overlap_us": 460.393,
+        "overlap_pct": 0.0779,
+        "compute_us": 2463441.681
+      },
+      "by_op": [
+        {
+          "step": 9,
+          "op": "allgather",
+          "calls": 451,
+          "comm_us": 166481.333,
+          "exposed_us": 166481.333,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "allgather",
+          "calls": 451,
+          "comm_us": 157677.375,
+          "exposed_us": 157677.375,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 9,
+          "op": "reducescatter",
+          "calls": 242,
+          "comm_us": 70705.23,
+          "exposed_us": 70705.23,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "reducescatter",
+          "calls": 242,
+          "comm_us": 70193.183,
+          "exposed_us": 70193.183,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "broadcast",
+          "calls": 53,
+          "comm_us": 28281.665,
+          "exposed_us": 28255.324,
+          "overlap_us": 26.341,
+          "overlap_pct": 0.0931
+        },
+        {
+          "step": 9,
+          "op": "broadcast",
+          "calls": 53,
+          "comm_us": 28128.541,
+          "exposed_us": 28102.74,
+          "overlap_us": 25.801,
+          "overlap_pct": 0.0917
+        },
+        {
+          "step": 9,
+          "op": "alltoallv",
+          "calls": 56,
+          "comm_us": 20170.744,
+          "exposed_us": 20170.744,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "alltoallv",
+          "calls": 56,
+          "comm_us": 16407.291,
+          "exposed_us": 16407.291,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 9,
+          "op": "allreduce",
+          "calls": 227,
+          "comm_us": 16430.398,
+          "exposed_us": 16237.792,
+          "overlap_us": 192.606,
+          "overlap_pct": 1.1723
+        },
+        {
+          "step": 10,
+          "op": "allreduce",
+          "calls": 227,
+          "comm_us": 16376.682,
+          "exposed_us": 16161.037,
+          "overlap_us": 215.645,
+          "overlap_pct": 1.3168
+        }
+      ],
+      "hccl": [
+        {
+          "op": "allgather",
+          "calls": 902,
+          "elapse_ms": 324.1587,
+          "transit_ms": 199.1618,
+          "wait_ms": 71.0196,
+          "sync_ms": 47.399,
+          "idle_ms": 53.9773
+        },
+        {
+          "op": "reducescatter",
+          "calls": 484,
+          "elapse_ms": 140.8984,
+          "transit_ms": 107.4557,
+          "wait_ms": 9.7856,
+          "sync_ms": 4.0198,
+          "idle_ms": 23.6572
+        },
+        {
+          "op": "broadcast",
+          "calls": 106,
+          "elapse_ms": 56.4102,
+          "transit_ms": 21.7973,
+          "wait_ms": 26.6844,
+          "sync_ms": 25.305,
+          "idle_ms": 7.9286
+        },
+        {
+          "op": "alltoallv",
+          "calls": 112,
+          "elapse_ms": 36.578,
+          "transit_ms": 0.0,
+          "wait_ms": 13.3091,
+          "sync_ms": 13.3091,
+          "idle_ms": 23.269
+        },
+        {
+          "op": "allreduce",
+          "calls": 454,
+          "elapse_ms": 32.8071,
+          "transit_ms": 2.0416,
+          "wait_ms": 19.2254,
+          "sync_ms": 12.2521,
+          "idle_ms": 11.54
+        }
+      ],
+      "fx_by_type": {
+        "fsdp_all_gather": {
+          "launches": 102,
+          "paired": 102,
+          "immediate_wait": 102,
+          "advance_launch": 75,
+          "delay_wait": 0,
+          "on_longest_path": 0,
+          "scheduled_compute": 0
+        },
+        "fsdp_all_gather_backward": {
+          "launches": 100,
+          "paired": 100,
+          "immediate_wait": 100,
+          "advance_launch": 6,
+          "delay_wait": 0,
+          "on_longest_path": 0,
+          "scheduled_compute": 0
+        },
+        "fsdp_reduce_scatter": {
+          "launches": 102,
+          "paired": 102,
+          "immediate_wait": 102,
+          "advance_launch": 0,
+          "delay_wait": 0,
+          "on_longest_path": 1,
+          "scheduled_compute": 0
+        }
+      },
+      "rank_imbalance": {
+        "rank": 0,
+        "ranks": [
+          0
+        ],
+        "rank_count": 1,
+        "common_steps": 2,
+        "available": false,
+        "reason": "single_rank"
+      },
+      "findings": "历史查表优化版第0卡第9和10步，Stage为1581.87和1581.05毫秒，合计计算2463.56毫秒，通信暴露590.27毫秒占18.662%，Free为109.10毫秒，按通信总长相加闭合，扣去重叠差0.582毫秒。区间并集暴露590.392毫秒，重叠0.460毫秒占通信0.0779%。AllGather两步902次暴露324.16毫秒，ReduceScatter484次140.90毫秒，广播56.36毫秒，AllToAllV36.58毫秒，AllReduce32.40毫秒。最长AllGather在SelectV2与GatherV2之间26.56毫秒，TensorMove后最大空隙24.14毫秒，只有单卡无法归因跨卡等待。批矩阵乘437.44毫秒，主形状Cube利用率超过99%。",
+      "opportunities": "优先提前独占等待的FSDP AllGather。前向102对和反向100对都紧邻等待，其中75和6处有提前空间。选投影权重跨注意力矩阵乘和类型转换，专家下投影跨激活计算，归一化跨130个计算节点，反向跨梯度计算。第二考虑注意力大张量掩码和转换的搬运，第三考虑四乘四归约的重复小核。ReduceScatter未见可延后等待窗口。",
+      "risks": "仅沿同阶段纯计算提前发起，保持等待和显式释放，避开大词表与专家首个大权重。202个释放配对，102个未知输出大小，未见释放后读取。小权重输出估计40960字节，反向示例157286400字节，专家下投影按四倍逻辑字节约720 MiB，提前可能抬高保留显存。等权路径仅1个配对等待在最长链上，无法映射真实流或通信事件。",
+      "falsifier": "若回放无法插入足量独立计算，或未采样稳态相对父版下降不足0.5%或未越过噪声，或逐卡显存增加超过3%或1024 MiB，或数值不符，否定该窗口。晋级须两组复测同时缩短总耗时，重采样检查暴露和重叠变化。"
+    },
+    {
+      "id": "t02-44f22ae8",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "report_sha256": "938d4138c9547a4ff1aad2bd178784246e9ea548c0232de1648386c60facc6ca",
+      "step_breakdown": {
+        "stage_us": 3398559.5,
+        "compute_us": 2462582.718,
+        "comm_us": 766454.246,
+        "exposed_us": 765775.855,
+        "overlap_us": 678.391,
+        "free_us": 170200.77,
+        "bubble_us": 0.0,
+        "preparing_us": 13968.75,
+        "exposed_stage_pct": 22.5324
+      },
+      "communication": {
+        "calls": 2058,
+        "comm_us": 766454.246,
+        "exposed_us": 765896.754,
+        "overlap_us": 557.492,
+        "overlap_pct": 0.0727,
+        "compute_us": 2462469.437
+      },
+      "by_op": [
+        {
+          "step": 9,
+          "op": "allgather",
+          "calls": 451,
+          "comm_us": 220609.086,
+          "exposed_us": 220609.086,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "allgather",
+          "calls": 451,
+          "comm_us": 205370.895,
+          "exposed_us": 205370.895,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 9,
+          "op": "reducescatter",
+          "calls": 242,
+          "comm_us": 78064.06,
+          "exposed_us": 78064.06,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "reducescatter",
+          "calls": 242,
+          "comm_us": 74223.805,
+          "exposed_us": 74223.805,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 9,
+          "op": "allreduce",
+          "calls": 227,
+          "comm_us": 62034.282,
+          "exposed_us": 61775.416,
+          "overlap_us": 258.866,
+          "overlap_pct": 0.4173
+        },
+        {
+          "step": 10,
+          "op": "broadcast",
+          "calls": 53,
+          "comm_us": 29214.684,
+          "exposed_us": 29187.004,
+          "overlap_us": 27.68,
+          "overlap_pct": 0.0947
+        },
+        {
+          "step": 9,
+          "op": "broadcast",
+          "calls": 53,
+          "comm_us": 28971.197,
+          "exposed_us": 28944.876,
+          "overlap_us": 26.321,
+          "overlap_pct": 0.0909
+        },
+        {
+          "step": 10,
+          "op": "allreduce",
+          "calls": 227,
+          "comm_us": 24404.764,
+          "exposed_us": 24160.139,
+          "overlap_us": 244.625,
+          "overlap_pct": 1.0024
+        },
+        {
+          "step": 9,
+          "op": "alltoallv",
+          "calls": 56,
+          "comm_us": 23758.514,
+          "exposed_us": 23758.514,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "alltoallv",
+          "calls": 56,
+          "comm_us": 19802.959,
+          "exposed_us": 19802.959,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        }
+      ],
+      "hccl": [
+        {
+          "op": "allgather",
+          "calls": 902,
+          "elapse_ms": 425.98,
+          "transit_ms": 198.4621,
+          "wait_ms": 161.7881,
+          "sync_ms": 121.7505,
+          "idle_ms": 65.7298
+        },
+        {
+          "op": "reducescatter",
+          "calls": 484,
+          "elapse_ms": 152.2879,
+          "transit_ms": 107.5657,
+          "wait_ms": 21.0083,
+          "sync_ms": 15.5335,
+          "idle_ms": 23.7138
+        },
+        {
+          "op": "allreduce",
+          "calls": 454,
+          "elapse_ms": 86.439,
+          "transit_ms": 2.0071,
+          "wait_ms": 63.0462,
+          "sync_ms": 58.5563,
+          "idle_ms": 21.3858
+        },
+        {
+          "op": "broadcast",
+          "calls": 106,
+          "elapse_ms": 58.1859,
+          "transit_ms": 22.0785,
+          "wait_ms": 27.0716,
+          "sync_ms": 25.8205,
+          "idle_ms": 9.0358
+        },
+        {
+          "op": "alltoallv",
+          "calls": 112,
+          "elapse_ms": 43.5615,
+          "transit_ms": 0.0,
+          "wait_ms": 18.1123,
+          "sync_ms": 18.1123,
+          "idle_ms": 25.4491
+        }
+      ],
+      "fx_by_type": {
+        "fsdp_all_gather": {
+          "launches": 102,
+          "paired": 102,
+          "immediate_wait": 102,
+          "advance_launch": 75,
+          "delay_wait": 0,
+          "on_longest_path": 0,
+          "scheduled_compute": 0
+        },
+        "fsdp_all_gather_backward": {
+          "launches": 100,
+          "paired": 100,
+          "immediate_wait": 100,
+          "advance_launch": 6,
+          "delay_wait": 0,
+          "on_longest_path": 0,
+          "scheduled_compute": 0
+        },
+        "fsdp_reduce_scatter": {
+          "launches": 102,
+          "paired": 102,
+          "immediate_wait": 102,
+          "advance_launch": 0,
+          "delay_wait": 0,
+          "on_longest_path": 1,
+          "scheduled_compute": 0
+        }
+      },
+      "rank_imbalance": {
+        "rank": 0,
+        "ranks": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "rank_count": 8,
+        "common_steps": 2,
+        "available": true,
+        "steps": [
+          {
+            "step": 9,
+            "min_stage_us": 1707217.25,
+            "max_stage_us": 1756717.5,
+            "spread_pct_of_min": 2.8995,
+            "slowest_rank": 6,
+            "slowest_exposed_us": 491847.594
+          },
+          {
+            "step": 10,
+            "min_stage_us": 1681976.5,
+            "max_stage_us": 1693999.0,
+            "spread_pct_of_min": 0.7148,
+            "slowest_rank": 5,
+            "slowest_exposed_us": 408447.988
+          }
+        ]
+      },
+      "findings": "恢复版第0卡第9与10步Stage合计3398.56毫秒，计算2462.58毫秒，暴露765.776毫秒占22.532%，Free为170.20毫秒，误差0.157微秒。历史口径纠正为计算加暴露加Free闭合，误差0.225微秒。区间并集暴露765.897毫秒，重叠0.557毫秒占通信0.0727%。两步均可匹配历史，平均每步暴露增加87.75毫秒，AllGather增加50.91，AllReduce增加26.77，ReduceScatter增加5.69，AllToAllV增加3.49，广播增加0.89毫秒，计算减少0.49毫秒。AllGather每步451次平均单次472微秒，最长17.66毫秒在SelectV2和GatherV2之间。最大空隙29.24毫秒在广播前，八卡极差2.90%与0.71%，最慢卡为6和5，不能据此定位等待原因。",
+      "opportunities": "首选FSDP前向与反向权重聚合提前，202对立即等待中有75和6个提前机会，先用回放核对投影、激活与归一化窗口，不改已有零索引分散层。ReduceScatter无延迟等待空间。其次针对注意力掩码、拼接与切片搬运。批矩阵乘437毫秒，主要形状Cube利用率99.35%，直接替换风险更高。",
+      "risks": "等权路径2950节点仅一对等待在最长链上，不证明真实流并行。202次释放未报冲突，102处大小未知，保留释放、首次读与等待顺序。跳过约2.47 GiB逻辑聚合输出，关注专家激活窗口和150 MiB反向投影提前分配。两步暴露相差60毫秒，采样波动明显。",
+      "falsifier": "若依赖回放无独立计算，或实测相对恢复版步时改善未过0.5%与噪声门槛，或数值失配及任一卡显存超限则回退。初筛通过也要两组含预热总耗时下降再晋级，重采样检查实际重叠。"
+    },
+    {
+      "id": "t07-42bc3d42",
+      "parent": "2c058fa10341e7adb886efe32dd8beaa740faea868e6e7147eafec3a30df8ad0",
+      "report_sha256": "c9e5dd0b300810724406032b998c405ad8ed18ce6cbe93963ac86b9a4d97cdb6",
+      "step_breakdown": {
+        "stage_us": 3306606.0,
+        "compute_us": 2419203.376,
+        "comm_us": 765789.015,
+        "exposed_us": 765250.79,
+        "overlap_us": 538.225,
+        "free_us": 122151.78,
+        "bubble_us": 0.0,
+        "preparing_us": 12593.0,
+        "exposed_stage_pct": 23.1431
+      },
+      "communication": {
+        "calls": 2058,
+        "comm_us": 765789.015,
+        "exposed_us": 765376.948,
+        "overlap_us": 412.067,
+        "overlap_pct": 0.0538,
+        "compute_us": 2419084.856
+      },
+      "by_op": [
+        {
+          "step": 9,
+          "op": "allgather",
+          "calls": 451,
+          "comm_us": 242190.997,
+          "exposed_us": 242190.997,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "allgather",
+          "calls": 451,
+          "comm_us": 200477.051,
+          "exposed_us": 200477.051,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 9,
+          "op": "reducescatter",
+          "calls": 242,
+          "comm_us": 77892.691,
+          "exposed_us": 77892.691,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "reducescatter",
+          "calls": 242,
+          "comm_us": 74089.849,
+          "exposed_us": 74089.849,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 9,
+          "op": "broadcast",
+          "calls": 53,
+          "comm_us": 46909.815,
+          "exposed_us": 46883.575,
+          "overlap_us": 26.24,
+          "overlap_pct": 0.0559
+        },
+        {
+          "step": 9,
+          "op": "allreduce",
+          "calls": 227,
+          "comm_us": 32779.728,
+          "exposed_us": 32602.205,
+          "overlap_us": 177.523,
+          "overlap_pct": 0.5416
+        },
+        {
+          "step": 10,
+          "op": "broadcast",
+          "calls": 53,
+          "comm_us": 28677.632,
+          "exposed_us": 28650.931,
+          "overlap_us": 26.701,
+          "overlap_pct": 0.0931
+        },
+        {
+          "step": 10,
+          "op": "allreduce",
+          "calls": 227,
+          "comm_us": 23611.27,
+          "exposed_us": 23429.667,
+          "overlap_us": 181.603,
+          "overlap_pct": 0.7691
+        },
+        {
+          "step": 9,
+          "op": "alltoallv",
+          "calls": 56,
+          "comm_us": 21350.37,
+          "exposed_us": 21350.37,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        },
+        {
+          "step": 10,
+          "op": "alltoallv",
+          "calls": 56,
+          "comm_us": 17809.612,
+          "exposed_us": 17809.612,
+          "overlap_us": 0.0,
+          "overlap_pct": 0.0
+        }
+      ],
+      "hccl": [
+        {
+          "op": "allgather",
+          "calls": 902,
+          "elapse_ms": 442.668,
+          "transit_ms": 198.7194,
+          "wait_ms": 214.8731,
+          "sync_ms": 174.0791,
+          "idle_ms": 29.0756
+        },
+        {
+          "op": "reducescatter",
+          "calls": 484,
+          "elapse_ms": 151.9825,
+          "transit_ms": 107.451,
+          "wait_ms": 20.8111,
+          "sync_ms": 15.1097,
+          "idle_ms": 23.7205
+        },
+        {
+          "op": "broadcast",
+          "calls": 106,
+          "elapse_ms": 75.5874,
+          "transit_ms": 21.806,
+          "wait_ms": 48.3227,
+          "sync_ms": 46.3905,
+          "idle_ms": 5.4588
+        },
+        {
+          "op": "allreduce",
+          "calls": 454,
+          "elapse_ms": 56.391,
+          "transit_ms": 2.0181,
+          "wait_ms": 46.4779,
+          "sync_ms": 33.6526,
+          "idle_ms": 7.895
+        },
+        {
+          "op": "alltoallv",
+          "calls": 112,
+          "elapse_ms": 39.16,
+          "transit_ms": 0.0,
+          "wait_ms": 16.9686,
+          "sync_ms": 16.9686,
+          "idle_ms": 22.1913
+        }
+      ],
+      "fx_by_type": {
+        "fsdp_all_gather": {
+          "launches": 102,
+          "paired": 102,
+          "immediate_wait": 102,
+          "advance_launch": 75,
+          "delay_wait": 0,
+          "on_longest_path": 0,
+          "scheduled_compute": 0
+        },
+        "fsdp_all_gather_backward": {
+          "launches": 100,
+          "paired": 100,
+          "immediate_wait": 100,
+          "advance_launch": 6,
+          "delay_wait": 0,
+          "on_longest_path": 0,
+          "scheduled_compute": 0
+        },
+        "fsdp_reduce_scatter": {
+          "launches": 102,
+          "paired": 102,
+          "immediate_wait": 102,
+          "advance_launch": 0,
+          "delay_wait": 0,
+          "on_longest_path": 1,
+          "scheduled_compute": 0
+        }
+      },
+      "rank_imbalance": {
+        "rank": 0,
+        "ranks": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "rank_count": 8,
+        "common_steps": 2,
+        "available": true,
+        "steps": [
+          {
+            "step": 9,
+            "min_stage_us": 1649479.25,
+            "max_stage_us": 1698307.5,
+            "spread_pct_of_min": 2.9602,
+            "slowest_rank": 5,
+            "slowest_exposed_us": 459688.392
+          },
+          {
+            "step": 10,
+            "min_stage_us": 1614250.25,
+            "max_stage_us": 1629240.0,
+            "spread_pct_of_min": 0.9286,
+            "slowest_rank": 5,
+            "slowest_exposed_us": 417154.369
+          }
+        ]
+      },
+      "findings": "晋级版与父版均覆盖第9和10步，第0卡Stage共3306.606毫秒，计算2419.203毫秒，暴露765.251毫秒占23.143%，Free为122.152毫秒，误差0.054微秒。区间并集暴露765.377毫秒，重叠0.412毫秒占0.0538%，平均每步计算减少21.69毫秒，暴露仅减少0.26毫秒，重叠率下降0.019个百分点。聚合每步451次暴露221.33毫秒，比父版增加8.34毫秒，广播增加8.70毫秒，归约减少14.95毫秒，变长全交换减少2.20毫秒，分散归约减少0.15毫秒。最长聚合在选择与查表之间26.83毫秒，广播前空隙31.24毫秒。八卡两步极差2.96%和0.93%，第5卡均最慢，不能从空隙推定跨卡原因。",
+      "opportunities": "整数掩码两种形状88次由24.20毫秒降至1.29毫秒，BF16广播两种宽度48次由71.65增至75.90毫秒，整步收益未显示重叠改善。聚合仍有前向75和反向6处潜在窗口，但宽窗口安全失败、短窗口显存超限，小权重很难单独过门槛。优先消除四乘四归一化反向重复除法，6240次除法共53.52毫秒，3744次归约45.89毫秒，取负1248次3.85毫秒。其次为注意力切片，历史显存风险高。批矩阵乘主形状Cube利用率99.38%。",
+      "risks": "FX等权最长链2950节点仅一处配对等待。202个释放未显示冲突，102个输出大小未知。仅复用反向阶段已存在且仍活跃的同输入同参数静态商，排除不确定写入和别名；不要假定前向和重算权重同一存储。历史小核优化虽稳态变快但曾因编译和总耗时未晋级。",
+      "falsifier": "若重复商不满足只读和静态布局约束、简化广播导致数值或逐卡显存越限、未采样增量不足0.5%或不足父版波动，或任一复测窗口总耗时未改善，则回退，保留查表与掩码两层。"
+    }
+  ],
+  "experiments": [
+    {
+      "id": "t00-39a78125",
+      "stage": "baseline",
+      "restore": false,
+      "direction": "",
+      "decision": "ok",
+      "parent": "",
+      "sha256": "",
+      "step_ms": 1696.340399,
+      "total_ms": 72492.139091,
+      "tokens_per_s": 10810.98845046753,
+      "compile_ms": 18895.537296,
+      "max_error": {
+        "loss": 0.0,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "peak_allocated_mib": 10519.236328125,
+      "peak_reserved_mib": 14040.0,
+      "hits": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "t01-86dbb0b8",
+      "stage": "preflight",
+      "restore": true,
+      "direction": "",
+      "decision": "keep",
+      "parent": "",
+      "sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "step_ms": 1554.0745689999999,
+      "total_ms": 74315.977273,
+      "tokens_per_s": 11771.140067547014,
+      "compile_ms": 24871.414484,
+      "max_error": {
+        "loss": 1.701050567959328e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "memory": {
+        "max_extra_mib": 0.8466796875,
+        "allocated_growth": 8.051184359863983e-05,
+        "reserved_growth": 0.0
+      },
+      "peak_allocated_mib": 10519.5185546875,
+      "peak_reserved_mib": 14040.0,
+      "layer_hits": [
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ],
+        [
+          270
+        ]
+      ],
+      "hits": [
+        270,
+        270,
+        270,
+        270,
+        270,
+        270,
+        270,
+        270
+      ],
+      "gain": 0.08386632192681753,
+      "cumulative_gain": 0.08386632192681753
+    },
+    {
+      "id": "t03-1f6d852f",
+      "stage": "preflight",
+      "restore": false,
+      "direction": "fsdp_prefetch",
+      "decision": "failed",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "sha256": "715edf14ea1be0017ebaf5c5e8fb887f1824a52eed3193b1dacf3fb411ef23cb",
+      "reason": "unsafe_schedule",
+      "hypothesis": {
+        "observation": "恢复父版两步AllGather裸露425.98毫秒，202对FSDP聚合紧邻等待。回放前向52和反向2处提前，插入独立计算共1421个，等待不动，核对投影和专家激活窗口。",
+        "mechanism": "限占位参数直接输入且唯一等待相邻的FSDP聚合，只把发起移到同阶段纯计算的起点，至少跨两个计算。保留等待与首次使用位置，不穿越释放、其他通信、重算切换、写入或未知节点。跳过嵌入和无窗口的大输出。",
+        "falsifier": "若回放未命中、运行时仍串行、未采样步时改善未过门槛，或拉长生存期导致逐卡显存超限，回退本层。"
+      },
+      "layer_sha256": "cbd164f6b6a590140a13adf29a9f4b93fe35899d7f70b87ec9a5e38444b1e3ea"
+    },
+    {
+      "id": "t04-7fb5f5c1",
+      "stage": "preflight",
+      "restore": false,
+      "direction": "fsdp_prefetch",
+      "decision": "discard",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "sha256": "64d19179baaf62083d2c6d2b817772e0b42ab5e2778e0e3db76c6f37577ee1f2",
+      "memory": {
+        "max_extra_mib": 814.0,
+        "allocated_growth": 0.0002699622331424486,
+        "reserved_growth": 0.06154544079842734,
+        "violations": [
+          {
+            "rank": 7,
+            "metric": "reserved",
+            "growth": 0.06154544079842734,
+            "extra_mib": 814.0
+          }
+        ]
+      },
+      "reason": "memory_limit",
+      "hypothesis": {
+        "observation": "宽窗口在依赖回放移动54处，真机预检调度检查失败，未定位具体节点。父图仍有425.98毫秒聚合暴露，在投影和归一化前有短的独立计算链。",
+        "mechanism": "仅提前首次使用为乘法或投影视图的独占参数聚合，最多提前18个同阶段节点且至少4个计算，只跨简单ATen计算和三类形状视图，排除元组取值、设备专用转换、拆分、切片和分离，保留所有等待和释放顺序。",
+        "falsifier": "若再次触发安全检查，或实际执行未重叠导致未采样步时下降不足0.5%或未过噪声，或显存及数值不通过，则停止此类发起前移并回退。"
+      },
+      "layer_sha256": "8e5a4de4e6af3194db62a5fa113b47c44dd3344c9543f0ca2a1198119c9311ad",
+      "layer_file": "agent_fsdp_prefetch_t04.py",
+      "diagnostic_recalculation": {
+        "step_ms": 1546.443,
+        "total_ms": 78491.6453,
+        "tokens_per_s": 11841.1746,
+        "source": "Recomputed from completed per-rank records after memory veto. No acceptance."
+      }
+    },
+    {
+      "id": "t05-0566d37c",
+      "stage": "preflight",
+      "restore": false,
+      "direction": "mask_select",
+      "decision": "keep",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "sha256": "2c058fa10341e7adb886efe32dd8beaa740faea868e6e7147eafec3a30df8ad0",
+      "step_ms": 1536.0844875,
+      "total_ms": 79580.132623,
+      "tokens_per_s": 11927.545533416012,
+      "compile_ms": 30738.678363,
+      "max_error": {
+        "loss": 1.7010505697356848e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "memory": {
+        "max_extra_mib": 0.2822265625,
+        "allocated_growth": 2.6837281199546606e-05,
+        "reserved_growth": 0.0
+      },
+      "peak_allocated_mib": 10519.5185546875,
+      "peak_reserved_mib": 14040.0,
+      "parent_memory": {
+        "max_extra_mib": 0.0,
+        "allocated_growth": 0.0,
+        "reserved_growth": 0.0
+      },
+      "layer_hits": [
+        [
+          270,
+          136
+        ],
+        [
+          270,
+          136
+        ],
+        [
+          270,
+          136
+        ],
+        [
+          270,
+          136
+        ],
+        [
+          270,
+          136
+        ],
+        [
+          270,
+          136
+        ],
+        [
+          270,
+          136
+        ],
+        [
+          270,
+          136
+        ]
+      ],
+      "hits": [
+        406,
+        406,
+        406,
+        406,
+        406,
+        406,
+        406,
+        406
+      ],
+      "parent_max_error": {
+        "loss": 1.7050414662378444e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "gain": 0.011576073541680776,
+      "cumulative_gain": 0.09447155275820318,
+      "hypothesis": {
+        "observation": "恢复父版第0卡两步，长整型的256乘512和2304乘128非原地掩码填充共24.20毫秒，131072元素的长整型选择单次约9微秒而同元素填充约243微秒。两种宽度的BF16注意力分数与梯度掩码填充共71.65毫秒，按头广播。",
+        "mechanism": "对静态非原地标量填充，在原位以同设备同类型零维常量和布尔条件选择代替，保留原掩码和广播语义。整数只取安全范围，BF16只取可精确表示的零或负无穷。保留重算、梯度、原地写、排序和所有类型转换。",
+        "falsifier": "若选择核在头维广播效率低，标量构造与编译代价吃掉收益，或步时未过噪声和0.5%门槛，显存和逐步数值未通过，回退并按形状隔离。"
+      },
+      "layer_sha256": "4401ed47cfb554d99164386e56ed9b7a582b8ac5682efabd6ef3e93d62481505",
+      "layer_file": "agent_mask_select_t05.py"
+    },
+    {
+      "id": "t06-2cb982c0",
+      "stage": "verify",
+      "restore": false,
+      "direction": "mask_select",
+      "decision": "accepted",
+      "parent": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "sha256": "2c058fa10341e7adb886efe32dd8beaa740faea868e6e7147eafec3a30df8ad0",
+      "max_error": {
+        "loss": 1.7039258448647843e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "gain": 0.009940028677563014,
+      "cumulative_gain": 0.09283977045104841,
+      "cumulative_total_gain": 0.018367460130105484,
+      "gate": 0.005,
+      "windows": [
+        {
+          "runs": [
+            "A1",
+            "B1",
+            "B2",
+            "A2"
+          ],
+          "control": {
+            "step_ms": 1553.81978775,
+            "tokens_per_s": 11787.693522984788,
+            "total_ms": 140448.149696,
+            "peak_allocated_mib": 10519.5185546875,
+            "peak_reserved_mib": 14040.0
+          },
+          "candidate": {
+            "step_ms": 1538.3747745,
+            "tokens_per_s": 11884.786072616354,
+            "total_ms": 140050.60500799998,
+            "peak_allocated_mib": 10519.5859375,
+            "peak_reserved_mib": 14040.0
+          },
+          "variation": 0.004400128242564887,
+          "gain": 0.009940028677563014,
+          "total_gain": 0.002830544146437735,
+          "cumulative_gain": 0.09312141866875379,
+          "cumulative_total_gain": 0.03402902187647372,
+          "throughput_gain": 0.00823677248159238,
+          "memory": {
+            "B1": {
+              "max_extra_mib": 0.725341796875,
+              "allocated_growth": 6.913426103863674e-05,
+              "reserved_growth": 0.0
+            },
+            "B2": {
+              "max_extra_mib": 0.160888671875,
+              "allocated_growth": 1.5334728382518213e-05,
+              "reserved_growth": 0.0
+            }
+          },
+          "cumulative_memory": {
+            "A1": {
+              "max_extra_mib": 0.8466796875,
+              "allocated_growth": 8.051184359863983e-05,
+              "reserved_growth": 0.0
+            },
+            "B1": {
+              "max_extra_mib": 0.564453125,
+              "allocated_growth": 5.3798707667549115e-05,
+              "reserved_growth": 0.0
+            },
+            "B2": {
+              "max_extra_mib": 0.2822265625,
+              "allocated_growth": 2.6837281199546606e-05,
+              "reserved_growth": 0.0
+            },
+            "A2": {
+              "max_extra_mib": 0.42333984375,
+              "allocated_growth": 4.032023474468572e-05,
+              "reserved_growth": 0.0
+            }
+          },
+          "max_error": {
+            "loss": 1.7039258448647843e-06,
+            "grad_norm": 0.0,
+            "sample": 0.0
+          },
+          "accepted": true,
+          "reasons": []
+        },
+        {
+          "runs": [
+            "A3",
+            "B3",
+            "B4",
+            "A4"
+          ],
+          "control": {
+            "step_ms": 1561.0120307500001,
+            "tokens_per_s": 11726.265554789217,
+            "total_ms": 143722.066062,
+            "peak_allocated_mib": 10519.3037109375,
+            "peak_reserved_mib": 14040.0
+          },
+          "candidate": {
+            "step_ms": 1538.85254575,
+            "tokens_per_s": 11892.526276301538,
+            "total_ms": 142321.285233,
+            "peak_allocated_mib": 10519.44482421875,
+            "peak_reserved_mib": 14040.0
+          },
+          "variation": 0.0027993829227641073,
+          "gain": 0.014195588863817684,
+          "total_gain": 0.009746456249771107,
+          "cumulative_gain": 0.09283977045104841,
+          "cumulative_total_gain": 0.018367460130105484,
+          "throughput_gain": 0.014178488516697119,
+          "memory": {
+            "B3": {
+              "max_extra_mib": 0.88623046875,
+              "allocated_growth": 8.4470284750028e-05,
+              "reserved_growth": 0.0
+            },
+            "B4": {
+              "max_extra_mib": 0.88623046875,
+              "allocated_growth": 8.4470284750028e-05,
+              "reserved_growth": 0.0
+            }
+          },
+          "cumulative_memory": {
+            "A3": {
+              "max_extra_mib": 0.14111328125,
+              "allocated_growth": 1.341727066437264e-05,
+              "reserved_growth": 0.0
+            },
+            "B3": {
+              "max_extra_mib": 0.8466796875,
+              "allocated_growth": 8.051184359863983e-05,
+              "reserved_growth": 0.0
+            },
+            "B4": {
+              "max_extra_mib": 0.70556640625,
+              "allocated_growth": 6.709320299886653e-05,
+              "reserved_growth": 0.0
+            },
+            "A4": {
+              "max_extra_mib": 0.564453125,
+              "allocated_growth": 5.366908265749056e-05,
+              "reserved_growth": 0.0
+            }
+          },
+          "max_error": {
+            "loss": 1.7037400503738809e-06,
+            "grad_norm": 0.0,
+            "sample": 0.0
+          },
+          "accepted": true,
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "id": "t08-f46046bc",
+      "stage": "preflight",
+      "restore": false,
+      "direction": "norm_grad_reuse",
+      "decision": "discard",
+      "parent": "2c058fa10341e7adb886efe32dd8beaa740faea868e6e7147eafec3a30df8ad0",
+      "sha256": "acb14bd6421c85d7296642816cbf98e23e83f332c97d54594ac327fb81caf5b1",
+      "step_ms": 1530.8424355000002,
+      "total_ms": 83248.158903,
+      "tokens_per_s": 11969.206994915756,
+      "compile_ms": 34455.198869,
+      "max_error": {
+        "loss": 1.7037400503738809e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "memory": {
+        "max_extra_mib": 0.63427734375,
+        "allocated_growth": 6.031423577545163e-05,
+        "reserved_growth": 0.0
+      },
+      "peak_allocated_mib": 10518.80908203125,
+      "peak_reserved_mib": 14040.0,
+      "parent_memory": {
+        "max_extra_mib": 0.775390625,
+        "allocated_growth": 7.37263380471453e-05,
+        "reserved_growth": 0.0
+      },
+      "layer_hits": [
+        [
+          270,
+          136,
+          1824
+        ],
+        [
+          270,
+          136,
+          1824
+        ],
+        [
+          270,
+          136,
+          1824
+        ],
+        [
+          270,
+          136,
+          1824
+        ],
+        [
+          270,
+          136,
+          1824
+        ],
+        [
+          270,
+          136,
+          1824
+        ],
+        [
+          270,
+          136,
+          1824
+        ],
+        [
+          270,
+          136,
+          1824
+        ]
+      ],
+      "hits": [
+        2230,
+        2230,
+        2230,
+        2230,
+        2230,
+        2230,
+        2230,
+        2230
+      ],
+      "parent_max_error": {
+        "loss": 1.2787811005665617e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "reason": "insufficient_gain",
+      "gain": 0.003412606560809217,
+      "cumulative_gain": 0.09756176507825998,
+      "hypothesis": {
+        "observation": "新最优图第0卡两步四乘四FP32除法6240次共53.52毫秒，取负1248次共3.85毫秒。重算与反向梯度重复使用同一分子和分母做除法，前一级梯度仍在读重算商。历史类似改写稳态过门槛但有一组总时长回退。",
+        "mechanism": "只处理局部连续且消费者完全匹配的反向链。按分母寻找更早且在本段梯度链仍被读取的同输入重算商，排除可变输入和未知消费者，不跨前向缓存。用商替代重复除法，保留第二次除法与求和次序，把独占的负号与显式展开吸收为末端广播减法。限制静态FP32布局，复用既有节点的元数据。",
+        "falsifier": "若命中不足、广播减法或延长小商的读取抵消收益、数值和逐卡峰值不合格，或独立复测增益不足0.5%及基线波动、任一含编译的30步窗口未改善，回退。"
+      },
+      "layer_sha256": "a2589c266767f069cfb78fb84c4ee9d777a4a7893664e5f9f8b593f0bde3723a",
+      "layer_file": "agent_norm_grad_reuse_t08.py"
+    }
+  ],
+  "lessons": [
+    {
+      "trial_id": "t08-f46046bc",
+      "qualification": "negative",
+      "evidence_sha256": "8c4408846a03b1fc1e503ba964c60dd0f7f9c663dbec406bce9b99659d5dbaf5",
+      "trigger": "四乘四归一化反向中，重算商和梯度链除法输入相同，重算商仍有只读消费者，梯度先取负再乘商，归约只供展开和相加。",
+      "mechanism": "限制同一反向阶段及静态单精度布局，检查局部依赖和消费者后复用重算商，将取负与展开折入末端广播减法，维持第二次除法与归约顺序。",
+      "claim": "八卡新层各记录1824次命中，预检步时从1536.08毫秒降到1530.84毫秒，仅下降0.341%，最大显存增量0.634 MiB。未过0.5%增量门槛，自动回退。",
+      "limits": "命中多不保证收益。除法和归约累计耗时只部分可消除，新增广播也有开销。未采样该候选且没有复测，不能归因到某个核或推断编译与总耗时收益。",
+      "pass_sha256": "acb14bd6421c85d7296642816cbf98e23e83f332c97d54594ac327fb81caf5b1"
+    },
+    {
+      "trial_id": "t06-2cb982c0",
+      "qualification": "validated",
+      "evidence_sha256": "8ba95d5e1b274e3f0884777c9214507f8bdfaa93934c464d34780461ed284782",
+      "trigger": "非原地长整型索引掩码和按头广播的BF16注意力掩码填充耗时高，同元素数的长整型选择核耗时明显更低。",
+      "mechanism": "对静态形状的非原地标量掩码填充，用同设备同类型零维常量与布尔条件选择替代。限制整数范围和可精确表示的浮点值，保留原地写、重算、梯度和转换语义。",
+      "claim": "相对已分散重复索引的父版，两组八卡复测稳态步时分别下降0.994%和1.420%，含预热总耗时下降0.283%和0.975%，最大显存增量0.886 MiB，逐步数值通过，晋级。",
+      "limits": "两类掩码合并验证，无法分摊各自的整步收益。迁移前需按形状检查选择核广播和标量构造代价、输出布局与别名，单独评估原地操作，不能把采样核差直接当作整步收益。",
+      "pass_sha256": "2c058fa10341e7adb886efe32dd8beaa740faea868e6e7147eafec3a30df8ad0"
+    },
+    {
+      "trial_id": "t04-7fb5f5c1",
+      "qualification": "negative",
+      "evidence_sha256": "c047eb3dc0ea83762c03d96b6b783a89cc194b1718eb7162663f9bee6d86f8d3",
+      "trigger": "父图的参数聚合均立即等待，宽窗口未通过预检。短窗口回放能前移35次发起并隔开328个计算节点。",
+      "mechanism": "限制为最多18个同阶段节点和至少4个独立计算，仅跨简单计算和三类形状视图，保留等待及释放，覆盖专家下投影和归一化等。",
+      "claim": "八卡预检因第7卡保留显存增加814 MiB即6.15%被丢弃并回退，已分配显存增长约0.027%。没有可判定的步时与重叠收益。",
+      "limits": "窗口长度不能约束保留显存。应结合大权重和同时活跃的中间张量逐类缩小范围，不能把增量直接归于某个节点。逐卡同时检查相对和绝对增量。",
+      "pass_sha256": "64d19179baaf62083d2c6d2b817772e0b42ab5e2778e0e3db76c6f37577ee1f2"
+    },
+    {
+      "trial_id": "t03-1f6d852f",
+      "qualification": "negative",
+      "evidence_sha256": "307902a56ee0451fdacdf236dfecde802eb20e509e607738eb64f1f6bc7f8979",
+      "trigger": "恢复版两步聚合通信暴露约426毫秒，前后向共202个参数聚合紧接等待，依赖回放显示54处可提前。",
+      "mechanism": "在同阶段沿计算和视图白名单提前发起独占等待的参数聚合，保持等待、首次使用和释放位置。回放插入1421个计算节点。",
+      "claim": "真机预检报调度安全错误并回退，没有有效步时和显存数据。依赖回放成功不足以证明真实图调度可执行。",
+      "limits": "报告未列具体冲突节点，不能定位唯一原因。应缩小跨越算子的种类和窗口，优先规避多输出取值、私有转换、复杂别名和长距离移动，再检查预检。",
+      "pass_sha256": "715edf14ea1be0017ebaf5c5e8fb887f1824a52eed3193b1dacf3fb411ef23cb"
+    }
+  ],
+  "promotions": 1,
+  "stop_reason": "trials",
+  "attempts_left": 0,
+  "best_sha256": "2c058fa10341e7adb886efe32dd8beaa740faea868e6e7147eafec3a30df8ad0",
+  "best_id": "t05-0566d37c",
+  "cumulative_verified_gain": 0.09283977045104841,
+  "target_confirmed": true,
+  "learning_complete": true,
+  "missed_directions": [
+    "norm_grad_reuse"
+  ],
+  "checked_memory": {
+    "layers": 2,
+    "matching_lessons": 10,
+    "stored": "2c058fa10341e7adb886efe32dd8beaa740faea868e6e7147eafec3a30df8ad0"
+  }
+}

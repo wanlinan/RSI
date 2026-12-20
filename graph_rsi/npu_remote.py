@@ -48,6 +48,25 @@ def _execute(ticket):
     from .npu_job import run
     request = load(ticket / "request.json")
     try:
+        # Wait without owning NPU locks. A race after readiness still fails
+        # closed in npu_job immediately before each individual launch.
+        wait = request.get("wait_devices_s", 0)
+        if type(wait) is not int or not 0 <= wait <= 86400:
+            raise ValueError("Invalid idle timeout")
+        if wait:
+            until = min(time.time() + wait, request["deadline"])
+            ROOT.mkdir(exist_ok=True)
+            while time.time() < until:
+                try:
+                    check()
+                    break
+                except RuntimeError:
+                    save(ticket / "queue.json", {"stage": "waiting_for_devices", "until": until})
+                    time.sleep(min(25, max(0, until - time.time())))
+            else:
+                save(ticket / "result.json", dict(decision="blocked", metrics=dict(reason="devices_busy")))
+                return
+            (ticket / "queue.json").unlink(missing_ok=True)
         with ExitStack() as stack:
             # All trusted recipes in this container share these advisory device locks.
             for number in sorted(map(int, os.environ["ASCEND_RT_VISIBLE_DEVICES"].split(","))):
@@ -70,18 +89,47 @@ def _execute(ticket):
 def rpc(data):
     action = data["action"]
     if action == "init":
-        check()
+        # Analysis may run while devices are occupied. Every launch still checks
+        # npu-smi under the per-device locks, including every ABBA member.
+        if not data.get("defer_idle"):
+            check()
         binding = dict(identity=_identity(), sources=_seal())
         if (HERE / "binding.json").exists() or binding["sources"] != data["sources"]:
             raise ValueError("The deployment changed")
         save(HERE / "binding.json", binding)
         return binding["identity"]
-    if action == "inspect":
-        root = ROOT
-        if data.get("winner"):
-            if data["stage"] != "profile-pass" or not re.fullmatch(r"[0-9a-f]{64}", data["winner"]):
+    if action in ("inspect", "analyze", "replay"):
+        home = HERE
+        if "archive" in data:
+            if not re.fullmatch("[a-f0-9]{32}", data["archive"]):
+                raise ValueError("Invalid profile run")
+            home = RECIPE / ("lead-" + data["archive"])
+            if (home.resolve() != home or load(home / "binding.json")["identity"]
+                    != load(HERE / "binding.json")["identity"]):
+                raise ValueError("Different profiling environment")
+        root = home / "job"
+        if data["stage"] not in ("profile", "profile-pass"):
+            raise ValueError("Expected profile evidence")
+        winner = data.get("winner", "")
+        if winner:
+            if data["stage"] != "profile-pass" or not re.fullmatch(r"[0-9a-f]{64}", winner):
                 raise ValueError("Invalid profile digest")
-            root = ROOT / "profiles" / data["winner"]
+            from .infra import source
+            source.read(root / "passes" / (winner + ".py"), winner)
+            root = root / "profiles" / winner
+        elif data["stage"] == "profile-pass" and ("archive" in data or action in ("analyze", "replay")):
+            raise ValueError("Missing profile digest")
+        folder = root / data["stage"]
+        if folder.resolve() != folder:
+            raise ValueError("Invalid profile location")
+        if action == "replay":
+            from .prof_replay import replay
+            from contextlib import redirect_stdout
+            with redirect_stdout(sys.stderr):
+                return replay(folder, data["source"].encode("utf8"))
+        if action == "analyze":
+            from .prof_analysis import build
+            return dict(report=build(folder), metrics=evidence(root, data["stage"], "profile"))
         return evidence(root, data["stage"], data["view"], data["offset"], data["query"])
     if action == "model":
         path = Path(os.environ["HP_ROOT"]) / "hyper_parallel/components/ops/impl/dsa_indexer_kl.py"
@@ -105,12 +153,16 @@ def rpc(data):
         if result.exists():
             return dict(result=load(result))
         progress = ROOT / "progress.json"
+        try:
+            queued = load(ticket / "queue.json")
+        except FileNotFoundError:
+            queued = None
         owner = ticket / "owner.json"
         if not owner.exists() and time.time() - ticket.stat().st_mtime > 90:
             return dict(result=dict(decision="blocked", metrics=dict(reason="unknown_owner")))
         if owner.exists() and not Path(f"/proc/{load(owner)['pid']}").exists() and not result.exists():
             return dict(result=dict(decision="blocked", metrics=dict(reason="worker_exited")))
-        return dict(pending=True, progress=load(progress) if progress.exists() else {})
+        return dict(pending=True, progress=queued or (load(progress) if progress.exists() else {}))
     raise ValueError("Unknown operation")
 
 

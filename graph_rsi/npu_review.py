@@ -21,7 +21,7 @@ _MEMBERS = set("""
 graph nodes args kwargs target name op users meta next prev all_input_nodes
 call_function inserting_before inserting_after erase_node lint recompile eliminate_dead_code
 replace_input_with replace_all_uses_with update_arg update_kwarg prepend append is_impure
-get setdefault update copy keys values items add discard remove count index pop extend
+startswith endswith removesuffix get setdefault update copy keys values items add discard remove count index pop extend
 shape ndim dim size dtype layout stride device type storage_offset numel is_contiguous
 is_conj is_neg is_nested requires_grad fake_mode float to new_empty new_empty_strided
 _schema arguments returns alias_info is_mutable is_write default_value

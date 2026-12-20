@@ -80,9 +80,12 @@ def _profile(folder, query, offset):
 
 def _node(row):
     data = {}
-    for k in ("name", "op", "target", "dtype", "phase"):
+    for k in ("name", "op", "target", "dtype", "phase", "comm_type"):
         if k in row:
             data[k] = _symbol(row[k])
+    for k in ("fsdp_degree", "fsdp_bucket_id"):
+        if type(row.get(k)) is int and 0 <= row[k] < 2**31:
+            data[k] = row[k]
     for k in ("mutable", "recomputed", "writes", "aliases", "backward"):
         if type(row.get(k)) is bool:
             data[k] = row[k]
@@ -135,7 +138,7 @@ def _graph(folder, query, offset):
             raise ValueError("Expected rank zero")
         graph = record["audit"]["graph"]
     if isinstance(graph, list):
-        return dict(scope="nodes", rank=0, **_page(map(_node, graph), query, offset))
+        return dict(scope="nodes", rank=0, **_page((dict(position=i, **_node(n)) for i, n in enumerate(graph)), query, offset))
     counts = {k: graph[k] for k in ("calls", "dependencies") if type(graph.get(k)) is int}
     return dict(scope="top_summary_only", rank=0, **counts, **_page(_summary(graph), query, offset))
 
@@ -149,6 +152,7 @@ _ISSUES = {
     "shape_mismatch": r"size mismatch|invalid shape|shape mismatch|shapes cannot|must match the size",
     "dtype_mismatch": r"expected scalar type|same dtype|dtype mismatch",
     "missing_dependency": r"No module named|cannot import name",
+    "unsafe_schedule": r"Schedule (changed|crossed)",
     "graph_order": r"used before it has been defined|topologically ordered",
     "no_effect": r"\bno_effect\b",
     "non_idempotent": r"must be idempotent",

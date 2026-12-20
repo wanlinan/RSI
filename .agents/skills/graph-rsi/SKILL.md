@@ -9,6 +9,7 @@ description: 用 Codex 分析 HyperParallel graph_trainer 的静态图训练性�
 
 ## 选择实验
 
+- 已有 Ascend prof、通信计算重叠或跨卡分析使用 [ascend-prof-analysis](../ascend-prof-analysis/SKILL.md)。在持续模式加 `--profile-run <已归档持续任务>` 从历史采样开始。只看新采样时用 `--analyze-prof`。已连接 MCP 时按 next_action 先完成诊断与回放。
 - 用户要求在 DSV4.1 上持续优化、叠加 Pass 或继承最优版本时，如已连接 MCP，先 inspect。若返回 continuous=true，读取 [设备操作](references/npu-lead.md) 和 [持续模式](references/continuous.md)，以持续模式的顺序和终止条件为准，不再启动其他会话。
 
 - 未连接 MCP 时，未结束的原任务用 `python -m graph_rsi lead --trust-python --out <原目录> --resume`。新任务用 `lead --npu ... --continuous`，保留原配置和 `--memory`，改用新 `--out`。首次从已结案的单次模式任务导入用 `--inherit-run <旧目录>`。详见[持续运行](../../../docs/graph-rsi-continuous.md)。核对初始 inherited 摘要，空值表示从原图开始。

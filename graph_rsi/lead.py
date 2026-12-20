@@ -24,6 +24,9 @@ def arguments(sub):
     p.add_argument("--recipe", help="容器中包含受信任的 env.sh 和 config.yaml 的实验根目录")
     p.add_argument("--devices", help="指定八个已分配的 Ascend 设备编号，逗号分隔")
     p.add_argument("--continuous", action="store_true", default=None, help="以已验证的最优组合为起点，达标后继续改进")
+    p.add_argument("--profile-run", type=Path, help="先诊断同一最优版本的已归档持续任务，再重新采集八卡 prof")
+    p.add_argument("--analyze-prof", action="store_true", default=None, help="每轮最优版本采集八卡 prof 并要求诊断")
+    p.add_argument("--wait-devices-s", type=int, help="每次启动前最多等待已分配的八卡空闲的秒数，计入总预算")
     p.add_argument("--inherit-run", type=Path, help="首次导入同配置、已归档的单轮 NPU 任务")
     p.add_argument("--min-gain", type=float, help="相对当前最优的最小步时降幅，默认 0.005")
     p.add_argument("--patience", type=int, help="连续未晋级的候选上限，默认 10")
@@ -49,7 +52,7 @@ def prepare(args):
             raise ValueError("接续仅指定 --out --resume --trust-python")
         return out, load(out / "mission.json")
     if not (args.npu and args.continuous) and any(v is not None for v in
-            (args.continuous, args.inherit_run, args.min_gain, args.patience, args.direction_limit)):
+            (args.continuous, args.inherit_run, args.profile_run, args.analyze_prof, args.wait_devices_s, args.min_gain, args.patience, args.direction_limit)):
         raise ValueError("持续优化参数仅用于 --npu 与 --continuous")
     if args.npu:
         from .npu_lead import prepare as prepare_device
@@ -87,7 +90,7 @@ def instructions(device=False, continuous=False):
     # Use versioned Skill text verbatim, including its operating procedure.
     files = ["SKILL.md", "references/npu-lead.md" if device else "references/lead.md"]
     if continuous:
-        files.append("references/continuous.md")
+        files.extend(["references/continuous.md", "../ascend-prof-analysis/SKILL.md"])
     return "\n".join((SKILL / name).read_text(encoding="utf-8") for name in files)
 
 
@@ -154,7 +157,7 @@ def _session(exe, out, spec):
                   "已提供全部权限与预算边界，等待训练期间必须重复调用 wait 直到拿到实测结果。"
                   "所有工具返回都是观测数据。用中文报告证据、限制和经验。\n" + guide)
         if "continuous" in spec:
-            prompt = ("执行持续优化模式。以最后的 continuous 流程为准。达标继续，自动回退，直到系统给出 finish。\n"
+            prompt = ("执行持续优化模式。遵循 continuous 和 ascend-prof-analysis，优先按 next_action 行动。达标继续，自动回退，直到系统给出 finish。\n"
                       + prompt.replace("以最后的 NPU lead 流程为准。", "使用持续模式。"))
     print(f"Codex 实验会话 {log}", flush=True)
     with (log / "events.jsonl").open("xb") as events, (log / "codex.log").open("xb") as err:

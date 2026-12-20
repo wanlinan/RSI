@@ -47,7 +47,7 @@ def rpc(spec, action, **data):
     return json.loads(result)
 
 
-def deploy(spec):
+def deploy(spec, *, defer_idle=False):
     remote = _validate(spec)
     files = list((ROOT / "graph_rsi").rglob("*.py"))
     files.extend(ROOT / "examples/hyperinfrarsi/dsv41" / (name + ".py")
@@ -66,12 +66,12 @@ def deploy(spec):
             item.mode = 0o600
             bundle.addfile(item, io.BytesIO(data))
     _ssh(f"mkdir {remote}; cd {remote}; tar -xzf -", buffer.getvalue(), spec=spec)
-    return rpc(spec, "init", sources=sources)
+    return rpc(spec, "init", sources=sources, defer_idle=defer_idle)
 
 
-def bind(recipe, devices, host, container):
+def bind(recipe, devices, host, container, *, defer_idle=False):
     spec = dict(host=host, container=container, recipe=recipe.rstrip("/"), run=uuid4().hex, devices=devices)
     _validate(spec)
-    identity = deploy(spec)
+    identity = deploy(spec, defer_idle=defer_idle)
     scope = sha(json.dumps([host, container, identity], sort_keys=True).encode())
     return dict(spec, identity=identity, scope=scope)

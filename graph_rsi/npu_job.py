@@ -49,6 +49,34 @@ def _reply(decision, **metrics):
     return dict(decision=decision, metrics=metrics)
 
 
+def _rejected_measurement(root, stage, config, digest, parent):
+    # Keep the timings of a completed preflight for learning, even on a
+    # memory veto. No diagnostic code path can change the discard decision.
+    if not stage.startswith("preflight/"):
+        return {}
+    from .judge import evaluate
+    try:
+        rows = experiment.records(root / stage, config)
+        experiment.check_pass(rows, digest)
+        original = experiment.records(root / "baseline", config)
+        prior = original
+        if parent:
+            prior = experiment.records(root / "preflight" / parent, config)
+            experiment.check_pass(prior, parent)
+        def measure(values):
+            return evaluate(values, experiment.baseline(), verify.CONTRACT, original)
+        actual, control = measure(rows), measure(prior)
+        return dict(step_ms=actual["step_ms"], total_ms=actual["total_ms"],
+                    tokens_per_s=actual["tokens_per_s"], max_error=actual["max_error"],
+                    gain=1 - actual["step_ms"] / control["step_ms"],
+                    cumulative_gain=1 - actual["step_ms"] / measure(original)["step_ms"],
+                    peak_allocated_mib=max(actual["allocated"]) / MIB,
+                    peak_reserved_mib=max(actual["reserved"]) / MIB,
+                    hits=[r["audit"]["python"]["hits"][0] for r in rows])
+    except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError):
+        return {}
+
+
 def _failure(root, stage, exc):
     reason = "experiment_failed"
     if isinstance(exc, MemoryViolation):
@@ -148,11 +176,14 @@ def run(root: Path, recipe: Path, request: dict) -> dict:
     timeout, deadline = request.get("timeout"), request.get("deadline")
     digest, config = request.get("sha256", ""), request.get("config_sha256")
     candidate = request.get("candidate", "")
+    profile_all_ranks = request.get("profile_all_ranks", False)
     continuous = "min_gain" in request
     min_gain = request.get("min_gain")
     parent, restore = request.get("parent_sha256", ""), request.get("restore", False)
     needs_source = action in ("preflight", "profile-pass", "verify")
     if (action not in ("baseline", "profile", "preflight", "profile-pass", "verify")
+            or type(profile_all_ranks) is not bool
+            or (profile_all_ranks and action not in ("profile", "profile-pass"))
             or type(timeout) is not int or timeout <= 0
             or type(deadline) not in (float, int) or not math.isfinite(deadline)
             or not isinstance(config, str) or not re.fullmatch(verify.SHA, config)
@@ -207,6 +238,8 @@ def run(root: Path, recipe: Path, request: dict) -> dict:
                 return _reply("blocked", reason="configuration_changed", stage=stage)
             args = ["--stage", name, "--config", str(config_file), "--hp", os.environ["HP_ROOT"],
                     "--out", str(root), "--timeout", str(timeout), "--deadline", str(deadline)]
+            if profile_all_ranks:
+                args.append("--profile-all-ranks")
             if digest:
                 if name != "preflight":
                     source.read(path, digest)
@@ -245,4 +278,7 @@ def run(root: Path, recipe: Path, request: dict) -> dict:
             return _reply("ok", **evidence(root, action, "profile"))
         return _measure(root, stage, config, digest, parent=parent, min_gain=min_gain, restore=restore)
     except (Exception, SystemExit) as exc:
-        return _failure(root, stage, exc)
+        result = _failure(root, stage, exc)
+        if isinstance(exc, MemoryViolation):
+            result["metrics"].update(_rejected_measurement(root, stage, config, digest, parent))
+        return result
