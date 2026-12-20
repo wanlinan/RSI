@@ -9,6 +9,8 @@ description: 用 Codex 分析 HyperParallel graph_trainer 的静态图训练性�
 
 ## 选择实验
 
+- 已有 `graph_rsi` MCP 的 `profile` 和 `wait` 时，仅按 [NPU lead](references/npu-lead.md) 执行。用户要求自动进行八卡 DSV4.1 闭环时，使用 `lead --npu`。以下手动和离线流程不适用。
+
 - 用户指定真机验证 DSV4.1 图训练示例或部署自编 Python Pass 时，读取[设备实验流程](references/device.md)。该流程只适配列出的版本与配置。授权和分配确认后由当前会话分步操作，先检查模型裁剪和显存容量，再决定能验证多大规模。离线经验不得当作真机结论。
 
 - 用户让你主导优化、迭代修复、迁移 Pass 或运行真实 Codex 多轮实验时，优先按 [Agent 主导闭环](references/lead.md) 操作。若已提供 `graph_rsi` MCP 工具，直接按这份流程驾驭工具，不再启动嵌套 Codex。你决定何时采样、读取哪些证据、写什么代码、如何检查反例、复测或结束，以及怎样总结经验。Python 只执行单次动作并实施硬约束。

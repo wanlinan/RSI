@@ -1,5 +1,7 @@
 # DSV4.1 八卡实测，为什么把第 0 行多存 128 份会更快
 
+> 这是第一次分步实验。后续已接入 [Codex 全程主持的八卡闭环](graph-rsi-npu-lead.md)，新实验重新采样、编写了不同的 Pass，并单独计分。
+
 在 HyperParallel 的四层 DSV4.1 图训练示例上，**两组独立复测的吞吐分别提高 8.70% 和 8.51%**。同一张卡相对本组对照的峰值显存最大增量为 **0.78 MiB**，预留显存没有增加。
 
 [优化代码](../examples/hyperinfrarsi/dsv41/spread_zero.py) · [两组八次测量的脱敏结果](../examples/hyperinfrarsi/dsv41/results.json) · [验收程序](../examples/hyperinfrarsi/dsv41/verify.py) · [设备 Skill](../.agents/skills/graph-rsi/references/device.md) · [离线 Codex 会话](graph-rsi-lead.md)

@@ -290,6 +290,13 @@ class ProfilePass:
     def run(self, graph_module, pass_config, **kwargs):
         gm = graph_module
         info = self.audit
+        # Only the dedicated profiler job exports the pre-rewrite graph on rank zero.
+        import os
+        if os.getenv("GRAPH_RSI_RECORD_FX") == "1" and os.getenv("RANK") == "0":
+            from pathlib import Path
+            from .infra.codepass import _graph
+            from .loop import save
+            save(Path(os.environ["RSI_TRIAL_DIR"]) / "rank-0-graph.json", _graph(gm))
         keys = ("fsdp_prefetch", "fsdp_grad_overlap", "fsdp_ag_bucketing", "fsdp_rs_bucketing")
         info.update(before=_fingerprint(gm), opportunities=_inventory(gm), graph=graph_summary(gm),
                     native={k: gm.meta[k] for k in keys if k in gm.meta}, edits=[], hits=[])

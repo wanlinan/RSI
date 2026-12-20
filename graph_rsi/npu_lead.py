@@ -1,0 +1,341 @@
+"""Agent-facing DSV4.1 actions. There is no Pass generator or policy search here."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import time
+from uuid import uuid4
+
+from . import npu_memory, npu_transport
+from .infra import source
+from .instrument import Tools, STR, tool, CONTEXT
+from .loop import load, save
+from .npu_review import review
+
+
+def prepare(args, out):
+    if args.hp or args.workload_py or args.prof:
+        raise ValueError("设备模式使用固定的 DSV4.1 训练任务，不接受本机 HP、负载或采样")
+    if not args.recipe or not args.devices or not args.container or out.exists():
+        raise ValueError("需要 --container、--recipe、--devices 和未使用过的输出目录")
+    budget = 3600 if args.budget_s is None else args.budget_s
+    trials = 5 if args.max_trials is None else args.max_trials
+    goal = 1.02 if args.target_speedup is None else args.target_speedup
+    if not 1 <= trials <= 32 or not 1 < goal <= 100 or not 1 <= budget <= 86400:
+        raise ValueError("预算上限 24 小时，候选数在 1 至 32 之间，加速比大于 1")
+    seed = source.read(args.seed_pass) if args.seed_pass else None
+    if seed:
+        review(seed)
+    device = npu_transport.bind(args.recipe, args.devices, args.npu, args.container)
+    memory = args.memory.resolve() if args.memory else out.parent / "device-memory"
+    npu_memory.history(memory, device["scope"])
+    spec = dict(device=device, deadline=int(time.time()) + budget, trials=trials, target=goal,
+                seed=source.sha(seed) if seed else None, memory=str(memory))
+    out.mkdir(parents=True)
+    if seed:
+        (out / "seed.py").write_bytes(seed)
+    save(out / "mission.json", spec)
+    save(out / "campaign.json", dict(events=[], pending=None, closed=False, reads=[]))
+    return out, spec
+
+
+FIELDS = ("observation", "mechanism", "falsifier")
+TOOLS = [
+    tool("inspect", "Status, full rank-zero FX graph (filter by query), kernel CSV stats, pinned DSA model "
+         "excerpt, original seed, previous source, failure or verification. Use trial_id to choose a prior trial.",
+         dict(view=dict(type="string", enum=["status", "graph", "profile", "model", "seed", "source",
+                                             "failure", "verification"]), query=STR, trial_id=STR,
+              offset=dict(type="integer", minimum=0))),
+    tool("baseline", "Measure the unmodified DSV4.1 graph on the allocated eight NPUs.", CONTEXT, ["context_id"]),
+    tool("profile", "Capture a separate 10-step training profile. Omit trial_id for original. "
+         "After acceptance pass the successful preflight trial_id to profile the winner once.",
+         dict(**CONTEXT, trial_id=STR), ["context_id"]),
+    tool("trial", "Submit a complete new rewrite(gm), or try the supplied seed unchanged. "
+         "Hypothesis must refer to the current profile, graph, and previous result.",
+         dict(**CONTEXT, mode=dict(type="string", enum=["seed", "new"]), source=STR,
+              **{k: STR for k in FIELDS}), ["context_id", "mode", *FIELDS]),
+    tool("confirm", "Select one keep preflight trial_id for two independent ABBA windows. Slow. "
+         "Call wait while pending. Never confirm the same bytes twice.",
+         dict(**CONTEXT, trial_id=STR), ["context_id", "trial_id"]),
+    tool("wait", "Collect the current job, waiting up to 105 seconds. Repeat while pending. Never relaunch.", {}),
+    tool("finish", "Record evidence-backed lessons in Chinese and close. Each entry must have "
+         "trial_id, trigger, mechanism, claim, limits. Only failed/discard preflight or accepted/rejected verify IDs.",
+         dict(**CONTEXT, reason=STR, lessons=dict(type="array", items=dict(type="object"))),
+         ["context_id", "reason", "lessons"]),
+]
+
+
+def _hash(data):
+    return source.sha(json.dumps(data, sort_keys=True, allow_nan=False).encode())
+
+
+@contextmanager
+def _exclusive(out, filename=".npu.lock"):
+    # Released by the OS even if the CLI dies in a long poll.
+    with (out / filename).open("a+b") as handle:
+        handle.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError("Another process is handling this campaign") from exc
+        yield
+
+
+def _receipt(pending, result, config):
+    from examples.hyperinfrarsi.dsv41.verify import WINDOWS
+    stage = pending["stage"]
+    outcomes = {"baseline": {"ok"}, "profile": {"ok"}, "profile-pass": {"ok"},
+                "preflight": {"keep", "discard"}, "verify": {"accepted", "rejected", "discard"}}
+    if (not isinstance(result, dict) or set(result) != {"metrics", "decision"}
+            or result["decision"] not in outcomes[stage] | {"failed", "blocked"}
+            or not isinstance(result["metrics"], dict)):
+        raise ValueError("Unexpected device response")
+    data = result["metrics"]
+    if result["decision"] == "accepted":
+        try:
+            windows = data["windows"]
+            valid = (data["status"] == "accepted" and data["config_sha256"] == config
+                     and data["pass_sha256"] == pending["sha256"] and data["gate"] >= 0.02
+                     and data["gain"] == min(w["gain"] for w in windows)
+                     and len(windows) == len(WINDOWS)
+                     and all(tuple(w["runs"]) == names and w["accepted"] is True and not w["reasons"]
+                             and w["total_gain"] > 0 and data["gate"] < w["gain"] < 1
+                             for w, names in zip(windows, WINDOWS)))
+        except (KeyError, ValueError, TypeError):
+            valid = False
+        if not valid:
+            raise ValueError("Invalid ABBA verification receipt")
+    return {k: pending[k] for k in ("id", "stage", "sha256", "hypothesis")} | result
+
+
+def _event(state, key):
+    for event in state["events"]:
+        if event["id"] == key:
+            return event
+    raise ValueError("Unknown trial_id")
+
+
+def _short(event):
+    metrics = event["metrics"]
+    row = {key: event[key] for key in ("id", "stage", "decision", "sha256")}
+    row.update({k: metrics[k] for k in ("step_ms", "tokens_per_s", "gain", "memory", "max_error", "reason",
+                                        "hits", "errors", "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
+                if k in metrics})
+    if "windows" in metrics:
+        row["windows"] = [{k: w[k] for k in ("gain", "throughput_gain", "total_gain", "accepted", "reasons")}
+                          for w in metrics["windows"]]
+    row["failure"] = row.get("reason")
+    return row
+
+
+def _next(state, left, remaining, goal):
+    if state["closed"]:
+        return "closed"
+    if state["pending"]:
+        return "wait"
+    events = state["events"]
+    if left <= 0 or any(e["decision"] == "blocked" for e in events):
+        return "finish"
+    for name in ("baseline", "profile"):
+        found = [e for e in events if e["stage"] == name]
+        if not found:
+            return name
+        if found[0]["decision"] != "ok":
+            return "finish"
+    if "graph" not in state["reads"]:
+        return "inspect_graph"
+    confirmed = [e for e in events if e["stage"] == "verify"]
+    if any(e["decision"] == "accepted" and 1 / (1 - e["metrics"]["gain"]) >= goal for e in confirmed):
+        if not any(e["stage"] == "profile-pass" for e in events):
+            return "profile_winner_or_finish"
+        return "finish"
+    checked = {e["sha256"] for e in confirmed}
+    keep = any(e["decision"] == "keep" and e["sha256"] not in checked for e in events)
+    if confirmed and not keep and not remaining and any(e["decision"] == "accepted" for e in confirmed):
+        return "profile_winner_or_finish" if not any(e["stage"] == "profile-pass" for e in events) else "finish"
+    if remaining:
+        return "trial_or_confirm" if keep else "trial"
+    return "confirm" if keep else "finish"
+
+
+class DeviceTools(Tools):
+    catalog = TOOLS
+
+    def __init__(self, out):
+        self.out = out
+        self.spec = load(out / "mission.json")
+        self.device = self.spec["device"]
+        self.scope = self.device["scope"]
+        self.memory = Path(self.spec["memory"])
+        self.path = out / "campaign.json"
+
+    def _rpc(self, action, **data):
+        return npu_transport.rpc(self.device, action, **data)
+
+    def _status(self, state):
+        history = [_short(e) for e in state["events"]]
+        left = int(self.spec["deadline"] - time.time())
+        remaining = self.spec["trials"] - sum(e["stage"] == "preflight" for e in history)
+        return dict(context_id=_hash([self.spec, state["events"], state["closed"]]),
+                    next_action=_next(state, left, remaining, self.spec["target"]), seconds_left=left,
+                    attempts_left=remaining,
+                    history=history, pending=state["pending"]["stage"] if state["pending"] else None,
+                    target_speedup=self.spec["target"], seed_sha256=self.spec["seed"],
+                    target_confirmed=any(e["stage"] == "verify" and e["decision"] == "accepted"
+                                         and 1 / (1 - e["gain"]) >= self.spec["target"] for e in history),
+                    learning_complete=state["closed"], lessons=npu_memory.history(self.memory, self.scope))
+
+    def _inspect(self, state, args):
+        view = args.get("view", "status")
+        if view == "status":
+            return self._status(state)
+        key = args.get("trial_id")
+        event = _event(state, key) if key else None
+        if view == "model":
+            return self._rpc("model")
+        if view == "seed" and self.spec["seed"]:
+            return {"source": source.read(self.out / "seed.py", self.spec["seed"]).decode("utf-8-sig")}
+        if view == "verification" and event and event["stage"] == "verify":
+            return event["metrics"]
+        if view == "source" and event and event["stage"] == "preflight":
+            return dict(source=source.read(self.out / (key + ".py"), event["sha256"]).decode("utf-8-sig"),
+                        hypothesis=event["hypothesis"])
+        if view == "failure" and event and event["decision"] in ("failed", "discard", "blocked", "rejected"):
+            return dict(result=_short(event), hypothesis=event["hypothesis"])
+        if view not in ("profile", "graph"):
+            raise ValueError("No such evidence, check the trial_id and view")
+        stage = event["stage"] if event else "profile"
+        if stage not in ("profile", "profile-pass") or (view == "graph" and stage != "profile"):
+            raise ValueError("Use the profile trial id or omit trial_id for original graph")
+        result = self._rpc("inspect", stage=stage, view=view, offset=args.get("offset", 0),
+                           query=args.get("query", ""))
+        if view == "graph" and result.get("items") and "graph" not in state["reads"]:
+            state["reads"].append("graph")
+            save(self.path, state)
+        return result
+
+    def _collect(self, state):
+        pending = state["pending"]
+        if not pending:
+            return self._status(state)
+        stop = time.monotonic() + 105
+        while True:
+            data = self._rpc("poll", token=pending["token"])
+            if data.get("missing") and time.time() - pending.get("submitted", 0) > 90:
+                data = dict(result=dict(decision="blocked", metrics=dict(reason="missing_ticket")))
+            if "result" in data:
+                event = _receipt(pending, data["result"], self.device["identity"]["resources"][0])
+                save(self.out / (event["id"] + ".json"), event)
+                state["pending"] = None
+                state["events"].append(event)
+                save(self.path, state)
+                result = self._status(state)
+                if event["stage"] in ("profile", "profile-pass"):
+                    result["sampling"] = event["metrics"]
+                return result
+            if data.get("missing"):
+                raise ValueError("No remote receipt for pending token. Do not resubmit automatically.")
+            if time.monotonic() >= stop:
+                return dict(self._status(state), progress=data.get("progress"))
+            time.sleep(8)
+
+    def _finish(self, state, args):
+        reason, notes = args["reason"], args["lessons"]
+        if not isinstance(reason, str) or not reason.strip() or not isinstance(notes, list) or len(notes) > 33:
+            raise ValueError("Need a reason and at most 33 notes")
+        relevant = set()
+        for event in state["events"]:
+            if load(self.out / (event["id"] + ".json")) != event:
+                raise ValueError("Changed receipt")
+            if event["stage"] == "preflight":
+                source.read(self.out / (event["id"] + ".py"), event["sha256"])
+                if event["decision"] in ("failed", "discard"):
+                    relevant.add(event["id"])
+            if event["stage"] == "verify" and event["decision"] in ("accepted", "rejected"):
+                relevant.add(event["id"])
+        if not relevant <= {n.get("trial_id") for n in notes if isinstance(n, dict)}:
+            raise ValueError("Include one lesson each for failed/discard preflights and accepted/rejected verify")
+        learned = npu_memory.commit(self.memory, self.scope, state["events"], notes)
+        state.update(closed=True, reason=reason, learned=[row["id"] for row in learned])
+        save(self.path, state)
+        status = self._status(state)
+        save(self.out / "summary.json", status)
+        return status
+
+    def call(self, name, args):
+        schema = next((item["inputSchema"] for item in TOOLS if item["name"] == name), None)
+        if (not schema or not isinstance(args, dict) or set(args) - set(schema["properties"])
+                or not set(schema["required"]) <= set(args)):
+            raise ValueError("Unknown device operation or invalid arguments")
+        with _exclusive(self.out):
+            state = load(self.path)
+            if name == "inspect":
+                return self._inspect(state, args)
+            if name == "wait":
+                return self._collect(state)
+            current = self._status(state)
+            action = current["next_action"]
+            if current["context_id"] != args["context_id"] or action in ("closed", "wait"):
+                raise ValueError("Stale context, closed task or pending job. Inspect status.")
+            if name == "finish":
+                return self._finish(state, args)
+            permitted = {"baseline": ["baseline"], "profile": ["profile"], "trial": ["trial"],
+                         "trial_or_confirm": ["trial", "confirm"], "confirm": ["confirm"],
+                         "profile_winner_or_finish": ["profile"]}
+            if name not in permitted.get(action, []):
+                raise ValueError(f"Expected {action}")
+            digest, candidate, hypothesis = "", "", {}
+            stage = name
+            if name == "trial":
+                if not all(isinstance(args[k], str) and 0 < len(args[k].strip()) <= 1200 for k in FIELDS):
+                    raise ValueError("Explain observation, mechanism and falsifier")
+                hypothesis = {k: args[k] for k in FIELDS}
+                if args["mode"] == "seed" and self.spec["seed"] and not args.get("source"):
+                    raw = source.read(self.out / "seed.py", self.spec["seed"])
+                elif args["mode"] == "new" and isinstance(args.get("source"), str):
+                    raw = args["source"].encode("utf8")
+                else:
+                    raise ValueError("Use seed without source or new with complete source")
+                review(raw)
+                candidate, digest, stage = raw.decode("utf8"), source.sha(raw), "preflight"
+                if any(e["sha256"] == digest for e in state["events"]):
+                    raise ValueError("Duplicate Pass. Change your hypothesis and implementation.")
+            elif name == "confirm" or action == "profile_winner_or_finish":
+                parent = _event(state, args.get("trial_id"))
+                if parent["stage"] != "preflight" or parent["decision"] != "keep":
+                    raise ValueError("Need a keep preflight ID")
+                digest = parent["sha256"]
+                stage = "verify" if name == "confirm" else "profile-pass"
+                if stage == "verify" and any(e["stage"] == stage and e["sha256"] == digest for e in state["events"]):
+                    raise ValueError("This Pass has already been verified. Submit an improved implementation.")
+                if stage == "profile-pass" and not any(
+                        e["decision"] == "accepted" and e["sha256"] == digest for e in state["events"]):
+                    raise ValueError("Wrong Pass")
+            elif args.get("trial_id"):
+                raise ValueError("Original profile does not take a trial_id")
+            token = uuid4().hex
+            key = f"t{len(state['events']):02d}-{token[:8]}"
+            if candidate:
+                (self.out / (key + ".py")).write_bytes(raw)
+            state["pending"] = dict(token=token, id=key, stage=stage, sha256=digest, hypothesis=hypothesis,
+                                    submitted=time.time())
+            save(self.path, state)
+            request = dict(stage=stage, candidate=candidate, sha256=digest, timeout=600, separate_windows=True,
+                           config_sha256=self.device["identity"]["resources"][0], deadline=self.spec["deadline"])
+            self._rpc("start", token=token, request=request)
+            return self._collect(state)
+
+
+if __name__ == "__main__":
+    import sys
+    from .instrument import serve
+    if len(sys.argv) != 3 or sys.argv[2] != "--trust-python":
+        raise SystemExit("Need a bound campaign and --trust-python")
+    serve(DeviceTools(Path(sys.argv[1]).resolve(strict=True)))

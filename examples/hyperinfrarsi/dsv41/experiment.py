@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 from graph_rsi.ascend import ROOT, _CHECK, _digest, _run
 from graph_rsi.infra import source
@@ -116,6 +118,15 @@ def plan(root, stage, config, digest):
     return root / stage, control
 
 
+def _remaining(deadline, limit):
+    if deadline is None:
+        return limit
+    left = deadline - time.time()
+    if not math.isfinite(left) or left <= 0:
+        raise TimeoutError("Device experiment deadline expired")
+    return min(left, limit)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", required=True, choices=("baseline", "profile", "preflight", "profile-pass", *ORDER))
@@ -124,6 +135,7 @@ def main(argv=None):
     parser.add_argument("--pass-py", type=Path)
     parser.add_argument("--trust-python", action="store_true")
     parser.add_argument("--timeout", type=int, default=900)
+    parser.add_argument("--deadline", type=float, help="Absolute campaign cutoff, Unix seconds")
     args = parser.parse_args(argv)
     stage, config = args.stage, args.config.resolve(strict=True)
     root, hp = args.out.resolve(), args.hp.resolve(strict=True)
@@ -158,9 +170,11 @@ def main(argv=None):
     frozen.write_bytes(raw)
     (directory / "config.sha256").write_text(f"{source.sha(raw)}  config.yaml\n")
     save(directory / "request.json", dict(spec=baseline(), contract=CONTRACT, profile=profiling))
-    _run([sys.executable, "-c", _CHECK], hp, env, directory / "device.log", min(args.timeout, 150))
+    _run([sys.executable, "-c", _CHECK], hp, env, directory / "device.log",
+         _remaining(args.deadline, min(args.timeout, 150)))
     _run([sys.executable, "-B", "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=8",
-          "--max_restarts=0", "--module", module, str(frozen)], directory, env, directory / "train.log", args.timeout)
+          "--max_restarts=0", "--module", module, str(frozen)], directory, env, directory / "train.log",
+         _remaining(args.deadline, args.timeout))
     if _digest(frozen) != source.sha(raw):
         raise ValueError("Configuration changed while running")
     (directory / "exit.code").write_text("0\n")

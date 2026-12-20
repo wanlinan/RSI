@@ -1,6 +1,15 @@
 # Graph RSI · HyperParallel 静态图训练优化
 
-**推荐入口**　[让 Codex 按 Skill 主导多轮优化](../docs/graph-rsi-lead.md) · [离线调用记录](../examples/hyperinfrarsi/python/lead-evidence.json) · [DSV4.1 八卡实测](../docs/graph-rsi-dsv41.md)
+**推荐入口**　[Codex 自主优化 DSV4.1 八卡训练](../docs/graph-rsi-npu-lead.md) · [CPU 离线实验](../docs/graph-rsi-lead.md) · [离线调用记录](../examples/hyperinfrarsi/python/lead-evidence.json)
+
+一个 Codex 会话负责采样、分析瓶颈、编写 Pass、复查失败、重试和提交经验。Python 工具执行训练与硬性验收。已有授权、SSH 别名和八卡环境时，用下面的命令启动真机闭环。各变量的含义、设备准备和权限边界见[运行说明](../docs/graph-rsi-npu-lead.md)。
+
+```bash
+python -m graph_rsi lead --npu "$NPU_HOST" --container "$NPU_CONTAINER" --devices "$NPU_DEVICES" \
+  --recipe "$NPU_RECIPE" --trust-python --memory runs/device-memory --out runs/device-first
+```
+
+### 在 CPU 上体验改写和复测
 
 在已登录 Codex CLI 且设置好 `HP_ROOT` 的隔离环境中，从仓库根目录运行。`--trust-python` 允许本机以当前用户权限执行负载和 Agent 编写的代码。
 
@@ -8,7 +17,7 @@
 python -m graph_rsi lead --trust-python --workload-py examples/hyperinfrarsi/python/migrate.py --seed-pass examples/hyperinfrarsi/python/codex_generated.py --memory runs/learning --out runs/first
 ```
 
-一个 Codex 会话负责选方向、写 Pass、查失败、决定重试和提交经验。这个命令只跑 CPU。真机实验另用 [DSV4.1 分步工具](../.agents/skills/graph-rsi/references/device.md)。
+CPU 和 NPU 分别维护经验。需要手动复现实验时可以使用 [DSV4.1 分步工具](../.agents/skills/graph-rsi/references/device.md)。
 
 [项目首页](../README.md) · [昇腾八卡部署与运行手册](../docs/graph-rsi.md) · [实验主循环](loop.py) · [图改写](passes.py) · [测试用例](../tests/)
 

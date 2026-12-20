@@ -1,5 +1,7 @@
 # 让 Codex 主导一次静态图优化
 
+> 本页介绍 CPU 工作流。要让 Codex 完成远端八卡训练、失败重试、交错复测和设备经验归档，见 [NPU lead](graph-rsi-npu-lead.md)。
+
 把目标交给一个 Codex 会话，它会先看耗时和图，再写出可以执行的 Pass。改动没有命中时，它能回看刚才提交的源码，找到不适用的条件，重新设计。实验结束还要回答两个问题。下一次遇到什么现象可以借鉴这次经验？在什么情况下这条经验会失效？
 
 [真实工具调用和结果](../examples/hyperinfrarsi/python/lead-evidence.json) · [第一次会话的 Pass](../examples/hyperinfrarsi/python/rectangular.py) · [第二次会话的 Pass](../examples/hyperinfrarsi/python/adjacent_gate.py) · [独立的 DSV4.1 八卡实验](graph-rsi-dsv41.md)

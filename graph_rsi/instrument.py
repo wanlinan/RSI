@@ -158,14 +158,16 @@ class Tools:
         if method == "ping":
             return {}
         if method == "tools/list":
-            return dict(tools=TOOLS)
+            return dict(tools=getattr(self, "catalog", TOOLS))
         if method != "tools/call":
             raise KeyError(method)
         name, args = params.get("name"), params.get("arguments", {})
         record = dict(time=time.time(), tool=name, view=args.get("view"), mode=args.get("mode"))
         try:
             result = self.call(name, args)
-            if result.get("history"):
+            if result.get("pending") and hasattr(self, "catalog"):
+                record.update(pending=result["pending"], progress=result.get("progress"))
+            elif result.get("history"):
                 last = result["history"][-1]
                 record.update(trial_id=last["id"], decision=last["decision"], failure=last["failure"])
             record.update(context_id=result.get("context_id"), next_action=result.get("next_action"))

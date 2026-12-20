@@ -1,0 +1,496 @@
+{
+  "schema": "graph-rsi/npu-lead-evidence/v1",
+  "model": "DSV4.1 Flash, 4 layers, random initialization, reduced Engram",
+  "hp": "07350f73d2a5c4b53262013b3c50b3f6af48f0d9",
+  "versions": {
+    "torch": "2.14.0.dev20260811+cpu",
+    "torch-npu": "2.14.0+git2d91fb5",
+    "transformers": "5.13.0",
+    "torchdata": "0.11.0"
+  },
+  "codex_sessions": 1,
+  "seed": "gather.py",
+  "agent_source": "agent_spread.py",
+  "mcp_calls": 48,
+  "tools": [
+    "inspect",
+    "baseline",
+    "wait",
+    "profile",
+    "wait",
+    "inspect/graph",
+    "inspect/profile",
+    "inspect/model",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/seed",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/status",
+    "trial/seed",
+    "wait",
+    "inspect/failure",
+    "inspect/source",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/graph",
+    "inspect/profile",
+    "trial/new",
+    "wait",
+    "confirm",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "wait",
+    "inspect/verification",
+    "profile",
+    "inspect/profile (error)",
+    "inspect/profile",
+    "inspect/profile",
+    "inspect/profile",
+    "inspect/profile",
+    "inspect/profile",
+    "inspect/profile",
+    "finish"
+  ],
+  "decisions": [
+    {
+      "id": "t00-e0c9373f",
+      "stage": "baseline",
+      "decision": "ok",
+      "sha256": "",
+      "step_ms": 1695.5380565,
+      "tokens_per_s": 10831.671961159269,
+      "max_error": {
+        "loss": 0.0,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "hits": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "peak_allocated_mib": 10519.44482421875,
+      "peak_reserved_mib": 14040.0,
+      "failure": null
+    },
+    {
+      "id": "t01-0cbe1e2e",
+      "stage": "profile",
+      "decision": "ok",
+      "sha256": "",
+      "failure": null
+    },
+    {
+      "id": "t02-d90dd417",
+      "stage": "preflight",
+      "decision": "discard",
+      "sha256": "dd2f82af17d6a87a149e5d240f3203e5aa12a8ebd066987817f22039854ff8e9",
+      "step_ms": 1693.2088515,
+      "tokens_per_s": 10842.08369828376,
+      "gain": 0.0013737261697375214,
+      "memory": {
+        "max_extra_mib": 0.2822265625,
+        "allocated_growth": 2.683454132874528e-05,
+        "reserved_growth": 0.0
+      },
+      "max_error": {
+        "loss": 1.702997273866913e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "reason": "insufficient_gain",
+      "hits": [
+        135,
+        135,
+        135,
+        135,
+        135,
+        135,
+        135,
+        135
+      ],
+      "peak_allocated_mib": 10519.3037109375,
+      "peak_reserved_mib": 14040.0,
+      "failure": "insufficient_gain",
+      "hypothesis": {
+        "observation": "原图稳态1695.54毫秒。两步采样的GatherV3中，1152行宽128和512的BF16表各36次，共202795微秒。第零卡有18处前向index_select接独占view再转FP32，未重计算。DSA对负索引截零。尚无候选实测。",
+        "mechanism": "原样评估旧方案。先将紧凑键表转为FP32，再按相同的131072个索引查表并恢复视图，避免大输出逐元素转换。逐行选取与精确扩宽可交换，索引保持不变。",
+        "falsifier": "如果截零造成的集中读仍是主耗时，或FP32查表带宽开销抵消转换收益，预检可能达不到1.03倍。检查命中、逐步误差、显存和总耗时。"
+      }
+    },
+    {
+      "id": "t03-30c9cbc5",
+      "stage": "preflight",
+      "decision": "keep",
+      "sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "step_ms": 1552.061838,
+      "tokens_per_s": 11797.617954669993,
+      "gain": 0.08461987505970203,
+      "memory": {
+        "max_extra_mib": 0.8466796875,
+        "allocated_growth": 8.050336609922472e-05,
+        "reserved_growth": 0.0
+      },
+      "max_error": {
+        "loss": 1.702904473432909e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "hits": [
+        270,
+        270,
+        270,
+        270,
+        270,
+        270,
+        270,
+        270
+      ],
+      "peak_allocated_mib": 10519.3037109375,
+      "peak_reserved_mib": 14040.0,
+      "failure": null,
+      "hypothesis": {
+        "observation": "原图两步中两组BF16 GatherV3累计202795微秒，宽128和512的单次均值为2607和3026微秒。旧方案各卡命中但步时仅降0.137%。图上18处前向查表由131072个索引读取1152行，首组两路共享clamp_min后转长整型的索引，DSA掩码导致零行可能被集中读取。",
+        "mechanism": "保留BF16查表及原有FP32转换，在每次匹配前追加4096个零号行的逐位副本，用位置循环分散所有零索引。正的合法索引不动，负数仍为负且相对旧表尾定位，越界值保持越界。只替换查表两输入，不动其他索引用户及后向。",
+        "falsifier": "若集中读不是主因，或扩表及索引保护开销抵消收益，则整步难达1.03倍。逐步误差或显存越界也否定方案，达标后用独立复测及同形状采样复查。"
+      }
+    },
+    {
+      "id": "t04-e10230af",
+      "stage": "verify",
+      "decision": "accepted",
+      "sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "gain": 0.07614238274449879,
+      "max_error": {
+        "loss": 1.7073703766357085e-06,
+        "grad_norm": 0.0,
+        "sample": 0.0
+      },
+      "windows": [
+        {
+          "gain": 0.07614238274449879,
+          "throughput_gain": 0.07891183333432772,
+          "total_gain": 0.022201053337025062,
+          "accepted": true,
+          "reasons": []
+        },
+        {
+          "gain": 0.08041297096520339,
+          "throughput_gain": 0.08481408157618886,
+          "total_gain": 0.04219437896944258,
+          "accepted": true,
+          "reasons": []
+        }
+      ],
+      "failure": null
+    },
+    {
+      "id": "t05-df0ec1d8",
+      "stage": "profile-pass",
+      "decision": "ok",
+      "sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "failure": null
+    }
+  ],
+  "profiles": [
+    {
+      "id": "t01-0cbe1e2e",
+      "stage": "profile",
+      "rank": 0,
+      "steps": 2,
+      "comm_fraction": 0.198049271276471,
+      "op_count": 100,
+      "gather": {
+        "name": "GatherV3",
+        "us": 203333.782,
+        "count": 104,
+        "share": 0.07688932433914607
+      }
+    },
+    {
+      "id": "t05-df0ec1d8",
+      "stage": "profile-pass",
+      "rank": 0,
+      "steps": 2,
+      "comm_fraction": 0.18103204572447162,
+      "op_count": 101,
+      "gather": {
+        "name": "GatherV3",
+        "us": 10431.987,
+        "count": 104,
+        "share": 0.004237866265182936
+      }
+    }
+  ],
+  "lessons": [
+    {
+      "trial_id": "t04-e10230af",
+      "qualification": "validated",
+      "claim": "八卡两组独立复测的稳态步时分别下降7.61%和8.04%，30步总耗时分别下降2.22%和4.22%，最大显存增量约0.85 MiB，逐步数值通过。第零卡两步采样中目标查表核合计从202.80毫秒降至9.89毫秒。",
+      "trigger": "稀疏注意力的KL训练把掩码位置的负索引截到零。前向用131072个长整型索引查询1152行宽128或512的BF16表，查表核耗时远高于同形状结果转换。",
+      "mechanism": "在表尾追加4096份零号行，按位置循环将零索引分配给这些副本。保留有效正索引，负索引按表尾调整，原越界值保持越界。只改查表输入，原有转换及其他索引使用者保持不变。",
+      "limits": "证据限于本次四层缩小配置，未直接统计零索引频率。索引分散或表变大时复制与重映射可能抵消收益。迁移前复查前向形状与别名、越界语义和重计算，比较新增核成本、编译耗时与含预热总耗时。",
+      "pass_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+      "evidence_sha256": "7b0f987d259dd64f9659c35800394361ade68a1644531a3c8a4cde2260d8457b"
+    },
+    {
+      "trial_id": "t02-d90dd417",
+      "qualification": "negative",
+      "claim": "八卡预检均有命中，稳态步时由1695.54毫秒降到1693.21毫秒，仅下降百分之零点一四，最大显存增量约0.28 MiB。单独提前转换收益不足，未进入复测。",
+      "trigger": "前向从1152行宽128或512的BF16键表选取131072行，结果独占视图后转为FP32。两步采样中两种查表核累计约203毫秒。",
+      "mechanism": "把逐元素扩宽提前到键表可以减少转换元素数，但查表读写改为FP32，且掩码截零形成的重复索引仍集中在同一行。",
+      "limits": "仅据本次预检不能区分带宽与索引集中各自的影响。遇到类似形状应按输入类型和维度比较查表与转换核耗时，追溯掩码和索引来源，再用整步验证。",
+      "pass_sha256": "dd2f82af17d6a87a149e5d240f3203e5aa12a8ebd066987817f22039854ff8e9",
+      "evidence_sha256": "2e89c2807c409e5831fdb7ce94ebde041f34012399f591f90aa9c928e302cd76"
+    }
+  ],
+  "verification": {
+    "status": "accepted",
+    "pass_sha256": "bf89b3877ce8b839d1414a5a64b331653095489192efe19c7ff221ab081e995a",
+    "config_sha256": "a2d52e2c66f28370576969b855ced1da9fc29c743832d6cba47624645ca53177",
+    "contract": {
+      "world_size": 8,
+      "tp_size": 2,
+      "steps": 30,
+      "warmup": 8,
+      "atol": 1e-05,
+      "rtol": 0.0001,
+      "memory_slack": 0.03,
+      "memory_mib": 1024.0,
+      "min_gain": 0.02
+    },
+    "gate": 0.02,
+    "gain": 0.07614238274449879,
+    "windows": [
+      {
+        "runs": [
+          "A1",
+          "B1",
+          "B2",
+          "A2"
+        ],
+        "control": {
+          "step_ms": 1687.7252145000002,
+          "tokens_per_s": 10871.018565129116,
+          "total_ms": 145209.21071,
+          "peak_allocated_mib": 10519.5859375,
+          "peak_reserved_mib": 14040.0
+        },
+        "candidate": {
+          "step_ms": 1559.2177952499999,
+          "tokens_per_s": 11728.870570314966,
+          "total_ms": 141985.413278,
+          "peak_allocated_mib": 10519.8681640625,
+          "peak_reserved_mib": 14040.0
+        },
+        "variation": 0.00041894798720222803,
+        "gain": 0.07614238274449879,
+        "total_gain": 0.022201053337025062,
+        "throughput_gain": 0.07891183333432772,
+        "max_error": {
+          "loss": 1.7056929220160555e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        },
+        "memory": {
+          "B1": {
+            "max_extra_mib": 0.564453125,
+            "allocated_growth": 5.3798707667549115e-05,
+            "reserved_growth": 0.0
+          },
+          "B2": {
+            "max_extra_mib": 0.493896484375,
+            "allocated_growth": 4.707600419714109e-05,
+            "reserved_growth": 0.0
+          }
+        },
+        "accepted": true,
+        "reasons": []
+      },
+      {
+        "runs": [
+          "A3",
+          "B3",
+          "B4",
+          "A4"
+        ],
+        "control": {
+          "step_ms": 1692.77181425,
+          "tokens_per_s": 10844.129229820017,
+          "total_ms": 145561.90642,
+          "peak_allocated_mib": 10519.37744140625,
+          "peak_reserved_mib": 14040.0
+        },
+        "candidate": {
+          "step_ms": 1556.6510035000001,
+          "tokens_per_s": 11763.864090940706,
+          "total_ms": 139420.012177,
+          "peak_allocated_mib": 10519.5185546875,
+          "peak_reserved_mib": 14040.0
+        },
+        "variation": 0.002091308072988469,
+        "gain": 0.08041297096520339,
+        "total_gain": 0.04219437896944258,
+        "throughput_gain": 0.08481408157618886,
+        "max_error": {
+          "loss": 1.7073703766357085e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        },
+        "memory": {
+          "B3": {
+            "max_extra_mib": 0.8466796875,
+            "allocated_growth": 8.050336609922472e-05,
+            "reserved_growth": 0.0
+          },
+          "B4": {
+            "max_extra_mib": 0.564453125,
+            "allocated_growth": 5.367312195842636e-05,
+            "reserved_growth": 0.0
+          }
+        },
+        "accepted": true,
+        "reasons": []
+      }
+    ],
+    "max_error": {
+      "loss": 1.7073703766357085e-06,
+      "grad_norm": 0.0,
+      "sample": 0.0
+    },
+    "varying_graph_ranks": {
+      "before": [],
+      "after_b": []
+    },
+    "measurements": {
+      "A1": {
+        "step_ms": 1688.0786750000002,
+        "tokens_per_s": 10868.386520024094,
+        "total_ms": 72897.781138,
+        "peak_allocated_mib": 10519.5859375,
+        "peak_reserved_mib": 14040.0,
+        "compile_ms": 19481.926983,
+        "max_error": {
+          "loss": 0.0,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        }
+      },
+      "B1": {
+        "step_ms": 1555.4020385,
+        "tokens_per_s": 11767.753859755525,
+        "total_ms": 71245.647913,
+        "peak_allocated_mib": 10519.8681640625,
+        "peak_reserved_mib": 14040.0,
+        "compile_ms": 21780.064702,
+        "max_error": {
+          "loss": 1.7056929220160555e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        }
+      },
+      "B2": {
+        "step_ms": 1563.0335519999999,
+        "tokens_per_s": 11690.243392784787,
+        "total_ms": 70739.765365,
+        "peak_allocated_mib": 10519.72705078125,
+        "peak_reserved_mib": 14040.0,
+        "compile_ms": 21142.812852,
+        "max_error": {
+          "loss": 1.2814379442005475e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        }
+      },
+      "A2": {
+        "step_ms": 1687.371754,
+        "tokens_per_s": 10873.65188537089,
+        "total_ms": 72311.429572,
+        "peak_allocated_mib": 10519.5185546875,
+        "peak_reserved_mib": 14040.0,
+        "compile_ms": 18854.461468,
+        "max_error": {
+          "loss": 1.2792696910679524e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        }
+      },
+      "A3": {
+        "step_ms": 1694.540019,
+        "tokens_per_s": 10828.335743461199,
+        "total_ms": 72946.44357,
+        "peak_allocated_mib": 10519.37744140625,
+        "peak_reserved_mib": 14040.0,
+        "compile_ms": 19595.136774,
+        "max_error": {
+          "loss": 1.2814379442005475e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        }
+      },
+      "B3": {
+        "step_ms": 1556.7929795,
+        "tokens_per_s": 11760.216906399497,
+        "total_ms": 70334.181052,
+        "peak_allocated_mib": 10519.09521484375,
+        "peak_reserved_mib": 14040.0,
+        "compile_ms": 20826.25934,
+        "max_error": {
+          "loss": 1.2792696910679524e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        }
+      },
+      "B4": {
+        "step_ms": 1556.5090275,
+        "tokens_per_s": 11767.513538379239,
+        "total_ms": 69085.831125,
+        "peak_allocated_mib": 10519.5185546875,
+        "peak_reserved_mib": 14040.0,
+        "compile_ms": 19766.224388,
+        "max_error": {
+          "loss": 1.7073703766357085e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        }
+      },
+      "A4": {
+        "step_ms": 1691.0036095,
+        "tokens_per_s": 10859.96885411854,
+        "total_ms": 72615.46285,
+        "peak_allocated_mib": 10519.3037109375,
+        "peak_reserved_mib": 14040.0,
+        "compile_ms": 19566.952889,
+        "max_error": {
+          "loss": 1.7073703766357085e-06,
+          "grad_norm": 0.0,
+          "sample": 0.0
+        }
+      }
+    }
+  },
+  "target_speedup": 1.03,
+  "target_confirmed": true,
+  "learning_complete": true,
+  "same_scope_readback": {
+    "new_task_history": [],
+    "matches": 2,
+    "next_action": "baseline"
+  }
+}
