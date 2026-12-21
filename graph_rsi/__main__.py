@@ -34,8 +34,9 @@ def cli(argv=None):
     p = argparse.ArgumentParser(description="HyperParallel 静态图实验与基于 prof 的 FX 改写")
     sub = p.add_subparsers(dest="cmd", required=True)
     from .infra import campaign
-    from . import lead
+    from . import lead, multi
     lead.arguments(sub)
+    multi.arguments(sub)
     campaign.arguments(sub)
     for name, help_text in (("inspect", "分析单卡 Ascend CSV"), ("cpu", "在真实 CPU FX 示例图上验证改写"),
                             ("demo", "模拟八卡实验，验证闭环"), ("check", "检查八卡环境"),
@@ -73,6 +74,8 @@ def cli(argv=None):
                 s.add_argument("--" + k.replace("_", "-"), default=DEFAULT[k], type=type(DEFAULT[k]),
                                help=f"默认 {DEFAULT[k]}")
     args = p.parse_args(argv)
+    if args.cmd == "api-multi":
+        return multi.execute(args, DEFAULT)
     if args.cmd == "lead":
         return lead.execute(args)
     if args.cmd == "infra":

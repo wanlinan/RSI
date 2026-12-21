@@ -1,5 +1,21 @@
 # Graph RSI · HyperParallel 静态图训练优化
 
+**多 Agent 快速入口**　[架构、七个角色与权限](../README.md#graph-rsi-多-agent-如何改进训练图) · [API 配置与隔离](../docs/graph-rsi-api-multi.md) · [生成 Python Pass 和复盘](../docs/graph-rsi-pass-author.md) · [两轮离线证据](../examples/hyperinfrarsi/python/offline/evidence.json)
+
+从仓库根目录运行下面的命令，无需模型密钥或加速卡。模拟实验展示一次显存超限怎样改变下一轮提案。
+
+```sh
+python -m graph_rsi api-multi --out runs/team-demo --max-rounds 4
+```
+
+在可信隔离环境中配置好 `HP_ROOT` 和 CPU 训练依赖后，可让 Graph Agent 根据真实采样提交 `rewrite(gm)`。只有 Graph 角色能提交源码。通过审查后，Python 训练进程以当前用户的权限执行，独立检查图结构、梯度、更新、分配量和步时。
+
+```sh
+python -m graph_rsi api-multi --write-pass --trust-python --workload-py examples/hyperinfrarsi/python/concat_readout.py --out runs/team-cat --max-rounds 3
+```
+
+默认 `offline` 使用本地确定性生成器。显式添加 `--backend openai` 后，模型可以独立编写新程序，可能产生 API 费用。`api-multi` 的这两种实验均在本地完成。下面的 `lead` 是独立的单会话入口。
+
 **推荐入口**　[持续优化与自动回退](../docs/graph-rsi-continuous.md) · [Codex 自主优化 DSV4.1 八卡训练](../docs/graph-rsi-npu-lead.md) · [CPU 离线实验](../docs/graph-rsi-lead.md) · [离线调用记录](../examples/hyperinfrarsi/python/lead-evidence.json)
 
 一个 Codex 会话负责采样、分析瓶颈、编写 Pass、复查失败、重试和提交经验。Python 工具执行训练与硬性验收。已有授权、SSH 别名和八卡环境时，用下面的命令启动真机闭环。各变量的含义、设备准备和权限边界见[运行说明](../docs/graph-rsi-npu-lead.md)。

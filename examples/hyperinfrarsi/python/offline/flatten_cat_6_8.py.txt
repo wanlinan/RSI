@@ -1,0 +1,33 @@
+import torch
+
+
+def rewrite(gm):
+    graph = gm.graph
+    nodes = list(graph.nodes)
+    if len(nodes) != 40:
+        return
+    block = nodes[6:9]
+    *inner, outer = block
+    for n in block:
+        if n.op != "call_function" or n.target is not torch.ops.aten.cat.default:
+            return
+        if n.kwargs or len(n.args) != 2 or n.args[1] != 1 or n.is_impure():
+            return
+        if n.meta.get("autograd_backward") or n.meta.get("ac_recomputed") or n.meta.get("comm_type"):
+            return
+        for item in [n, *n.args[0]]:
+            if not isinstance(item, torch.fx.Node):
+                return
+            x = item.meta.get("val")
+            if not isinstance(x, torch.Tensor) or x.device.type != "cpu" or x.dtype != torch.float32:
+                return
+            if x.ndim != 2 or not x.is_contiguous() or x.numel() == 0:
+                return
+    if list(outer.args[0]) != inner or any(list(n.users) != [outer] for n in inner):
+        return
+    # On gradient mismatch, retain the earlier branch and its accumulation boundary.
+    prefix = 0
+    flattened = inner[:prefix] + [arg for n in inner[prefix:] for arg in n.args[0]]
+    outer.args = (flattened, 1)
+    for n in inner[prefix:]:
+        graph.erase_node(n)

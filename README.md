@@ -6,6 +6,8 @@
 
 本页选取了 **11 个业界与研究项目**，从自动做实验到智能体修改自身代码。读这些案例时，先看**下一轮到底继承了什么**。
 
+**想看代码如何根据实验结果改进？** 跳到 [Graph RSI 多 Agent 实践](#graph-rsi-多-agent-如何改进训练图)，可以直接对比一次梯度校验失败前后生成的两份 Pass 源码。
+
 ## 实验跑完了，谁来决定下一步？
 
 以 Agent 做实验为例。两种方式都由人设定目标、约束和预算。让 Agent 自己复盘后，人就省去了每轮读日志、找原因、下达新指令的工作，可以把精力放在制定验收标准、处理异常和审阅最终方案上。
@@ -126,4 +128,106 @@ AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一�
 
 [从一次失败到下一轮少跑一次实验](docs/graph-rsi-hyperinfra.md)记录了一个完整的 RSI 闭环。Agent 从性能采样设计改写，HyperInfraRSI 复测并记录经验。第二个任务读取这份经验，直接避开已知会超限的方案。
 
-想自己动手，可以从 [Agent 实验指南](docs/graph-rsi-agent.md) 或 [对照实验设计](docs/experiment.md) 开始。[HyperParallel 静态图优化工具](graph_rsi/README.md) 和配套 [Skill](.agents/skills/graph-rsi/SKILL.md) 演示了如何让实验反馈影响下一轮决策。已完成离线演练和 CPU 图改写验证，八卡训练收益仍待实测。
+单会话用法见 [Agent 实验指南](docs/graph-rsi-agent.md)、[对照实验设计](docs/experiment.md) 和 [Graph RSI 工具手册](graph_rsi/README.md)。下文介绍新加入的多 Agent 入口。
+
+## Graph RSI 多 Agent 如何改进训练图
+
+一次真实的 CPU 实验中，Graph Agent 发现三个张量拼接可以合并。第一版代码算出的输入梯度与参考值有微小差异，Python 拒绝了它。下一轮，Graph Agent 收到失败记录，保留了一条分支，只合并另一条。第二版的损失、梯度和参数更新都与参考值一致，**性能复测仍有波动**。这是理解这个项目的好起点。
+
+**每一轮会传下去什么？** 有三样东西。Python 保留通过验收的父版和测量事实，复盘角色给出下一轮建议，开发角色保留自己最近的提案。下一轮可以修改代码和实验策略。运行中模型权重、Skill 文件和验收门槛保持固定。
+
+### 一条命令看完整流程
+
+在仓库根目录运行。建议使用 Python 3.11 或更新版本，每次指定新的输出目录。默认使用标准库和本地模拟器，无需密钥或加速卡。
+
+```sh
+python -m graph_rsi api-multi --out runs/team-demo --max-rounds 4
+```
+
+打开 `runs/team-demo/summary.json` 看四轮汇总。想知道第二轮为什么换人，可以对比 `sessions/reflection/0001.json` 和 `sessions/planner/0002.json` 中的建议与决定。
+
+### 七个角色如何分工
+
+```mermaid
+flowchart TD
+    A["Python 测量父版，提供性能采样和计算图"] --> B["Profiler 指出瓶颈"]
+    B --> C["Planner 选择一个方向或停止"]
+    C --> D["Comm 调整通信"]
+    C --> E["Memory 控制预取显存"]
+    C --> F["Graph 设计图改写，源码模式可编写新 Pass"]
+    D --> G["Python 检查提案和父版"]
+    E --> G
+    F --> G
+    G --> H{"Reviewer 同意送测吗"}
+    H -->|同意| I["Python 校验数值，测量开销并按门槛复测"]
+    I --> J["Reflection 归纳失败原因或下一步方向"]
+    H -->|源码被拒绝| J
+    J -->|建议| C
+    I -->|测量事实和保留的父版| A
+```
+
+每轮只选一个开发角色。配置模拟有七个可用角色，源码模式使用 Profiler、Planner、Graph、Reviewer 和 Reflection 五个角色。点击角色名可阅读该角色实际加载的 Skill。
+
+| 角色与 Skill | 允许读取的证据 | MCP 工具及允许提交的内容 |
+|---|---|---|
+| [Profiler](graph_rsi/multi/skills/profiler/SKILL.md) | 算子耗时、通信占比、FX 匹配位置或联合图 | `read_profiler`、`submit_profiler` 提交瓶颈与证据 |
+| [Planner](graph_rsi/multi/skills/planner/SKILL.md) | 诊断、上轮测量、复盘建议、剩余轮次 | `read_planner`、`submit_planner` 选择开发者或停止 |
+| [Comm](graph_rsi/multi/skills/comm/SKILL.md) | 父版配置、通信占比与可用动作 | `read_comm`、`submit_comm` 选择参数预取、归约重叠或分桶 |
+| [Memory](graph_rsi/multi/skills/memory/SKILL.md) | 父版、上轮显存增量与上限 | `read_memory`、`submit_memory` 选择更小的在途预取预算 |
+| [Graph](graph_rsi/multi/skills/graph/SKILL.md) | 热点、图依赖、布局、父版及已有的失败证据 | `read_graph`、`submit_graph` 在模拟中选配置，源码模式下独有提交 Python Pass 的权限 |
+| [Reviewer](graph_rsi/multi/skills/reviewer/SKILL.md) | 提案、图证据、约束，源码模式还可看完整代码和摘要 | `read_reviewer`、`submit_reviewer` 只能批准送测或否决并解释原因 |
+| [Reflection](graph_rsi/multi/skills/reflection/SKILL.md) | 实际改图、数值、内存、初筛及复测记录，或被拒绝的原因 | `read_reflection`、`submit_reflection` 提交经验和下一步建议 |
+
+[编排器](graph_rsi/multi/runner.py) 给每个角色独立的会话 ID、Skill、最近三次本角色输出和记录目录。跨角色只传递分配给它的证据。每次执行角色都启动一个新的 [MCP 进程](graph_rsi/multi/server.py)，服务端核对角色、函数、字段、取值和顺序，只允许先读一次再提交一次。角色不能通过 MCP 直接启动训练、修改门槛或判定自己的方案通过。
+
+**API Key 管模型访问，MCP 管工具权限。** [API 客户端](graph_rsi/multi/client.py) 支持共享 `OPENAI_MODEL`、`OPENAI_API_KEY`，也可用 `GRAPH_RSI_GRAPH_MODEL`、`GRAPH_RSI_REVIEWER_API_KEY` 等变量为单个角色覆盖设置。独立密钥方便分别管理用量，角色隔离由编排器和服务端执行。用量见 `sessions/<角色>/session.json`。
+
+### 从 prof 到新 Pass
+
+Pass 是一段在编译阶段改写计算图的程序。性能采样（prof）告诉我们时间花在哪里，FX 联合图告诉我们前向和反向的算子如何连接。打开 `--write-pass` 后，Graph Agent 可以直接编写 `rewrite(gm)`，不用先把算法注册到已有规则库。
+
+1. **读取父版**。Python 运行 HyperParallel 的 `TextTrainer.train_step`，在计时窗口外采集热点和 FX 图。可加 `--prof <单卡导出目录>` 提供 Ascend 采样线索。Profiler 将耗时与图中的实际节点对应起来。
+2. **编写候选**。Planner 给出待验证的目标。Graph Agent 结合自己的旧稿、失败记录和建议，提交热点、节点、等价性依据、预期收益、否定条件及完整源码。缺少依据时可以停止。
+3. **检查与审查**。Python 校验语法、热点、节点、重复提案和父版。Reviewer 检查别名、读写、前反向、重计算及通信边界。送测前再次核对源码 SHA-256 与上下文，防止审查后被替换。源码被拒可按反馈改稿。
+4. **接入训练器**。Python 将候选插入 [HyperParallel PassPipeline](graph_rsi/infra/pipeline.py)，在原有优化之后、切图或后端执行之前运行。检查图结构、接口、是否真正修改了图，以及重复执行能否保持不变。
+5. **独立验收**。[CPU 验证程序](graph_rsi/infra/codebench.py) 比较 eager、原图和候选的损失、参数梯度、输入梯度及 SGD 更新。通过后每版预热 6 步，交替测量各 20 步，比较中位步时和每步分配量。达到目标才启动独立复测。
+6. **反馈下一轮**。[源码编排器](graph_rsi/multi/author.py) 把验收记录作为 `previous`、复盘建议作为 `reflection` 传给下一轮。失败方案不被继承。查看 `draft-0001/feedback.json`、`sessions/graph/0002.json` 和 `draft-0002/draft.py` 可以追踪修订过程。
+
+### 两次改造的离线验证结果
+
+**实验一验证角色切换。** 下表是模拟数据。未优化步时固定为 101 ms。框架检查每张卡的已分配和预留显存，增幅超过 3% 或增量超过 1024 MiB 都拒绝。第二轮从原始基线重试，通过后再叠加新的优化。
+
+| 轮次 | 开发者和改动 | 初筛步时 | 最大显存增量 | 相对原始基线的确认降幅 |
+|---|---|---:|---:|---:|
+| 1 | Comm 开启参数预取 | 95.950 ms | 1536.00 MiB | 超限淘汰 |
+| 2 | Memory 将在途上限从 0.25 减至 0.0625 GiB | 95.950 ms | 81.92 MiB | 5.00% |
+| 3 | Comm 提前发起梯度归约 | 92.617 ms | 163.84 MiB | 8.30% |
+| 4 | Graph 将等待操作后移 | 90.496 ms | 245.76 MiB | 10.40% |
+
+**实验二验证能否根据失败改写源码。** [拼接小模型](examples/hyperinfrarsi/python/concat_readout.py) 在 CPU 上实际训练。两步采样中，`cat` 占算子自耗时的 64.28%。[第一版源码](examples/hyperinfrarsi/python/offline/flatten_cat_6_8.py.txt) 把两条支路都展开，输入梯度未通过精确比较。[第二版源码](examples/hyperinfrarsi/python/offline/flatten_cat_7_8.py.txt) 保留左支路的梯度累加边界，只展开右支路。下方用伪代码画出变化。
+
+```python
+原图 = cat([cat([a, b]), cat([b, a])])
+第一版 = cat([a, b, b, a])
+第二版 = cat([cat([a, b]), b, a])
+```
+
+| CPU 测量 | 原图中位步时 | 第二版中位步时 | 加速比 | 每步 CPU 分配量变化 | 判定 |
+|---|---:|---:|---:|---:|---|
+| 初筛 | 4.819 ms | 2.847 ms | 1.693× | −24.9% | 保留候选 |
+| 复测 1 | 2.429 ms | 1.974 ms | 1.230× | −24.9% | 波动超限 |
+| 复测 2 | 2.845 ms | 2.234 ms | 1.273× | −24.9% | 波动超限 |
+
+**正确性通过，性能未确认。** 两个随机种子的四项数值检查全部通过，每步 CPU 分配量减少约 3 MiB。两次复测的加速比相对初筛偏差都超过 5%，达到复测上限后停止，记录为 `target_confirmed=false`。可查阅[精简实验记录和源码摘要](examples/hyperinfrarsi/python/offline/evidence.json)。CPU 分配量无法说明 NPU 峰值显存，这两组数据也不能用于推断八卡加速比。
+
+### 如何运行源码模式
+
+准备 [HyperParallel 指定版本](https://github.com/mindspore-ai/hyper-parallel/tree/6c7d5462017fa1d025bc54aec34869229924100e) 的干净检出，在本地设置 `HP_ROOT` 或传入 `--hp`，安装 CPU PyTorch 和训练依赖。请在可信隔离环境运行，`--trust-python` 会以当前用户权限执行负载和生成的代码。源码检查与 MCP 权限无法替代系统沙箱。
+
+```sh
+python -m graph_rsi api-multi --write-pass --trust-python --workload-py examples/hyperinfrarsi/python/concat_readout.py --out runs/team-cat --max-rounds 3
+```
+
+默认的 [离线生成器](graph_rsi/multi/synthesis.py) 演示了重复计算复用与拼接展开两类算法。它根据图和反馈生成源码。配置密钥后显式添加 `--backend openai`，真实模型可提出这两类以外的新程序。该选项会发送授权证据和源码，可能产生费用。本次验证用本地响应替身检查 API 接口，未测试真实模型的开放式设计能力。
+
+发布前在独立副本中运行了 77 项相关测试，全部通过。可用 `python -m unittest tests.test_api_multi tests.test_multi_author -v` 复查两组专项测试。缺少训练依赖时，部分 CPU 测试会跳过。详见 [API 与权限配置](docs/graph-rsi-api-multi.md) 和 [Pass 编写、验证与复盘](docs/graph-rsi-pass-author.md)。
