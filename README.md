@@ -134,7 +134,16 @@ AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一�
 
 一次真实的 CPU 实验中，Graph Agent 发现三个张量拼接可以合并。第一版代码算出的输入梯度与参考值有微小差异，Python 拒绝了它。下一轮，Graph Agent 收到失败记录，保留了一条分支，只合并另一条。第二版的损失、梯度和参数更新都与参考值一致，**性能复测仍有波动**。这是理解这个项目的好起点。
 
-**每一轮会传下去什么？** 有三样东西。Python 保留通过验收的父版和测量事实，复盘角色给出下一轮建议，开发角色保留自己最近的提案。下一轮可以修改代码和实验策略。运行中模型权重、Skill 文件和验收门槛保持固定。
+**想知道某个 Agent 究竟看到了什么？** [Graph RSI 手册](graph_rsi/README.md#各个-agent-怎么做决定)逐个链接到七份 NPU 提示词，说明谁能查源码、谁能送测，以及失败原因如何传回下一轮。
+
+| 想验证的事 | 从哪里开始 | 下一轮继承什么 |
+|---|---|---|
+| 模拟一次显存超限，观察 Planner 换人 | [离线模拟](#一条命令看完整流程) | 本轮观测、复盘建议和已验收的配置 |
+| 让 Profiler 查表、写分析脚本，再换一张图复用 | [CPU 双闭环](docs/graph-rsi-profiler-loop.md) | 验证通过的分析方法和实验记录，保存在 `--analysis-skills` |
+| 让开发角色研究 HyperParallel 源码并提交 Pass | [八卡自主优化与源码核验](docs/graph-rsi-autonomous.md) | 经复测的父版、候选归因、历史测量与风险 |
+| 看一次局部指标改善却没有晋级的实验 | [三轮八卡实测](docs/graph-rsi-overlap-validation.md) | 第一次继续修订，第二次换方向，第三次回退 |
+
+**每一轮会传下去什么？** Python 保留通过验收的父版和测量事实，复盘角色记录下一步建议，开发角色保留自己的最近提案。模型权重、基础角色提示词和验收门槛保持固定。启用 CPU 调查模式后，框架还可以把新分析脚本与验证结果打包成独立的 Skill，供后续任务重新检验。
 
 ### 一条命令看完整流程
 
@@ -166,7 +175,7 @@ flowchart TD
     I -->|测量事实和保留的父版| A
 ```
 
-每轮只选一个开发角色。配置模拟有七个可用角色，源码模式使用 Profiler、Planner、Graph、Reviewer 和 Reflection 五个角色。点击角色名可阅读该角色实际加载的 Skill。
+每轮只选一个开发角色。下表展示配置模拟和 CPU 的权限。CPU 源码模式启用 Profiler、Planner、Graph、Reviewer 和 Reflection 五个角色。八卡模式的三个开发角色都能提交源码，详见[七份 NPU 提示词与循环图](graph_rsi/README.md#各个-agent-怎么做决定)。
 
 | 角色与 Skill | 允许读取的证据 | MCP 工具及允许提交的内容 |
 |---|---|---|
@@ -174,7 +183,7 @@ flowchart TD
 | [Planner](graph_rsi/multi/skills/planner/SKILL.md) | 诊断、上轮测量、复盘建议、剩余轮次 | `read_planner`、`submit_planner` 选择开发者或停止 |
 | [Comm](graph_rsi/multi/skills/comm/SKILL.md) | 父版配置、通信占比与可用动作 | `read_comm`、`submit_comm` 选择参数预取、归约重叠或分桶 |
 | [Memory](graph_rsi/multi/skills/memory/SKILL.md) | 父版、上轮显存增量与上限 | `read_memory`、`submit_memory` 选择更小的在途预取预算 |
-| [Graph](graph_rsi/multi/skills/graph/SKILL.md) | 热点、图依赖、布局、父版及已有的失败证据 | `read_graph`、`submit_graph` 在模拟中选配置，源码模式下独有提交 Python Pass 的权限 |
+| [Graph](graph_rsi/multi/skills/graph/SKILL.md) | 热点、图依赖、布局、父版及已有的失败证据 | `read_graph`、`submit_graph` 在模拟中选配置，CPU 源码模式下独有提交 Python Pass 的权限 |
 | [Reviewer](graph_rsi/multi/skills/reviewer/SKILL.md) | 提案、图证据、约束，源码模式还可看完整代码和摘要 | `read_reviewer`、`submit_reviewer` 只能批准送测或否决并解释原因 |
 | [Reflection](graph_rsi/multi/skills/reflection/SKILL.md) | 实际改图、数值、内存、初筛及复测记录，或被拒绝的原因 | `read_reflection`、`submit_reflection` 提交经验和下一步建议 |
 
@@ -182,7 +191,7 @@ flowchart TD
 
 **API Key 管模型访问，MCP 管工具权限。** [API 客户端](graph_rsi/multi/client.py) 支持共享 `OPENAI_MODEL`、`OPENAI_API_KEY`，也可用 `GRAPH_RSI_GRAPH_MODEL`、`GRAPH_RSI_REVIEWER_API_KEY` 等变量为单个角色覆盖设置。独立密钥方便分别管理用量，角色隔离由编排器和服务端执行。用量见 `sessions/<角色>/session.json`。
 
-### 从 prof 到新 Pass
+### 从 CPU prof 到新 Pass
 
 Pass 是一段在编译阶段改写计算图的程序。性能采样（prof）告诉我们时间花在哪里，FX 联合图告诉我们前向和反向的算子如何连接。打开 `--write-pass` 后，Graph Agent 可以直接编写 `rewrite(gm)`，不用先把算法注册到已有规则库。
 
@@ -193,7 +202,7 @@ Pass 是一段在编译阶段改写计算图的程序。性能采样（prof）�
 5. **独立验收**。[CPU 验证程序](graph_rsi/infra/codebench.py) 比较 eager、原图和候选的损失、参数梯度、输入梯度及 SGD 更新。通过后每版预热 6 步，交替测量各 20 步，比较中位步时和每步分配量。达到目标才启动独立复测。
 6. **反馈下一轮**。[源码编排器](graph_rsi/multi/author.py) 把验收记录作为 `previous`、复盘建议作为 `reflection` 传给下一轮。失败方案不被继承。查看 `draft-0001/feedback.json`、`sessions/graph/0002.json` 和 `draft-0002/draft.py` 可以追踪修订过程。
 
-### 两次改造的离线验证结果
+### 两次早期离线验证的结果
 
 **实验一验证角色切换。** 下表是模拟数据。未优化步时固定为 101 ms。框架检查每张卡的已分配和预留显存，增幅超过 3% 或增量超过 1024 MiB 都拒绝。第二轮从原始基线重试，通过后再叠加新的优化。
 
@@ -228,6 +237,6 @@ Pass 是一段在编译阶段改写计算图的程序。性能采样（prof）�
 python -m graph_rsi api-multi --write-pass --trust-python --workload-py examples/hyperinfrarsi/python/concat_readout.py --out runs/team-cat --max-rounds 3
 ```
 
-默认的 [离线生成器](graph_rsi/multi/synthesis.py) 演示了重复计算复用与拼接展开两类算法。它根据图和反馈生成源码。配置密钥后显式添加 `--backend openai`，真实模型可提出这两类以外的新程序。该选项会发送授权证据和源码，可能产生费用。本次验证用本地响应替身检查 API 接口，未测试真实模型的开放式设计能力。
+默认的 [离线生成器](graph_rsi/multi/synthesis.py) 根据图和反馈演示重复计算复用与拼接展开。要看真实模型在 CPU 上怎样修订源码，可阅读[模型实验与复现限制](docs/graph-rsi-multi-validation.md)。显式选择 `--backend openai` 或 `--backend codex` 会将角色获准查看的证据和源码交给模型服务，可能产生费用。
 
-发布前在独立副本中运行了 77 项相关测试，全部通过。可用 `python -m unittest tests.test_api_multi tests.test_multi_author -v` 复查两组专项测试。缺少训练依赖时，部分 CPU 测试会跳过。详见 [API 与权限配置](docs/graph-rsi-api-multi.md) 和 [Pass 编写、验证与复盘](docs/graph-rsi-pass-author.md)。
+可用 `python -m unittest discover -s tests -p "test*multi*.py" -v` 核对角色隔离、反馈改稿和 Skill 复用。缺少训练依赖时，部分 CPU 测试会跳过。详见 [API 与权限配置](docs/graph-rsi-api-multi.md) 和 [Pass 编写、验证与复盘](docs/graph-rsi-pass-author.md)。

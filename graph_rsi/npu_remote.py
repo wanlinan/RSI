@@ -76,7 +76,14 @@ def _execute(ticket):
             state = load(HERE / "binding.json")
             if state["sources"] != _seal() or _identity() != state["identity"]:
                 raise ValueError("changed experiment")
-            result = run(ROOT, RECIPE, request)
+            def checkpoint(measured):
+                # Only a measurement made in the unchanged, locked environment
+                # may be recovered after an interrupted diagnostic capture.
+                if state["sources"] != _seal() or _identity() != state["identity"]:
+                    raise ValueError("changed experiment")
+                save(ticket / "measurement.json", measured)
+
+            result = run(ROOT, RECIPE, request, checkpoint=checkpoint)
             if state["sources"] != _seal() or _identity() != state["identity"]:
                 result = dict(decision="blocked", metrics=dict(reason="environment_changed"))
     except BlockingIOError:
@@ -98,8 +105,12 @@ def rpc(data):
             raise ValueError("The deployment changed")
         save(HERE / "binding.json", binding)
         return binding["identity"]
-    if action in ("inspect", "analyze", "replay"):
+    if action in ("inspect", "analyze", "replay", "window_index"):
         home = HERE
+        diagnostic = data.get("candidate_profile", False)
+        if type(diagnostic) is not bool or (diagnostic and (
+                action != "analyze" or data["stage"] != "profile-pass" or "archive" in data)):
+            raise ValueError("Expected current diagnostic profile")
         if "archive" in data:
             if not re.fullmatch("[a-f0-9]{32}", data["archive"]):
                 raise ValueError("Invalid profile run")
@@ -116,21 +127,37 @@ def rpc(data):
                 raise ValueError("Invalid profile digest")
             from .infra import source
             source.read(root / "passes" / (winner + ".py"), winner)
-            root = root / "profiles" / winner
-        elif data["stage"] == "profile-pass" and ("archive" in data or action in ("analyze", "replay")):
+            root = root / ("candidate-profiles" if diagnostic else "profiles") / winner
+        elif data["stage"] == "profile-pass" and ("archive" in data or action != "inspect"):
             raise ValueError("Missing profile digest")
         folder = root / data["stage"]
         if folder.resolve() != folder:
             raise ValueError("Invalid profile location")
+        if action == "window_index":
+            from .multi.window_index import build
+            return build(folder, include_capabilities=False) if data.get("autonomous") else build(folder)
         if action == "replay":
             from .prof_replay import replay
             from contextlib import redirect_stdout
             with redirect_stdout(sys.stderr):
-                return replay(folder, data["source"].encode("utf8"))
+                options = {"target": data["target_node"]} if data.get("target_node") else {}
+                return replay(folder, data["source"].encode("utf8"), **options)
         if action == "analyze":
             from .prof_analysis import build
             return dict(report=build(folder), metrics=evidence(root, data["stage"], "profile"))
         return evidence(root, data["stage"], data["view"], data["offset"], data["query"])
+    if action == "hp_source":
+        from .multi import hp_reader
+        state = load(HERE / "binding.json")
+        if state["sources"] != _seal():
+            raise ValueError("Changed deployment")
+        hp = Path(os.environ["HP_ROOT"])
+        revision = state["identity"]["hp"]
+        if "requests" in data:
+            if set(data) != {"action", "requests"}:
+                raise ValueError("Unexpected source arguments")
+            return dict(results=hp_reader.batch(hp, revision, data["requests"]))
+        return hp_reader.browse(hp, revision, **{k: v for k, v in data.items() if k != "action"})
     if action == "model":
         path = Path(os.environ["HP_ROOT"]) / "hyper_parallel/components/ops/impl/dsa_indexer_kl.py"
         return {"module": "dsa_indexer_kl", "lines": path.read_text(encoding="utf8").splitlines()[160:225]}
@@ -161,6 +188,22 @@ def rpc(data):
         if not owner.exists() and time.time() - ticket.stat().st_mtime > 90:
             return dict(result=dict(decision="blocked", metrics=dict(reason="unknown_owner")))
         if owner.exists() and not Path(f"/proc/{load(owner)['pid']}").exists() and not result.exists():
+            checkpoint = ticket / "measurement.json"
+            if checkpoint.is_file() and not checkpoint.is_symlink():
+                state, request = load(HERE / "binding.json"), load(ticket / "request.json")
+                if (request.get("profile_candidate") is True and request["stage"] == "preflight"
+                        and state["sources"] == _seal() and _identity() == state["identity"]):
+                    from .infra import source
+                    digest = request["sha256"]
+                    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                        raise ValueError("Invalid measured digest")
+                    source.read(ROOT / "passes" / (digest + ".py"), digest)
+                    measured = load(checkpoint)
+                    measured["metrics"]["candidate_profile"] = dict(
+                        available=False, reason="profile_worker_exited", sha256=digest,
+                        parent_sha256=request.get("parent_sha256", ""),
+                        profile_memory=request.get("candidate_memory", False))
+                    return dict(result=measured)
             return dict(result=dict(decision="blocked", metrics=dict(reason="worker_exited")))
         return dict(pending=True, progress=queued or (load(progress) if progress.exists() else {}))
     raise ValueError("Unknown operation")

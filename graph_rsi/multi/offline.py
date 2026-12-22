@@ -3,6 +3,9 @@ import json
 
 
 def decide(role, view):
+    if role == "profiler" and view.get("mode") == "investigate":
+        from .analysis.fixture import decide as investigate
+        return investigate(view)
     if view.get("mode") == "write_pass":
         from .synthesis import decide_pass
         return decide_pass(role, view)

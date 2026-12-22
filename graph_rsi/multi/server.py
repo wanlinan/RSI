@@ -12,6 +12,8 @@ DEVELOPERS = ("comm", "memory", "graph")
 ROLES = ("profiler", "planner", *DEVELOPERS, "reviewer", "reflection")
 VERSION = "2025-06-18"
 SOURCE_BYTES = 24 * 1024
+INVESTIGATION = ("list_prof_files", "inspect_schema", "query_prof", "compare_ranks", "query_timeline",
+                 "query_fx_graph", "run_analysis_script", "save_analysis_skill", "finish")
 
 
 def _choice(items):
@@ -20,9 +22,16 @@ def _choice(items):
 
 def catalog(role, view):
     """All fields are required. Constrain decisions to this turn's available options."""
+    if view.get("mode") == "npu":
+        from .device import catalog as device_catalog
+        return device_catalog(role, view)
     line = dict(type="string")
     writing = view.get("mode") == "write_pass"
-    if role == "graph" and writing:
+    if view.get("mode") == "investigate":
+        if role != "profiler":
+            raise ValueError("仅 Profiler 可以发起调查")
+        fields = dict(action=_choice(INVESTIGATION), payload=line)
+    elif role == "graph" and writing:
         fields = author.schema()["properties"]
     elif role == "profiler":
         fields = dict(focus=_choice(["comm", "graph"]), finding=line)
@@ -37,6 +46,8 @@ def catalog(role, view):
     else:
         raise ValueError("未知角色")
     submit = "提交本轮结果。除源码外每项为 1 至 600 个可打印字符的单行文本。"
+    if view.get("mode") == "investigate":
+        submit = "提交一项调查操作。payload 为单行 JSON 字符串，run_analysis_script 也可提交最多 4096 字节的多行 Python 源码。"
     if "source" in fields:
         submit += "propose 时 source 为完整 Python 源码，最多 24 KiB。stop 时只填写 action、observation，其余填空串。"
     return [tool("read_" + role, "读取本角色获准查看的本轮证据。", {}),
@@ -83,6 +94,18 @@ class RoleServer:
         if (params["name"] != expected["name"] or not isinstance(args, dict) or set(args) != set(fields)):
             raise ValueError
         for key, value in args.items():
+            if key == "requests" and self.view.get("task") == "research":
+                from .research import query_batch
+                if args.get("action") == "ready":
+                    if value != "[]":
+                        raise ValueError
+                else:
+                    query_batch(value)
+                continue
+            if key == "payload" and args.get("action") == "run_analysis_script":
+                if not isinstance(value, str) or not value.strip() or "\0" in value or len(value.encode()) > 4096:
+                    raise ValueError
+                continue
             if "source" in fields:
                 if args.get("action") == "stop" and key not in ("action", "observation"):
                     if value != "":

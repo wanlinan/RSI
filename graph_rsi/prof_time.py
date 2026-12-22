@@ -5,6 +5,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 import json
+import math
 from pathlib import Path
 import re
 
@@ -23,8 +24,13 @@ def _exports(folder):
     base = folder / "sampling" / "profile"
     if not base.is_dir():
         base = folder
-    ranks = {int(p.name[5:]): p for p in base.glob("rank_*")
-             if p.is_dir() and re.fullmatch(r"rank_[0-9]{1,6}", p.name)}
+    ranks = {}
+    for p in base.glob("rank_*"):
+        if p.is_dir() and re.fullmatch(r"rank_[0-9]{1,6}", p.name):
+            rank = int(p.name[5:])
+            if rank in ranks:
+                raise ValueError("Ambiguous profiler rank")
+            ranks[rank] = p
     exports = {}
     for rank, root in (ranks or {0: base}).items():
         choices = [p for p in (root, root / "ASCEND_PROFILER_OUTPUT",
@@ -34,7 +40,20 @@ def _exports(folder):
         if len(choices) > 1:
             raise ValueError("Ambiguous profiler capture")
         if choices:
-            exports[rank] = choices[0]
+            export = choices[0]
+            # A bare export has historically meant rank zero. Never silently
+            # relabel rank_N[/capture[/ASCEND_PROFILER_OUTPUT]] when given alone.
+            if not ranks:
+                resolved = export.resolve()
+                for p in (resolved, resolved.parent, resolved.parent.parent):
+                    tag = re.fullmatch(r"rank_([0-9]{1,6})", p.name)
+                    if tag and int(tag[1]) != 0:
+                        raise ValueError("For a nonzero rank, supply the parent containing rank_0 and rank_N")
+                for db in export.glob("ascend_pytorch_profiler_*.db"):
+                    tag = re.fullmatch(r"ascend_pytorch_profiler_([0-9]{1,6})\.db", db.name)
+                    if tag and int(tag[1]) != 0:
+                        raise ValueError("For a nonzero rank, supply the parent containing rank_0 and rank_N")
+            exports[rank] = export
     if 0 not in exports:
         raise ValueError("Missing rank-zero profiler capture")
     return exports
@@ -89,6 +108,25 @@ def _breakdown(trace):
                 total=summarize(trace.values()))
 
 
+def _all_rank_steps(traces, common):
+    """Pool the complete shared scope before clipping any per-step display rows."""
+    count = len(traces) * len(common)
+    totals = {}
+    for key in ("stage_us", "compute_us", "overlap_us", "exposed_us", "free_us"):
+        values = (trace[step][key] for trace in traces.values() for step in common)
+        # Missing observations cannot be treated as zero or removed from just
+        # one denominator. Keep independent metrics when another is missing.
+        if all(value is not None for value in values):
+            totals[key] = math.fsum(trace[step][key] for trace in traces.values() for step in common)
+        else:
+            totals[key] = None
+    overlap, exposed = totals["overlap_us"], totals["exposed_us"]
+    ratio = _percent(overlap, overlap + exposed) if None not in (overlap, exposed) else None
+    return dict(rank_steps=count, overlap_pct=ratio,
+                **{"mean_" + key: round(value / count, 6) if value is not None else None
+                   for key, value in totals.items()})
+
+
 def _imbalance(traces):
     ranks = sorted(traces)
     common = set.intersection(*(set(trace) for trace in traces.values()))
@@ -107,7 +145,9 @@ def _imbalance(traces):
                           by_rank=[dict(rank=r, **{k: traces[r][step][k] for k in
                                    ("stage_us", "compute_us", "exposed_us", "overlap_us", "free_us")})
                                    for r in ranks[:8]]))
-    return dict(**info, available=True, steps=steps)
+    return dict(**info, available=True, steps=steps,
+                steps_truncated=len(common) > len(steps), ranks_truncated=len(ranks) > 8,
+                all_rank_steps=_all_rank_steps(traces, common))
 
 
 def _collective(name):

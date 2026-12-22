@@ -1,0 +1,178 @@
+"""Mock only model replies and transport. Run real MCP servers, DeviceTools and banks."""
+import json
+import time
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+
+from graph_rsi import npu_bank, npu_lead, npu_transport, prof_lead
+from graph_rsi.__main__ import cli
+from graph_rsi.infra.source import sha
+from graph_rsi.loop import load
+from graph_rsi.multi import runner
+
+if __package__:
+    from . import test_prof_lead as fixture
+else:
+    import test_prof_lead as fixture
+
+
+FIRST, SECOND, THIRD = fixture.fixture.FIRST, fixture.fixture.SECOND, fixture.fixture.THIRD
+FLAGS = ["--npu", "test", "--write-pass", "--trust-python", "--backend", "openai"]
+DEVICE = ["--container", "train", "--recipe", "/recipe", "--devices", "0,1,2,3,4,5,6,7"]
+
+
+class MultiDeviceTest(TestCase):
+    def setUp(self):
+        fixture.ProfileLeadTest.setUp(self)
+        self.views, self.proposals, self.reviews = [], [FIRST], []
+        self.drop = self.reject_replay = False
+        self.clock = time.time()
+        backend = SimpleNamespace(model="fixture", request=self.reply)
+        for mock in (patch("http.client.HTTPSConnection", side_effect=AssertionError("No network")),
+                     patch("subprocess.run", side_effect=AssertionError("No external CLI")),
+                     patch.object(runner, "Responses", return_value=backend),
+                     patch.object(runner, "Codex", return_value=backend)):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def rpc(self, device, action, **args):
+        if action == "poll" and self.starts[args["token"]]["stage"] == "preflight":
+            self.clock += 86400
+        if self.reject_replay and action == "replay":
+            self.reject_replay = False
+            return dict(valid=False, available=True, reason="dependency")
+        result = fixture.ProfileLeadTest.rpc(self, device, action, **args)
+        if self.drop and action == "start":
+            self.drop = False
+            raise RuntimeError("Lost connection")
+        return result
+
+    def reply(self, body):
+        name = body["tool_choice"]["name"]
+        stage, role = name.split("_", 1)
+        args = {}
+        if stage == "submit":
+            view = json.loads(body["input"][-1]["output"])
+            self.assertEqual(view["mode"], "npu")
+            self.assertNotIn("host", view)
+            self.views.append((role, view))
+            if role == "profiler":
+                self.assertTrue(set(prof_lead.VIEWS) <= set(view["reports"]))
+                args = fixture.NOTES
+            elif role == "planner":
+                args = dict(developer="comm", reason="检查等待", query="mm")
+            elif role == "comm":
+                args = dict(fixture.DRAFT, action="propose", kind="schedule", source=self.proposals.pop(0))
+            elif role == "reviewer":
+                args = dict(verdict=self.reviews.pop(0) if self.reviews else "approve", reason="核对依赖")
+            elif role == "reflection":
+                self.results.pop("preflight", None)
+                args = dict(trigger="出现等待", mechanism="移动等待", limits="限本次测试",
+                            claim="实验结论为" + view["receipt"]["decision"])
+            else:
+                self.fail(role)
+        return dict(status="completed", output=[dict(
+            type="function_call", name=name, call_id=name, arguments=json.dumps(args))])
+
+    def launch(self, label, *extra):
+        return cli(["api-multi", "--out", str(self.root / label), *FLAGS, *DEVICE, "--max-rounds", "1",
+                    "--memory", str(self.root / "knowledge"), *extra])
+
+    def resume(self, label, *extra):
+        return cli(["api-multi", "--out", str(self.root / label), *FLAGS, "--resume", *extra])
+
+    def test_inherit_archive_review_recapture_rollback(self):
+        self.assertEqual(self.launch("first"), 0)
+        original = load(self.root / "first" / "summary.json")
+        self.assertEqual((original["promotions"], original["measured"]), (1, 1))
+        self.assertEqual(original["best_sha256"], sha(FIRST.encode()))
+        self.views.clear()
+        self.proposals = [SECOND, SECOND]
+        self.results["verify"] = "rejected"
+        self.assertEqual(self.launch("next", "--profile-run", str(self.root / "first"), "--backend", "codex"), 1)
+        drafts = [view for role, view in self.views if role == "comm"]
+        self.assertEqual([row["phase"] for row in drafts], ["draft", "trial"])
+        self.assertEqual(drafts[0]["last_layer"], [FIRST])
+        self.assertEqual(drafts[0]["lessons"][0]["qualification"], "validated")
+        self.assertEqual(drafts[1]["archived_draft"]["source"], SECOND)
+        self.assertIn("comparison", [v for r, v in self.views if r == "profiler"][-1]["reports"])
+        status = load(self.root / "next" / "summary.json")
+        self.assertEqual(status["best_sha256"], original["best_sha256"])
+        self.assertEqual(status["lessons"][0]["qualification"], "negative")
+        self.assertEqual(status["history"][-1]["decision"], "rejected")
+        self.assertTrue(status["history"][-1]["rolled_back"])
+        scope = load(self.root / "next" / "mission.json")["device"]["scope"]
+        self.assertEqual(npu_bank.load_best(self.root / "knowledge", scope)["chain"], [FIRST])
+
+    def test_veto_then_replay_rejection_then_trial(self):
+        self.reviews = ["reject", "approve", "approve"]
+        self.proposals = [FIRST, SECOND, THIRD]
+        self.reject_replay = True
+        self.assertEqual(self.launch("review"), 0)
+        trials = [job for job in self.starts.values() if job["stage"] == "preflight"]
+        self.assertEqual([job["candidate"] for job in trials], [THIRD])
+        replans = [view for role, view in self.views if role == "planner"]
+        self.assertEqual(replans[1]["rejected"][0]["reason"], "核对依赖")
+        self.assertEqual(replans[2]["rejected"][1]["reason"]["reason"], "dependency")
+        self.assertEqual(len(load(self.root / "review" / "summary.json")["lessons"]), 1)
+
+    def test_measured_failure_feeds_next_role(self):
+        self.results["preflight"] = "discard"
+        self.proposals = [FIRST, SECOND]
+        self.assertEqual(self.launch("retry", "--max-rounds", "2"), 0)
+        plans = [v for role, v in self.views if role == "planner"]
+        self.assertEqual(plans[1]["lessons"][0]["qualification"], "negative")
+        self.assertEqual(plans[1]["recent"][-1]["reason"], "synthetic_failure")
+        author = [v for role, v in self.views if role == "comm"][-1]
+        self.assertEqual(author["failed_layer"]["source"], FIRST)
+        self.assertEqual(author["limits"]["memory_slack"], .03)
+        status = load(self.root / "retry" / "summary.json")
+        self.assertEqual(status["best_sha256"], sha(SECOND.encode()))
+        self.assertEqual(status["measured"], 2)
+
+    def test_pause_after_repeated_static_rejection(self):
+        self.proposals = ["import os\n" + FIRST] * 3
+        self.assertEqual(self.launch("syntax"), 2)
+        self.assertEqual([job["stage"] for job in self.starts.values()], ["baseline", "profile"])
+        self.assertFalse(load(self.root / "syntax" / "campaign.json")["closed"])
+        log = load(next((self.root / "syntax").glob("api-*/summary.json")))
+        self.assertEqual(log["status"], "paused")
+        self.assertEqual(log["stop_reason"], "rejections_limit")
+        self.assertFalse(any(role == "reviewer" for role, _ in self.views))
+
+    def test_expired_receipt_closes_without_further_model_calls(self):
+        self.results["preflight"] = "discard"
+        clock = SimpleNamespace(time=lambda: self.clock, monotonic=time.monotonic)
+        with patch.object(npu_lead, "time", clock):
+            self.assertEqual(self.launch("expired"), 1)
+        status = load(self.root / "expired" / "summary.json")
+        self.assertEqual(status["stop_reason"], "deadline")
+        self.assertEqual(status["lessons"][0]["qualification"], "negative")
+        self.assertFalse(any(role == "reflection" for role, _ in self.views))
+
+    def test_resume_pending_and_closed_never_starts_twice(self):
+        self.drop = True
+        with self.assertRaisesRegex(RuntimeError, "Lost connection"):
+            self.launch("interrupted")
+        self.assertEqual(len(self.starts), 1)
+        npu_transport.rpc.reset_mock()
+        with self.assertRaises(ValueError):
+            self.resume("interrupted", "--npu", "other")
+        with self.assertRaises(ValueError):
+            self.resume("interrupted", "--budget-s", "80000")
+        npu_transport.rpc.assert_not_called()
+        self.assertEqual(self.resume("interrupted"), 0)
+        self.assertEqual(npu_transport.rpc.call_args_list[0].args[1], "poll")
+        self.assertEqual(sum(job["stage"] == "baseline" for job in self.starts.values()), 1)
+        npu_transport.rpc.reset_mock()
+        self.assertEqual(self.resume("interrupted"), 0)
+        npu_transport.rpc.assert_not_called()
+
+    def test_reject_unsafe_flags_before_binding(self):
+        for flags in (["--backend", "offline"], ["--inherit-run", "missing"], ["--profile-run", "missing"],
+                      ["--scenario", "noop"], ["--hp", "invalid"], ["--max-rounds", "0"]):
+            with self.subTest(flags=flags), self.assertRaises(ValueError):
+                self.launch("blocked", *flags)
+        npu_transport.deploy.assert_not_called()
+        npu_transport.rpc.assert_not_called()

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from graph_rsi import prof_fx
+from graph_rsi import prof_fx, prof_liveness
 
 try:
     import torch
@@ -64,6 +64,65 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(result["critical_path"]["longest_nodes"], 8)
         self.assertEqual(result["memory_lifetime"]["unknown_output_sizes"], 1)
         self.assertEqual(result["memory_lifetime"]["potential_read_after_free"], 0)
+
+    def test_legacy_parameter_gather_uses_padded_pre_shard_shape(self):
+        rows = _example()
+        rows[0].update(is_param=True, state_idx=0, fsdp_degree=4, param_name="secret")
+        rows[2]["state_idx"] = 0
+        for kind in ("fsdp_all_gather", "fsdp_all_gather_backward"):
+            rows[2]["comm_type"] = kind
+            for shape, expected in (([64640, 5120], 661913600), ([5120], 10240), ([5, 3], 48)):
+                with self.subTest(kind=kind, shape=shape):
+                    rows[0]["shape"] = shape
+                    result = self.report(rows)
+                    self.assertEqual(result["fx_dependency"]["examples"][0]["output_bytes"], expected)
+                    self.assertEqual(result["memory_lifetime"]["examples"][0]["output_bytes"], expected)
+                    live = prof_liveness.build(self.root)["fx"]
+                    self.assertEqual(live["peak_known_bytes"], expected)
+                    self.assertEqual(live["windows"][0]["output_bytes"], expected)
+                    replay = prof_liveness.compare(rows, [rows[0], rows[2], rows[1], *rows[3:]])
+                    self.assertEqual(replay["extra_byte_nodes"], expected)
+                    self.assertEqual(replay["max_extended_output_bytes"], expected)
+
+    def test_legacy_parameter_gather_cast_and_incomplete_evidence(self):
+        rows = _example()
+        rows[0].update(is_param=True, fsdp_degree=4, shape=[5, 3], dtype="torch.float32")
+        rows[2]["fsdp_compute_dtype"] = {"dtype": "torch.bfloat16"}
+        self.assertEqual(self.report(rows)["fx_dependency"]["examples"][0]["output_bytes"], 48)
+        del rows[2]["fsdp_compute_dtype"]
+        rows.insert(2, _node("cast", "prims.convert_element_type.default", "x",
+                             shape=[5, 3], dtype="torch.float16"))
+        rows[3]["inputs"] = ["cast"]
+        self.assertEqual(self.report(rows)["fx_dependency"]["examples"][0]["output_bytes"], 48)
+        del rows[2]["dtype"]
+        self.assertIsNone(self.report(rows)["fx_dependency"]["examples"][0]["output_bytes"])
+        for bad in (dict(is_param=False), dict(fsdp_degree=None), dict(fsdp_degree=2),
+                    dict(param_name="different"), dict(shape=["s0", 3]), dict(dtype="unsupported")):
+            with self.subTest(bad=bad):
+                rows = _example()
+                rows[0].update(is_param=True, fsdp_degree=4)
+                rows[0].update(bad)
+                self.assertIsNone(self.report(rows)["fx_dependency"]["examples"][0]["output_bytes"])
+                self.assertIsNone(prof_liveness.build(self.root)["fx"]["windows"][0]["forecast_peak_delta_bytes"])
+
+    def test_post_shard_spec_precedes_stale_shapes_and_validates_both_directions(self):
+        rows = _example()
+        spec = dict(input_shape=[2, 3], output_shape=[8, 3], dtype="torch.bfloat16")
+        rows[2].update(fsdp_bucket_spec=spec, shape=[1], dtype="torch.int8")
+        rows[8].update(fsdp_degree=4, fsdp_bucket_spec=dict(input_shape=[8, 3], output_shape=[2, 3],
+                                                           dtype="torch.float32"))
+        result = self.report(rows)
+        self.assertEqual([s["output_bytes"] for s in result["fx_dependency"]["examples"]], [48, 24])
+        self.assertEqual(prof_liveness.build(self.root)["fx"]["windows"][0]["output_bytes"], 48)
+        for bad in (None, {}, dict(spec, dtype="unsupported"), dict(spec, input_shape=[True, 3]),
+                    dict(spec, output_shape=[8, 4]), dict(spec, output_shape=[4, 3]),
+                    dict(spec, output_shape=[8, "s0"]), dict(spec, input_shape=[])):
+            with self.subTest(bad=bad):
+                rows[2]["fsdp_bucket_spec"] = bad
+                self.assertIsNone(self.report(rows)["fx_dependency"]["examples"][0]["output_bytes"])
+                self.assertIsNone(prof_liveness.build(self.root)["fx"]["windows"][0]["output_bytes"])
+        rows[8]["fsdp_bucket_spec"] = spec
+        self.assertIsNone(self.report(rows)["fx_dependency"]["examples"][1]["output_bytes"])
 
     def test_barriers_private_prepare_and_alias_lifetime(self):
         rows = _example()

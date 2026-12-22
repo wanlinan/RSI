@@ -25,6 +25,10 @@ def arguments(sub):
     p.add_argument("--devices", help="指定八个已分配的 Ascend 设备编号，逗号分隔")
     p.add_argument("--continuous", action="store_true", default=None, help="以已验证的最优组合为起点，达标后继续改进")
     p.add_argument("--profile-run", type=Path, help="先诊断同一最优版本的已归档持续任务，再重新采集八卡 prof")
+    p.add_argument("--measured-trials", type=int, help="持续模式中取得步时的目标轮数，仍受 --max-trials 等预算限制")
+    p.add_argument("--profile-candidates", action="store_true", default=None,
+                   help="对通过安全、数值与显存门禁的候选另开八卡采样，用于父子图诊断")
+    p.add_argument("--profile-memory", action="store_true", default=None, help="在独立八卡采样启用显存分析")
     p.add_argument("--analyze-prof", action="store_true", default=None, help="每轮最优版本采集八卡 prof 并要求诊断")
     p.add_argument("--wait-devices-s", type=int, help="每次启动前最多等待已分配的八卡空闲的秒数，计入总预算")
     p.add_argument("--inherit-run", type=Path, help="首次导入同配置、已归档的单轮 NPU 任务")
@@ -52,7 +56,8 @@ def prepare(args):
             raise ValueError("接续仅指定 --out --resume --trust-python")
         return out, load(out / "mission.json")
     if not (args.npu and args.continuous) and any(v is not None for v in
-            (args.continuous, args.inherit_run, args.profile_run, args.analyze_prof, args.wait_devices_s, args.min_gain, args.patience, args.direction_limit)):
+            (args.continuous, args.inherit_run, args.profile_run, args.analyze_prof, args.wait_devices_s,
+             args.min_gain, args.patience, args.direction_limit, args.measured_trials, args.profile_memory, getattr(args, "profile_candidates", None))):
         raise ValueError("持续优化参数仅用于 --npu 与 --continuous")
     if args.npu:
         from .npu_lead import prepare as prepare_device

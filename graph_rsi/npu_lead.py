@@ -33,6 +33,10 @@ def prepare(args, out):
     wait = args.wait_devices_s if args.wait_devices_s is not None else 0
     if not 0 <= wait <= budget:
         raise ValueError("等待设备的时间不得超过总预算")
+    if config and args.measured_trials is not None:
+        if not 1 <= args.measured_trials <= trials:
+            raise ValueError("实测目标须在 1 和最大提交次数之间")
+        config["measured_trials"] = args.measured_trials
     device = npu_transport.bind(args.recipe, args.devices, args.npu, args.container,
                                 defer_idle=bool(wait or args.profile_run))
     memory = args.memory.resolve() if args.memory else out.parent / "device-memory"
@@ -44,7 +48,20 @@ def prepare(args, out):
         spec["continuous"] = config
         if wait:
             spec["wait_devices_s"] = wait
-        if args.profile_run or args.analyze_prof:
+        if args.profile_memory:
+            spec["profile_memory"] = True
+        if getattr(args, "profile_candidates", False):
+            spec["profile_candidates"] = True
+            if getattr(args, "candidate_analysis", False):
+                spec["candidate_analysis"] = True
+        if getattr(args, "autonomous", False):
+            if not spec.get("candidate_analysis") or args.profile_run:
+                raise ValueError("自主模式需要当前父版实测及逐轮采样")
+            if inherited:
+                from .multi.research import check_parent
+                check_parent(inherited)
+            spec["autonomous"] = True
+        if args.profile_run or args.analyze_prof or args.profile_memory or spec.get("profile_candidates"):
             spec["analyze_prof"] = True
         if args.profile_run:
             spec["profile_archive"] = prof_lead.archive(args.profile_run, device, config["inherited"])
@@ -91,6 +108,8 @@ def _continuous_tools():
     schema = by_name["trial"]["inputSchema"]
     schema["properties"]["mode"]["enum"] = ["new"]
     schema["properties"]["direction"] = STR
+    schema["properties"]["overlap_anchor"] = STR
+    schema["properties"]["overlap_purpose"] = STR
     schema["required"].extend(["direction", "source"])
     by_name["trial"]["description"] = "Append ONE new layer to current best. Stable direction label [a-z][a-z0-9_]{1,47}."
     by_name["profile"]["description"] = "Capture current best profile and post-transform graph. Omit trial_id."
@@ -167,8 +186,11 @@ def _short(event):
     metrics = event["metrics"]
     row = {key: event[key] for key in ("id", "stage", "decision", "sha256")}
     row.update({k: metrics[k] for k in ("step_ms", "total_ms", "tokens_per_s", "gain", "memory", "max_error", "reason",
-                                        "hits", "layer_hits", "cumulative_gain", "errors", "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
+                                        "hits", "layer_hits", "cumulative_gain", "mismatch", "errors", "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
                 if k in metrics})
+    if "candidate_profile" in metrics:
+        sample = metrics["candidate_profile"]
+        row["candidate_profile"] = {k: sample[k] for k in ("available", "reason", "profile_memory") if k in sample}
     if "windows" in metrics:
         row["windows"] = [{k: w[k] for k in ("gain", "throughput_gain", "total_gain", "accepted", "reasons")}
                           for w in metrics["windows"]]
@@ -222,6 +244,17 @@ class DeviceTools(Tools):
         self.prof_tools = set()
         if self.spec.get("analyze_prof"):
             extra = prof_lead.catalog()
+            if self.spec.get("candidate_analysis"):
+                from .multi import candidate_review
+                extra.extend(candidate_review.catalog())
+                trial = next(item for item in self.catalog if item["name"] == "trial")
+                trial["inputSchema"]["properties"]["revision_of"] = STR
+                if self.spec.get("autonomous"):
+                    trial["inputSchema"]["properties"]["authorship"] = STR
+                    trial["inputSchema"]["required"].extend(["authorship", "overlap_anchor", "overlap_purpose"])
+                    replay = next(t for t in extra if t["name"] == "replay_schedule")
+                    replay["inputSchema"]["properties"]["target_node"] = STR
+                    replay["inputSchema"]["required"].append("target_node")
             self.catalog.extend(extra)
             self.prof_tools.update(x["name"] for x in extra)
 
@@ -237,7 +270,9 @@ class DeviceTools(Tools):
             context.append(state.get("reflected", {}))
         if self.prof_tools:
             context.extend([state.get("diagnoses"), state.get("draft")])
-        result = dict(context_id=_hash(context),
+            if self.spec.get("candidate_analysis"):
+                context.append(state.get("candidate_diagnoses", {}))
+        result = dict(context_id=_hash(context), autonomous=bool(self.spec.get("autonomous")),
                     next_action=_next(state, left, remaining, self.spec["target"]), seconds_left=left,
                     attempts_left=remaining,
                     history=history, pending=state["pending"]["stage"] if state["pending"] else None,
@@ -360,6 +395,11 @@ class DeviceTools(Tools):
                 raise ValueError("Changed receipt")
             if event["stage"] == "preflight":
                 source.read(self.out / (event["id"] + ".py"), event["sha256"])
+                if self.spec.get("autonomous") and not event.get("restore"):
+                    from .multi import research
+                    hypothesis = event["hypothesis"]
+                    research.verify(self, event["parent"], event["sha256"], cont.best_source(self.out, event)[-1],
+                                    hypothesis["overlap_anchor"], hypothesis["authorship"])
                 if event["decision"] in ("failed", "discard"):
                     relevant.add(event["id"])
             if event["stage"] == "verify" and event["decision"] in ("accepted", "rejected"):
@@ -371,6 +411,9 @@ class DeviceTools(Tools):
             raise ValueError("Cannot summarize an incomplete campaign")
         status = self._status(state)
         save(self.out / "summary.json", status)
+        if self.spec.get("candidate_analysis"):
+            from .multi.overlap_report import export
+            export(self, state)
         return status
 
     def call(self, name, args):
@@ -394,6 +437,8 @@ class DeviceTools(Tools):
                 if action != name:
                     raise ValueError(f"Expected {action}")
                 if name == "reflect":
+                    if self.spec.get("candidate_analysis"):
+                        prof_lead.verify_decisions(self, state)
                     return cont.reflect(self, state, args, current)
                 if name != "finish":
                     if self.prof_tools:
@@ -406,8 +451,14 @@ class DeviceTools(Tools):
                     request = dict(stage=meta["stage"], candidate=candidate, sha256=meta["sha256"], timeout=600,
                                    config_sha256=self.device["identity"]["resources"][0], deadline=self.spec["deadline"],
                                    min_gain=meta["min_gain"], parent_sha256=meta["parent"], restore=meta["restore"])
+                    if name == "trial" and self.spec.get("profile_candidates"):
+                        request.update(profile_candidate=True, candidate_memory=bool(self.spec.get("profile_memory")))
+                        if self.spec.get("candidate_analysis"):
+                            request["diagnose_memory_veto"] = True
                     if self.prof_tools and name == "profile":
                         request["profile_all_ranks"] = True
+                        if self.spec.get("profile_memory"):
+                            request["profile_memory"] = True
                     if "wait_devices_s" in self.spec:
                         request["wait_devices_s"] = self.spec["wait_devices_s"]
                     self._rpc("start", token=token, request=request)

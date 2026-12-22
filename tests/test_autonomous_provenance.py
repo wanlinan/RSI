@@ -1,0 +1,89 @@
+"""Static provenance checks. Never import or execute a proposed transform."""
+import re
+from pathlib import Path
+from unittest import TestCase
+
+from graph_rsi.multi import research
+from graph_rsi.npu_chain import pack
+
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples/hyperinfrarsi/dsv41"
+REVISION = "1" * 40
+MODULE = "hyper_parallel.compile.passes.nonexistent.fixture"
+FILE = MODULE.replace(".", "/") + ".py"
+# Nonexistent module and synthetic source pages, with no implementation.
+REQUEST = (f"from {MODULE} import FixturePass\n"
+           "from hyper_parallel.compile.pass_config import PassConfig\n"
+           "def rewrite(gm):\n    FixturePass().run(gm, PassConfig())\n")
+AUTHOR = dict(source=REQUEST, observation="已读 fixture.py:11 和 fixture.py:27", kind="rewrite")
+DECLARATION = dict(line=11, text="class FixturePass(Base):")
+METHOD = dict(line=27, text="    def run(self, gm, config):")
+BODY = dict(line=28, text="        raise NotImplementedError")
+
+
+def page(*items, **changes):
+    data = dict(path=FILE, revision=REVISION, operation="read", available=True,
+                sha256="a" * 64, items=list(items))
+    return {**data, **changes}
+
+
+class AutonomousProvenanceTest(TestCase):
+    def test_rsi_example_and_renamed_copy_both_rejected(self):
+        source = (EXAMPLES / "gather.py").read_text(encoding="utf8")
+        renamed = re.sub(r"\bgm\b", "module_arg", re.sub(r"\btake\b", "item_node", source))
+        self.assertNotEqual(source, renamed)
+        for text in (source, "# different label\n" + renamed):
+            with self.subTest(original=text == source), self.assertRaisesRegex(ValueError, "RSI"):
+                research.check_layer(text.encode())
+
+    def test_model_contract_includes_the_validator_module_allowlists(self):
+        from graph_rsi import npu_review
+        rules = npu_review.python_api()
+        self.assertIn("getitem", rules["modules"]["operator"])
+        self.assertNotIn("getitem", rules["members"])
+        for module, names in npu_review._OTHER.items():
+            self.assertEqual(set(rules["modules"][module]), names)
+
+    def test_inherited_chain_checks_each_layer(self):
+        example = (EXAMPLES / "sinkhorn.py").read_text(encoding="utf8")
+        second = REQUEST.replace("FixturePass", "SecondFixturePass")
+        self.assertIsNone(research.check_parent(pack([REQUEST, second])))
+        for layers in ([example], [example, REQUEST], [REQUEST, example], [REQUEST, example, second]):
+            archive = pack(layers)
+            with self.subTest(index=layers.index(example)), self.assertRaisesRegex(ValueError, "RSI"):
+                research.check_parent(archive)
+
+    def test_verified_upstream_invocation_can_span_read_pages(self):
+        history = [dict(pages=[page(DECLARATION)]), dict(pages=[page(METHOD, BODY)])]
+        self.assertIsNone(research.check_layer(REQUEST.encode()))
+        self.assertEqual(research.origin(AUTHOR, history, REVISION),
+                         dict(mode="hyperparallel", module=MODULE, name="FixturePass", config={}))
+        with self.assertRaises(ValueError):
+            research.origin(dict(AUTHOR, kind="schedule"), history, REVISION)
+
+    def test_source_evidence_must_cover_the_requested_class_and_its_run(self):
+        valid = page(DECLARATION, METHOD, BODY)
+        cases = {
+            "no reads": [],
+            "search only": [dict(valid, operation="search")],
+            "wrong revision": [dict(valid, revision="2" * 40)],
+            "other module": [dict(valid, path="hyper_parallel/other/fixture.py")],
+            "missing declaration": [page(METHOD)],
+            "missing method": [page(DECLARATION)],
+            "signature only": [page(DECLARATION, METHOD)],
+            "docstring only": [page(DECLARATION, METHOD, dict(BODY, text="        'description'"))],
+            "truncated signature": [page(DECLARATION, dict(METHOD, text="    def run("),
+                                        dict(BODY, text="        self, gm, config"))],
+            "no executable code": [page(DECLARATION, METHOD, dict(BODY, text="        ..."))],
+            "run belongs to next class": [page(DECLARATION, dict(line=20, text="class Other(Base):"), METHOD, BODY)],
+            "redacted method": [page(DECLARATION, dict(METHOD, text="[redacted]"))],
+        }
+        for name, pages in cases.items():
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                research.origin(AUTHOR, [dict(pages=pages)], REVISION)
+
+    def test_citing_only_an_unrelated_read_does_not_authorize_upstream(self):
+        elsewhere = page(dict(line=2, text="class Other(Base):"), path="hyper_parallel/other.py")
+        history = [dict(pages=[page(DECLARATION, METHOD, BODY), elsewhere])]
+        with self.assertRaises(ValueError):
+            research.origin(dict(AUTHOR, observation="已读 other.py:2"), history, REVISION)

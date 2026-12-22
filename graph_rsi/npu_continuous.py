@@ -66,6 +66,12 @@ def status(state, config, result):
     missed = sorted({e["direction"] for e in losses})
     restores = [e for e in events if e.get("restore")]
     result["attempts_left"] += len(restores)
+    measured = sum(e["stage"] == "preflight" and not e.get("restore") and e["decision"] in ("discard", "keep")
+                   and type(e["metrics"].get("step_ms")) in (int, float) and 0 < e["metrics"]["step_ms"] < 1e12
+                   and e["metrics"].get("reason") != "no_effect" for e in events)
+    result["measured"] = measured
+    if "measured_trials" in config:
+        result["measured_left"] = max(0, config["measured_trials"] - measured)
     for row, event in zip(result["history"], events, strict=True):
         row.update({k: event[k] for k in ("parent", "restore", "direction")})
         row["rolled_back"] = _loss(event)
@@ -109,6 +115,8 @@ def status(state, config, result):
             if result["seconds_left"] >= 1200:
                 return "confirm"
             result["stop_reason"] = "insufficient_verification_time"
+        elif result.get("measured_left") == 0:
+            result["stop_reason"] = "measured_trials"
         elif len(losses) >= config["patience"]:
             result["stop_reason"] = "patience"
         elif len(missed) >= config["direction_limit"]:
@@ -169,12 +177,40 @@ def proposal(out, state, args, current, key):
         if not all(isinstance(args[k], str) and 0 < len(args[k].strip()) <= 1200 for k in FIELDS):
             raise ValueError("Explain observation, mechanism and falsifier")
         hypothesis = {k: args[k] for k in FIELDS}
+        if "overlap_anchor" in args or "overlap_purpose" in args:
+            anchor, purpose = args.get("overlap_anchor"), args.get("overlap_purpose")
+            if (not current.get("candidate_analysis") or purpose not in ("improve", "probe")
+                    or not isinstance(anchor, str) or not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]{0,99}", anchor)):
+                raise ValueError("Invalid target anchor or experiment purpose")
+            from .multi import window_index
+            index = window_index.fetch(out, current)
+            if not index or not window_index.neighborhood(index, anchor, any_node=current.get("autonomous", False)):
+                raise ValueError("Target is not in the current parent")
+            hypothesis.update(overlap_anchor=anchor, overlap_purpose=purpose,
+                              reference_id=current["analysis_id"], index_sha256=current["window_sha256"])
+        if "revision_of" in args:
+            from .multi import refinement
+            analyses = current.get("candidate_analyses", [])
+            reference = (refinement.select(out, current, analyses) if analyses else refinement.seed(out, current))
+            if (not current.get("candidate_analysis") or not reference
+                    or args["revision_of"] != reference["trial_id"]
+                    or args["source"].strip() == reference["source"].strip()):
+                raise ValueError("Invalid, stale or unchanged refinement reference")
+            hypothesis.update(revision_of=reference["trial_id"], revision_depth=reference["depth"] + 1,
+                              revision_sha256=reference["candidate"])
         parent_sha = current["best_sha256"]
         layers = best_source(out, parent)
         if args["source"] in layers:
             raise ValueError("Submit only a new layer")
         raw = pack([*layers, args["source"]])
         digest = source.sha(raw)
+        if current.get("autonomous"):
+            from .multi import research
+            from .npu_lead import DeviceTools
+            research.check_parent(raw)
+            doc = research.verify(DeviceTools(out), parent_sha, digest, args["source"],
+                                  hypothesis.get("overlap_anchor"), args.get("authorship"))
+            hypothesis.update(authorship=args["authorship"], citations=doc["citations"], origin=doc["origin"])
         if any(e["sha256"] == digest for e in state["events"]):
             raise ValueError("Already tested on this parent")
     if raw:

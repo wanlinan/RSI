@@ -82,6 +82,58 @@ class ProfileRanksTest(TestCase):
             self.assertNotIn("--profile-all-ranks", self.launches[-1][0])
             self.assertFalse(any("PROFILE_ALL" in k for k in self.launches[-1][1]))
 
+    def test_memory_capture_is_opt_in_and_never_changes_measured_runs(self):
+        self.assertEqual(self.submit("profile", profile_all_ranks=True, profile_memory=True)["decision"], "ok")
+        self.assertIs(load(self.root / "profile/config.yaml")["profiler"]["memory"], True)
+        self.assertEqual(self.config.read_bytes(), self.raw)
+        for stage in ("baseline", "verify", "preflight", "profile-pass"):
+            self.assertEqual(self.submit(stage, profile_memory=True)["metrics"]["reason"], "invalid_request")
+        self.assertEqual(len(self.launches), 1)
+
+    def test_all_rank_steps_not_clipped_to_visible_rows(self):
+        for rank in range(9):
+            p = self.root / f"rank_{rank}"
+            p.mkdir(parents=True)
+            # The only overlap is outside both display budgets. A step
+            # observed only by rank zero must not enter the aggregate.
+            rows = [f"{s},200,1,{81 if (rank, s) == (8, 9) else 0}" for s in range(1, 10)]
+            if rank == 0:
+                rows.append("10,200,1,150")
+            (p / "step_trace_time.csv").write_text(
+                "Step,Stage,Communication(Not Overlapped),Overlapped\n" + "\n".join(rows))
+        stats = build(self.root)["rank_imbalance"]
+        self.assertTrue(stats["steps_truncated"] and stats["ranks_truncated"])
+        self.assertEqual(stats["common_steps"], 9)
+        self.assertEqual(len(stats["steps"]), 8)
+        self.assertEqual(len(stats["steps"][0]["by_rank"]), 8)
+        pooled = stats["all_rank_steps"]
+        self.assertEqual(pooled["rank_steps"], 81)
+        self.assertEqual(pooled["mean_overlap_us"], 1)
+        self.assertEqual(pooled["mean_exposed_us"], 1)
+        self.assertEqual(pooled["overlap_pct"], 50)
+        self.assertIsNone(pooled["mean_compute_us"])
+        trace = self.root / "rank_8/step_trace_time.csv"
+        trace.write_text(trace.read_text().replace("9,200,1,81", "9,200,1,NA"))
+        partial = build(self.root)["rank_imbalance"]["all_rank_steps"]
+        self.assertEqual(partial["mean_exposed_us"], 1)
+        self.assertIsNone(partial["mean_overlap_us"])
+        self.assertIsNone(partial["overlap_pct"])
+
+    def test_nonzero_rank_cannot_impersonate_rank_zero(self):
+        for name in ("rank_0", "rank_7", "legacy"):
+            export = self.root / name / "capture/ASCEND_PROFILER_OUTPUT"
+            export.mkdir(parents=True)
+            (export / "step_trace_time.csv").write_text("Step,Stage\n9,200\n")
+        self.assertEqual(build(self.root)["rank_imbalance"]["ranks"], [0, 7])
+        for name in ("rank_0", "legacy"):
+            self.assertEqual(build(self.root / name)["step_breakdown"]["rank"], 0)
+        for suffix in ("", "capture", "capture/ASCEND_PROFILER_OUTPUT"):
+            with self.assertRaisesRegex(ValueError, "parent containing rank_0"):
+                build(self.root / "rank_7" / suffix)
+        (export / "ascend_pytorch_profiler_7.db").touch()
+        with self.assertRaisesRegex(ValueError, "parent containing rank_0"):
+            build(export)
+
     def test_default_capture_and_control_are_unchanged(self):
         self.assertEqual(self.submit("profile")["decision"], "ok")
         self.assertEqual(load(self.root / "profile/config.yaml")["profiler"]["rank_ids"], [0])

@@ -36,6 +36,7 @@ class ProfileLeadTest(TestCase):
             exposed = 20 if "archive" in args else 15
             report = {name: dict(available=True, rank=0) for name in prof_lead.VIEWS}
             report["rank_imbalance"] = dict(available=False, reason="single_rank")
+            report["communication_path"]["upstream"] = dict(available=True, rows=[{"step": 9}])
             report["communication"].update(
                 steps=[dict(step=9, exposed_us=exposed, comm_us=20, overlap_us=20 - exposed)],
                 by_op=[dict(step=9, op="allgather", exposed_us=exposed)])
@@ -100,6 +101,8 @@ class ProfileLeadTest(TestCase):
         self.assertEqual(self.inspections[-1]["archive"], self.old_device["run"])
         self.assertEqual(self.inspections[-1]["winner"], self.parent)
         self.assertEqual(self.call("compare_profiles")["reason"], "no_reference")
+        self.assertEqual(self.call("inspect_upstream")["rows"], [{"step": 9}])
+        self.assertEqual(self.call("inspect_communication_path")["upstream"]["tool"], "inspect_upstream")
         result = self.call("run_profile_analysis", script='{"path":"communication.by_op","where":{"step":9}}')
         self.assertEqual(result["rows"][0]["exposed_us"], 20)
         diagnosed = self.call("diagnose", **NOTES)
@@ -133,6 +136,9 @@ class ProfileLeadTest(TestCase):
         diff = self.call("compare_profiles")
         self.assertEqual((diff["reference_id"], diff["current_id"]), ("archive", fresh["profile_id"]))
         self.assertEqual(diff["communication"]["delta"]["exposed_us"], -5)
+        with patch("graph_rsi.prof_query.compare", return_value={"available": False}), patch(
+                "graph_rsi.prof_cause.compare", return_value={"available": True}):
+            self.assertTrue(self.call("compare_profiles")["available"])
         analyzes = [r for r in npu_transport.rpc.call_args_list if r.args[1] == "analyze"]
         self.assertEqual(len(analyzes), 2)
         self.assertEqual(self.call("diagnose", **NOTES)["next_action"], "trial")
@@ -283,11 +289,46 @@ class ProfileLeadTest(TestCase):
             path.write_bytes(original)
         self.assertEqual(len(self.starts), 2)
 
+    def test_measured_target_skips_failures_and_queries_frozen_preflight(self):
+        self.prepare("--max-trials", "4", "--measured-trials", "1", "--profile-memory")
+        self.assertEqual(self.call("inspect_experience")["total"], 0)
+        self.call("baseline")
+        self.call("profile")
+        self.assertNotIn("profile_memory", list(self.starts.values())[0])
+        self.assertTrue(list(self.starts.values())[1]["profile_memory"])
+        self.read_views()
+        self.call("diagnose", **NOTES)
+        self.results["preflight"] = "failed"
+        self.assertEqual(self.trial(fixture.FIRST)["measured_left"], 1)
+        self.reflect()
+        self.assertEqual(self.call("inspect_experience", query="矩阵热点")["matched"], 1)
+        self.results["preflight"] = "discard"
+        result = self.trial(fixture.SECOND)
+        self.assertEqual((result["measured"], result["measured_left"], result["attempts_left"]), (1, 0, 2))
+        key = result["history"][-1]["id"]
+        self.assertFalse(self.call("inspect_trial_pressure", trial_id=key)["available"])
+        with self.assertRaises(ValueError):
+            self.call("inspect_trial_pressure", trial_id="unknown")
+        self.assertEqual(self.reflect()["next_action"], "finish")
+        self.finish("measured_trials")
+
+    def test_measured_target_still_requires_final_verification(self):
+        self.prepare("--measured-trials", "1", "--max-trials", "2")
+        self.call("baseline")
+        self.call("profile")
+        self.call("inspect", view="graph")
+        self.assertEqual(self.trial(fixture.FIRST)["next_action"], "confirm")
+        self.assertEqual(self.call("inspect")["measured_left"], 0)
+
     def test_flags_require_continuous_and_valid_wait_budget(self):
-        for flags in (["--profile-run", "old"], ["--analyze-prof"], ["--wait-devices-s", "1"]):
+        for flags in (["--profile-run", "old"], ["--analyze-prof"], ["--wait-devices-s", "1"],
+                      ["--measured-trials", "2"], ["--profile-memory"]):
             args = self.parser.parse_args(["lead", "--npu", "test", "--out", "new", "--trust-python", *flags])
             with self.assertRaises(ValueError):
                 lead.prepare(args)
+        for count in ("0", "3"):
+            with self.assertRaises(ValueError):
+                self.prepare("--measured-trials", count, "--max-trials", "2")
         for wait in ("-1", "31"):
             with self.assertRaises(ValueError):
                 self.prepare("--budget-s", "30", "--wait-devices-s", wait)

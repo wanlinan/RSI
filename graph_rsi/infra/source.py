@@ -141,7 +141,24 @@ def summary(ctx, cfg, decision):
         else:
             row += "— | — | — | — | — |"
         lines.append(row)
-    lines.extend(["", "## 当前最佳方案", ""])
+    for item in ctx["history"]:
+        check = item.get("calibration")
+        if check:
+            gaps = "、".join(f"{t['spread']:.2%}" for t in check["attempts"])
+            state = "通过" if check["accepted"] else "超限，停止实验"
+            lines += ["", f"原图 A/A 校准{state}。两组中位步时之差除以较小值，各次为 {gaps}。"
+                      f"允许的波动上限为 {check['limit']:.1%}。"]
+        issue = item.get("mismatch")
+        if issue:
+            detail = f"`{issue['comparison']}` 的 `{issue['field']}` 检查失败（`{issue['reason']}`）。"
+            if issue["mismatch_count"] is not None:
+                detail += f"差异数量为 {issue['mismatch_count']}，首个位置为 `{issue['first_index']}`。"
+            if issue["max_absolute_error"] is not None:
+                detail += f"最大绝对误差为 {issue['max_absolute_error']:.6g}。"
+            lines += ["", f"[{item['id']}](trials/{item['id']}/failure.json) 在种子 {issue['seed']} "
+                      f"的 `{issue['stage']}` 第 {issue['step']} 步，{detail}"]
+    title = "已复测达标的方案" if ctx["target_confirmed"] else "保留供复查的候选（未确认达标）"
+    lines.extend(["", "## " + title, ""])
     if ctx["rules"]:
         for i, rule in enumerate(ctx["rules"]):
             lines.append(f"- [{rule['name']}]({filename(i)})，SHA-256 `{rule['sha256']}`")

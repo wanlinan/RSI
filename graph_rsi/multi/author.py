@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import ast
+import math
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 from ..infra import adapter, campaign, planner, source, upstream
-from ..loop import save
+from ..loop import load, save
 
 
 def _guard_worker(ctl):
@@ -61,34 +63,51 @@ def _facts(row):
     fields = ("id", "kind", "decision", "failure", "pass_name", "pass_sha256",
               "hits", "edits", "memory", "parity", "paired_cpu")
     data = {k: row.get(k) for k in fields}
+    # Raw exceptions may include user data or machine paths. Keep them local to the trial.
     data["detail"] = row.get("failure") or ""
+    for key in ("mismatch", "calibration"):
+        if row.get(key):
+            data[key] = row[key]
     if row["profile"]:
         data["hotspots"] = row["profile"]["ops"][:8]
     return data
 
 
-def _prepare(ctx, answer):
+def _prepare(ctx, answer, *, restoring=False, diagnosis=None):
     raw = answer["source"].encode("utf-8")
     proposal = {k: answer[k] for k in (*source.CODE_FIELDS, *planner.FIELDS)}
     proposal.update(parent=ctx["parent"], context_id=ctx["context_id"])
     check_source(raw)
     visible = _profile(ctx["imported_profile"] or ctx["profile"])
-    if proposal["hotspot"] not in {item["name"] for item in visible["ops"]}:
+    if diagnosis:
+        if proposal["hotspot"] != diagnosis["hotspot"] or proposal["node"] not in diagnosis["nodes"]:
+            raise ValueError("提案与本轮 Profiler 验证过的热点或节点不一致")
+    elif not restoring and proposal["hotspot"] not in {item["name"] for item in visible["ops"]}:
         raise ValueError("提案引用的热点不在本轮提供的采样摘要中")
     planner._candidate(ctx, proposal, raw)
     return proposal, raw
 
 
-def _round(ctl, run, ctx, team, index, folder, previous, reflection, attempted, remaining):
+def _round(ctl, run, ctx, team, index, folder, previous, reflection, attempted, remaining, *, lessons=None):
     profile = _profile(ctx["imported_profile"] or ctx["profile"])
     graph = ctx["joint_graph"]
-    common = dict(mode="write_pass", profile=profile, cpu_profile=_profile(ctx["profile"]), joint_graph=graph)
+    common = dict(mode="write_pass", profile=profile, cpu_profile=_profile(ctx["profile"]), joint_graph=graph,
+                  experience=lessons or [])
     limits = dict(target_speedup=ctx["target_speedup"], noise_fraction=ctx["noise_fraction"],
                   allocation_slack=adapter.LIMITS["memory_slack"], allocation_mib=adapter.LIMITS["memory_mib"])
-    diagnosis = team.ask("profiler", index, common)
+    analysis = getattr(team, "analysis", None)
+    if analysis:
+        diagnosis = analysis.diagnose(team, index, ctx)
+        if diagnosis["status"] != "ready":
+            return ctx, None, diagnosis["status"]
+        if not any(op["name"] == diagnosis["hotspot"] for op in profile["ops"]):
+            profile["ops"].append(next(op for op in (ctx["imported_profile"] or ctx["profile"])["ops"]
+                                       if op["name"] == diagnosis["hotspot"]))
+    else:
+        diagnosis = team.ask("profiler", index, common)
     plan = team.ask("planner", index, dict(mode="write_pass", diagnosis=diagnosis, available=["graph"],
                                            previous=previous, reflection=reflection, limits=limits,
-                                           remaining=remaining))
+                                           remaining=remaining, experience=lessons or []))
     if plan["developer"] == "stop":
         return ctx, None, "planner_stop"
     view = dict(**common, plan=plan, diagnosis=diagnosis, limits=limits, previous=previous, reflection=reflection,
@@ -107,8 +126,8 @@ def _round(ctl, run, ctx, team, index, folder, previous, reflection, attempted, 
     try:
         if digest in attempted:
             raise ValueError("同一父版已提交过此草稿，请根据复盘修改实现")
+        proposal, raw = _prepare(ctx, answer, diagnosis=diagnosis if analysis else None)
         attempted.add(digest)
-        proposal, raw = _prepare(ctx, answer)
     except ValueError as exc:
         return ctx, dict(decision="blocked", failure="proposal_invalid", detail=str(exc)[:600],
                          pass_sha256=digest), None
@@ -120,69 +139,193 @@ def _round(ctl, run, ctx, team, index, folder, previous, reflection, attempted, 
                          pass_sha256=digest), None
     # Do not let a file edit after review replace the approved bytes.
     source.read(folder / "draft.py", digest)
+    return _submit(ctl, run, ctx, proposal, raw)
+
+
+def _trial(ctl, run, ctx, *args):
+    """Recognize an upstream worker deadline only with a clean, matching receipt."""
+    try:
+        return campaign._trial(ctl, run, ctx, *args)
+    except (RuntimeError, ValueError) as exc:
+        after = planner.context(ctl, run)
+        if after["pending"] or after.get("stop_reason") != "time_budget_exhausted":
+            raise
+        rows = after["history"]
+        if len(rows) == len(ctx["history"]) and str(exc) == "Run stopped: time_budget_exhausted":
+            return after
+        if len(rows) != len(ctx["history"]) + 1 or rows[-1]["decision"] != "crash":
+            raise
+        result = load(run / "trials" / rows[-1]["id"] / "result.json")
+        if result.get("cleanup") != "PASS" or not result["reason"].startswith(
+                ("TimeoutExpired:", "ValueError: Time budget exhausted during trial")):
+            raise
+        rows[-1]["failure"] = "time_budget_exhausted"
+        return after
+
+
+def _submit(ctl, run, ctx, proposal, raw):
     fresh = planner.context(ctl, run)
     if fresh["next_action"] == "finalize":
         return fresh, None, "expired"
     if fresh["context_id"] != ctx["context_id"] or fresh["next_action"] != "write_pass":
         raise ValueError("审查期间父版或证据已改变")
-    ctx = campaign._trial(ctl, run, fresh, proposal, raw)
+    ctx = _trial(ctl, run, fresh, proposal, raw)
+    if len(ctx["history"]) == len(fresh["history"]):
+        return ctx, None, "time_budget_exhausted"
     row = ctx["history"][-1]
     if row["pass_sha256"] != source.sha(raw):
         raise ValueError("审查与送测的源码摘要不一致")
     result = _facts(row)
     result["confirmations"] = []
     while ctx["next_action"] == "confirm_best":
-        ctx = campaign._trial(ctl, run, ctx)
-        result["confirmations"].append(_facts(ctx["history"][-1]))
+        n = len(ctx["history"])
+        ctx = _trial(ctl, run, ctx)
+        if len(ctx["history"]) > n:
+            result["confirmations"].append(_facts(ctx["history"][-1]))
     result.update(target_confirmed=ctx["target_confirmed"], retained_parent=ctx["parent"],
                   stop_reason=ctx["stop_reason"])
     return ctx, result, None
 
 
+def _restore(ctl, run, ctx, layers, attempted, summary):
+    """Revalidate trusted bank bytes on the current workload. No prior timing is reused."""
+    for index, (plan, raw) in enumerate(layers):
+        if ctx["next_action"] != "write_pass":
+            break
+        item = dict(layer=index, sha256=source.sha(raw), parent=ctx["parent"], pass_name=plan["name"],
+                    pass_sha256=source.sha(raw))
+        summary["restoration"].append(item)
+        try:
+            proposal, raw = _prepare(ctx, dict(plan, source=raw.decode("utf8")), restoring=True)
+        except ValueError:
+            item.update(decision="incompatible", failure="history_incompatible")
+            break
+        attempted.setdefault(ctx["parent"], set()).add(item["sha256"])
+        ctx, result, stop = _submit(ctl, run, ctx, proposal, raw)
+        item.update(result or {"decision": stop, "failure": stop})
+        if not result or result["decision"] != "keep":
+            break
+    return ctx
+
+
+def _summary(ctx, summary):
+    summary.update(best_trial=ctx["parent"], target_confirmed=ctx["target_confirmed"],
+                   confirmed_best=ctx["parent"] if ctx["target_confirmed"] else None,
+                   measured_trials=sum(bool(r["observed"].get("paired_cpu")) for r in summary["rounds"]),
+                   executed_trials=sum(bool(r["observed"].get("id")) for r in summary["rounds"]))
+
+
 def experiment(args, team, out, summary):
+    from .bank import Bank
+    from .client import BudgetExpired
     run = out / "experiment"
     workload = args.workload_py or Path(__file__).resolve().parents[2] / "examples/hyperinfrarsi/python/workload.py"
+    memory = getattr(args, "memory", None)
+    if memory and (memory.resolve().is_relative_to(args.hp) or memory.resolve().is_relative_to(out)
+                   or out.is_relative_to(memory.resolve())):
+        raise ValueError("共享经验库必须与本次输出及 HyperParallel 检出目录分开")
+    bank = Bank(memory, source.sha(source.read(workload)))
+    lessons = bank.recall()
+    layers = [] if getattr(args, "no_inherit", False) else bank.layers()
+    summary.update(memory_scope=bank.scope, recalled=lessons, saved_lessons=0, restoration=[],
+                   inherited_layers=len(layers), published=False, decision_source=args.backend,
+                   measurement="CPU TextTrainer.train_step", target_confirmed=False)
     cfg = SimpleNamespace(operation="init", trust_python=args.trust_python, workload_py=workload,
                           graph=None, trainer=True, memory=None, target_mfu=None, stress_memory=False,
-                          prof=args.prof, target_speedup=args.target_speedup, max_trials=args.max_rounds + 2,
-                          budget_s=1800)
+                          prof=args.prof, target_speedup=args.target_speedup,
+                          max_trials=args.max_rounds + len(layers) + 2, budget_s=getattr(args, "budget_s", None) or 1800)
     ctl = upstream.controller(args.hp)
     _guard_worker(ctl)
+    if hasattr(team, "deadline"):
+        remaining = team.deadline - time.monotonic()
+        if remaining <= 0:
+            return "time_budget_exhausted"
+        cfg.budget_s = min(cfg.budget_s, math.ceil(remaining))
     campaign._initialize(ctl, run, args.hp, cfg)
     campaign._check(ctl, run, args.hp)
     with ctl.exclusive(run / "rsi"):
-        ctx = campaign._trial(ctl, run, campaign._refresh(ctl, run))
-        summary.update(baseline=_facts(ctx["history"][0]), best_trial=ctx["parent"],
-                       target_speedup=ctx["target_speedup"], decision_source=args.backend,
-                       workload_sha256=ctx["workload_sha256"], revision=upstream.REVISION,
-                       measurement="CPU TextTrainer.train_step", target_confirmed=False)
-        save(out / "summary.json", summary)
-        previous = reflection = None
+        try:
+            ctx = _trial(ctl, run, campaign._refresh(ctl, run))
+            if ctx.get("stop_reason") == "time_budget_exhausted":
+                summary.update(baseline=_facts(ctx["history"][0]) if ctx["history"] else None,
+                               measured_trials=0, executed_trials=0)
+                return "time_budget_exhausted"
+        except RuntimeError:
+            history = planner.context(ctl, run)["history"]
+            if not history or history[-1].get("failure") != "baseline_noise":
+                raise
+            summary.update(baseline=_facts(history[-1]), measured_trials=0, executed_trials=0)
+            return "baseline_noise"
+        if ctx["workload_sha256"] != bank.workload:
+            raise ValueError("准备期间负载已改变")
+        summary.update(baseline=_facts(ctx["history"][0]), target_speedup=ctx["target_speedup"],
+                       workload_sha256=ctx["workload_sha256"], revision=upstream.REVISION)
         attempted = {}
+        ctx = _restore(ctl, run, ctx, layers, attempted, summary)
+        _summary(ctx, summary)
+        save(out / "summary.json", summary)
+        previous = summary["restoration"][-1] if summary["restoration"] else None
+        for restored in summary["restoration"]:
+            if restored.get("id") and bank.record(dict(observed=restored)):
+                summary["saved_lessons"] += 1
+        reflection = None
+        reflection_error = None
         status = "budget"
-        for index in range(1, args.max_rounds + 1):
-            if ctx["next_action"] != "write_pass":
-                break
-            folder = out / f"draft-{index:04}"
-            ctx, previous, stop = _round(ctl, run, ctx, team, index, folder, previous, reflection,
-                                         attempted.setdefault(ctx["parent"], set()), args.max_rounds - index + 1)
-            if stop:
-                status = stop
-                break
-            record = dict(index=index, developer="graph", action="write_pass",
-                          draft=folder.name + "/draft.py", observed=previous, reflection=None)
-            summary["rounds"].append(record)
-            summary.update(target_confirmed=ctx["target_confirmed"], best_trial=ctx["parent"])
-            save(folder / "feedback.json", previous)
-            save(out / "summary.json", summary)
-            reflection = team.ask("reflection", index, dict(mode="write_pass", observed=previous,
-                                                            target_speedup=ctx["target_speedup"]))
-            record["reflection"] = reflection
-            save(out / "summary.json", summary)
-            if reflection["next_focus"] == "stop":
-                status = "reflection_stop"
-                break
+        try:
+            for index in range(1, args.max_rounds + 1):
+                if ctx["next_action"] != "write_pass":
+                    break
+                ctx = planner.context(ctl, run)
+                if ctx["next_action"] != "write_pass":
+                    break
+                folder = out / f"draft-{index:04}"
+                parent_ctx = ctx
+                ctx, previous, stop = _round(ctl, run, ctx, team, index, folder, previous, reflection,
+                                             attempted.setdefault(ctx["parent"], set()), args.max_rounds - index + 1,
+                                             lessons=lessons)
+                if stop:
+                    status = stop
+                    break
+                record = dict(index=index, developer="graph", action="write_pass",
+                              draft=folder.name + "/draft.py", observed=previous, reflection=None)
+                summary["rounds"].append(record)
+                if getattr(team, "analysis", None):
+                    record["analysis"] = team.analysis.feedback(parent_ctx, previous, ctx["history"])
+                _summary(ctx, summary)
+                save(folder / "feedback.json", previous)
+                save(out / "summary.json", summary)
+                try:
+                    reflection = team.ask("reflection", index, dict(mode="write_pass", observed=previous,
+                                                                    target_speedup=ctx["target_speedup"]))
+                    record["reflection"] = reflection
+                except BudgetExpired:
+                    raise
+                except (RuntimeError, ValueError, OSError) as exc:
+                    # Preserve verified receipts even if the optional explanation was interrupted.
+                    summary["reflection_failed_at"] = index
+                    reflection_error = exc
+                    break
+                finally:
+                    if bank.record(record, folder):
+                        summary["saved_lessons"] += 1
+                    save(out / "summary.json", summary)
+                if reflection["next_focus"] == "stop":
+                    status = "reflection_stop"
+                    break
+        except BudgetExpired:
+            status = "time_budget_exhausted"
         if ctx["next_action"] not in ("write_pass", "finalize"):
             raise RuntimeError(f"实验异常，下一步为 {ctx['next_action']}")
         campaign._finish(ctl, run, ctx)
+        # A fast partial replay must never displace a longer confirmed chain.
+        if ctx["target_confirmed"] and any(r["observed"].get("id") == ctx["parent"]
+                                           and r["observed"]["decision"] == "keep" for r in summary["rounds"]):
+            summary["published"] = bank.promote(ctl, run)
+        if reflection_error is not None:
+            raise reflection_error
+        if status == "time_budget_exhausted" or ctx.get("stop_reason") == "time_budget_exhausted":
+            return "time_budget_exhausted"
+        if not summary["measured_trials"] and not any(x.get("paired_cpu") for x in summary["restoration"]):
+            summary["termination"] = ctx.get("stop_reason") or status
+            return "no_valid_trial"
         return ctx["stop_reason"] or status

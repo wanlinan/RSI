@@ -94,7 +94,9 @@ def compare(rows, control):
     return result
 
 
-def plan(root, stage, config, digest):
+def plan(root, stage, config, digest, *, diagnostic=False):
+    if diagnostic and (stage != "profile-pass" or "GRAPH_RSI_MIN_GAIN" not in os.environ):
+        raise ValueError("Diagnostic mode requires a separate continuous Pass capture")
     if stage == "baseline":
         return root / stage, None
     control = records(root / "baseline", config)
@@ -106,9 +108,11 @@ def plan(root, stage, config, digest):
     if stage in ORDER or stage == "profile-pass":
         rows = records(preflight, config)
         check_pass(rows, digest)
-        # Always check the original data, numerical and cumulative memory bounds.
-        # Continuous selection uses the incremental gain measured by npu_job.
-        if compare(rows, control)["gain"] <= CONTRACT["min_gain"] and not continuous:
+        # A separate diagnostic run can explain a completed, numerically valid
+        # memory veto. It cannot supply a control, a gain or a verification.
+        if diagnostic:
+            evaluate(rows, baseline(), CONTRACT, control)
+        elif compare(rows, control)["gain"] <= CONTRACT["min_gain"] and not continuous:
             raise ValueError("Insufficient preflight speedup")
     if stage in ORDER:
         if continuous:
@@ -151,12 +155,16 @@ def main(argv=None):
         parser.add_argument("--" + key, required=True, type=Path)
     parser.add_argument("--pass-py", type=Path)
     parser.add_argument("--trust-python", action="store_true")
+    parser.add_argument("--diagnostic-only", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--profile-memory", action="store_true", help="Collect allocator records only during profiling")
     parser.add_argument("--profile-all-ranks", action="store_true",
                         help="Collect steps 9 and 10 on all eight ranks during a separate profile stage")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--deadline", type=float, help="Absolute campaign cutoff, Unix seconds")
     args = parser.parse_args(argv)
     profiling = args.stage in ("profile", "profile-pass")
+    if args.profile_memory and not profiling:
+        parser.error("--profile-memory requires a standalone profiling stage")
     if args.profile_all_ranks and not profiling:
         parser.error("--profile-all-ranks requires --stage profile or --stage profile-pass")
     stage, config = args.stage, args.config.resolve(strict=True)
@@ -172,7 +180,13 @@ def main(argv=None):
     cfg = yaml.safe_load(raw)
     recipe(cfg)
     digest = source.sha(source.read(args.pass_py)) if needs_pass else None
-    directory, control = plan(root, stage, source.sha(raw), digest)
+    if args.diagnostic_only and (not args.profile_all_ranks or root.parent.name != "candidate-profiles"
+                                 or root.name != digest):
+        parser.error("Expected a dedicated all-rank candidate directory")
+    if args.diagnostic_only:
+        directory, control = plan(root, stage, source.sha(raw), digest, diagnostic=True)
+    else:
+        directory, control = plan(root, stage, source.sha(raw), digest)
     directory.mkdir(parents=True, exist_ok=False)
     env["RSI_TRIAL_DIR"] = str(directory)
     module = "graph_rsi.worker"
@@ -183,6 +197,8 @@ def main(argv=None):
             module = MODULE + "compare_worker"
             env["GRAPH_RSI_VARIANT"] = stage[0]
     if profiling:
+        if args.profile_memory:
+            cfg["profiler"]["memory"] = True
         cfg["training"]["max_steps"] = 10
         ranks = list(range(CONTRACT["world_size"])) if args.profile_all_ranks else [0]
         cfg["profiler"].update(enable=True, start_step=9, stop_step=10, output_path="./sampling", rank_ids=ranks,

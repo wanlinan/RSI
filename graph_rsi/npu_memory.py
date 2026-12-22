@@ -49,6 +49,7 @@ def _file(memory, scope):
     path = folder / f"{scope}.json"
     _require(not any(p.is_symlink() for p in (memory, folder, path)), "设备经验目录不能使用符号链接")
     _require(not (memory / ".graph-rsi-offline").exists()
+             and not (memory / "graph-rsi-cpu-v1").exists()
              and not (memory / ".agent/learning/registry.json").exists(), "请为设备经验使用独立目录")
     return path
 
@@ -90,6 +91,18 @@ def _read(path, scope):
 def history(memory: Path, scope: str) -> list[dict]:
     """Return the latest twelve distinct methods for this exact scope, newest first."""
     return _read(_file(memory, scope), scope)[-12:][::-1]
+
+
+def search(memory: Path, scope: str, query: str = "", offset: int = 0) -> dict:
+    """Page immutable observations in this scope without exposing paths or unbounded text."""
+    if type(offset) is not int or offset < 0 or not isinstance(query, str) or len(query) > 100:
+        raise ValueError("Use a non-negative offset and at most 100 search characters")
+    rows = _read(_file(memory, scope), scope)[::-1]
+    fields = (*_TEXT, "trial_id", "qualification", "pass_sha256")
+    selected = [{key: row[key] for key in fields} for row in rows
+                if any(query.casefold() in row[k].casefold() for k in fields)]
+    return dict(total=len(rows), matched=len(selected), items=selected[offset:offset+6],
+                next_offset=offset+6 if offset+6 < len(selected) else None)
 
 
 def commit(memory: Path, scope: str, events: list[dict], lessons: list[dict]) -> list[dict]:

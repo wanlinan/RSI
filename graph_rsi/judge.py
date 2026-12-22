@@ -9,6 +9,19 @@ from statistics import median
 MIB = 1 << 20
 
 
+class NumericalMismatch(ValueError):
+    """First failed quality check. Keep scalar diagnostics separate from logs."""
+
+    def __init__(self, tag, field, delta, limit):
+        super().__init__(f"{tag} {field} 超差，绝对误差 {delta:.6g}，容许 {limit:.6g}")
+        match = re.fullmatch(r"rank ([0-9]{1,6}) step ([0-9]{1,9})", tag)
+        self.detail = None
+        if (match and field in ("loss", "grad_norm", "sample")
+                and math.isfinite(delta) and math.isfinite(limit)):
+            self.detail = dict(rank=int(match[1]), step=int(match[2]), field=field,
+                               absolute_error=delta, tolerance=limit)
+
+
 class MemoryViolation(ValueError):
     """A valid measurement exceeded a memory budget."""
 
@@ -58,8 +71,8 @@ def _quality(row, ref, errors, atol, rtol, tag):
         for current, target in zip(values, expected):
             delta = abs(float(current) - float(target))
             limit = float(atol) + float(rtol) * abs(float(target))
-            _require(math.isfinite(limit) and delta <= limit,
-                     f"{tag} {key} 超差，绝对误差 {delta:.6g}，容许 {limit:.6g}")
+            if not (math.isfinite(limit) and delta <= limit):
+                raise NumericalMismatch(tag, key, delta, limit)
             errors[key] = max(errors[key], delta)
 
 

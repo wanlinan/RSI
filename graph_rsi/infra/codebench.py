@@ -13,6 +13,23 @@ from .trainer import cpu_batch, cpu_fixture, cpu_profile
 _SEEDS = (1337, 2026)
 _WARMUP = 6
 _STEPS = 20
+AA_LIMIT = .05
+AA_ATTEMPTS = 3
+
+
+class NumericalMismatch(ValueError):
+    """Only aggregate counts and locations can be sent back to the author."""
+
+    def __init__(self, location, field, reason, count=None, first=None, error=None):
+        super().__init__("numerical_mismatch")
+        self.mismatch = dict(**location, field=field, reason=reason, mismatch_count=count,
+                             first_index=first, max_absolute_error=error)
+
+
+class BaselineNoise(ValueError):
+    def __init__(self, calibration):
+        super().__init__("baseline_noise")
+        self.calibration = calibration
 
 
 def _load_workload(source):
@@ -34,16 +51,48 @@ def _load_workload(source):
     return namespace["loss"], batches
 
 
-def _equal(actual, expected):
+def _equal(actual, expected, field, location):
     import torch
 
-    if (actual is None or expected is None or actual.dtype != expected.dtype or
-            not torch.isfinite(actual).all() or not torch.equal(actual, expected) or
-            not torch.equal(actual.signbit(), expected.signbit())):
-        raise ValueError("numerical_mismatch")
+    if actual is None or expected is None:
+        raise NumericalMismatch(location, field, "missing")
+    if actual.dtype != expected.dtype:
+        raise NumericalMismatch(location, field, "dtype")
+    if actual.shape != expected.shape:
+        raise NumericalMismatch(location, field, "shape")
+    with torch.no_grad():
+        finite = torch.isfinite(actual) & torch.isfinite(expected)
+        different = (actual != expected) | (actual.signbit() != expected.signbit()) | ~finite
+        count = int(different.sum())
+        if count:
+            # argmax on the flattened mask avoids materializing every mismatched index.
+            index = int(different.flatten().byte().argmax())
+            first = []
+            for size in reversed(actual.shape):
+                index, pos = divmod(index, size)
+                first.append(pos)
+            error = float((actual.double() - expected.double()).abs().max())
+            reason = "nonfinite" if not finite.all() else "signed_zero" if error == 0 else "value"
+            raise NumericalMismatch(location, field, reason, count, first[::-1],
+                                    error if math.isfinite(error) else None)
 
 
-def _check_inputs(base, weight, a, b, loss):
+def _metrics(actual, expected, location):
+    for field in ("loss", "grad_norm"):
+        if field not in expected:
+            continue
+        x, y = actual[field], expected[field]
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise NumericalMismatch(location, field, "nonfinite", 1, [])
+        if x != y:
+            error = abs(x - y)
+            raise NumericalMismatch(location, field, "value", 1, [],
+                                    error if math.isfinite(error) else None)
+    if actual != expected:
+        raise NumericalMismatch(location, "metrics", "value")
+
+
+def _check_inputs(base, weight, a, b, loss, location):
     """Differentiate the *executed* FX loss, including any candidate edits.
 
     The compiler normally executes under no_grad and emits only parameter
@@ -59,12 +108,12 @@ def _check_inputs(base, weight, a, b, loss):
     counts = base.current_token_counts
     flat, _ = torch.utils._pytree.tree_flatten(dict(model_inputs=inputs, **labels, current_token_counts=counts))
     actual = gm(weight.clone(), *flat)[0] / counts["foundation_tokens"]
-    _equal(actual, loss)
+    _equal(actual, loss, "replayed_loss", location)
     if not actual.requires_grad:
-        raise ValueError("numerical_mismatch")
+        raise NumericalMismatch(location, "input_gradient", "no_gradient")
     grads = torch.autograd.grad(actual, tuple(inputs.values()), allow_unused=True)
-    for grad, feature in zip(grads, (a, b), strict=True):
-        _equal(grad, feature.grad)
+    for grad, feature, name in zip(grads, (a, b), ("a", "b"), strict=True):
+        _equal(grad, feature.grad, "input_gradient_" + name, location)
 
 
 def _verify(build, eager, batches, sources):
@@ -94,12 +143,15 @@ def _verify(build, eager, batches, sources):
         else:
             reference = original.train_step(cpu_batch(a, b))
             metrics = edited.train_step(cpu_batch(a, b))
-        if metrics != reference or metrics["loss"] != loss.item():
-            raise ValueError("numerical_mismatch")
-        for trainer, gradients in ((original, original_grads), (edited, edited_grads)):
-            _equal(gradients[step], eager.weight.grad)
-            _equal(trainer.base.model.weight, eager.weight)
-            _check_inputs(trainer.base, weight, x, y, loss)
+        location = dict(stage="verify", seed=_SEEDS[step], step=step + 1)
+        _metrics({"loss": reference["loss"]}, {"loss": loss.item()},
+                 dict(location, comparison="original_vs_eager"))
+        _metrics(metrics, reference, dict(location, comparison="candidate_vs_original"))
+        for trainer, gradients, role in ((original, original_grads, "original"), (edited, edited_grads, "candidate")):
+            where = dict(location, comparison=role + "_vs_eager")
+            _equal(gradients[step], eager.weight.grad, "weight_gradient", where)
+            _equal(trainer.base.model.weight, eager.weight, "weight_update", where)
+            _check_inputs(trainer.base, weight, x, y, loss, where)
     if len(audit["hits"]) != len(sources) or any(n <= 0 for n in audit["hits"]):
         raise ValueError("no_effect")
     return original, edited, audit
@@ -113,7 +165,7 @@ def _measure(original, edited, a, b):
         # Gradient snapshots belong only to verification.
         trainer.base.model_integration.after_backward_before_clip = lambda: None
     for step in range(_WARMUP + _STEPS):
-        metrics = []
+        metrics = [None, None]
         for index in ((0, 1) if step % 2 == 0 else (1, 0)):
             batch = cpu_batch(a, b)
             start = perf_counter_ns()
@@ -121,11 +173,32 @@ def _measure(original, edited, a, b):
             elapsed = (perf_counter_ns() - start) / 1000
             if step >= _WARMUP:
                 samples[index].append(elapsed)
-            metrics.append(result)
-        if metrics[0] != metrics[1] or not math.isfinite(metrics[0]["loss"]):
-            raise ValueError("numerical_mismatch")
-    _equal(original.base.model.weight, edited.base.model.weight)
+            metrics[index] = result
+        where = dict(stage="warmup" if step < _WARMUP else "measure", seed=_SEEDS[-1],
+                     step=step + 1, comparison="candidate_vs_original")
+        _metrics(metrics[1], metrics[0], where)
+    _equal(edited.base.model.weight, original.base.model.weight, "weight_update", where)
     return samples
+
+
+def _paired(build, model, batches, sources):
+    """Only a no-edit A/A baseline can be retried. Rebuild both SGD states each time."""
+    _, a, b = batches[-1]
+    calibration = dict(accepted=False, limit=AA_LIMIT, attempts=[])
+    for _ in range(AA_ATTEMPTS):
+        base, target, audit = _verify(build, model(), batches, sources)
+        reference, samples = _measure(base, target, a, b)
+        if sources:
+            return base, target, audit, reference, samples, None
+        left, right = median(reference), median(samples)
+        if not (0 < left < math.inf and 0 < right < math.inf):
+            raise ValueError("Invalid A/A timing")
+        spread = abs(left - right) / min(left, right)
+        calibration["attempts"].append(dict(original_us=left, edited_us=right, spread=spread))
+        if spread <= AA_LIMIT:
+            calibration["accepted"] = True
+            return base, target, audit, reference, samples, calibration
+    raise BaselineNoise(calibration)
 
 
 def _profile(trainer, a, b):
@@ -153,9 +226,8 @@ def observe(hp: Path, sources: list[bytes], workload: bytes) -> dict:
         loss, batches = _load_workload(workload)
         module, model, build = cpu_fixture(hp, batches[0][0], loss)
         with patch.object(module, "synchronize", torch.cpu.synchronize), torch.enable_grad():
-            base, target, audit = _verify(build, model(), batches, sources)
+            base, target, audit, reference, samples, calibration = _paired(build, model, batches, sources)
             _, a, b = batches[-1]
-            reference, samples = _measure(base, target, a, b)
             _, original_alloc = _profile(base, a, b)
             profile, edited_alloc = _profile(target, a, b)
         nodes = []
@@ -166,6 +238,7 @@ def observe(hp: Path, sources: list[bytes], workload: bytes) -> dict:
             nodes.append(sum(n.op == "call_function" for n in gm.graph.nodes))
         return dict(
             audit=audit, profile=profile, designs=[], sites=[], work_units=nodes[1], baseline_units=nodes[0],
+            calibration=calibration,
             numerics=dict(passed=True, checked_seeds=list(_SEEDS), loss_equal=True, grad_equal=True,
                           input_grad_equal=True, update_equal=True),
             trainer=dict(entry="TextTrainer.train_step", updates=len(_SEEDS), nodes=nodes, hits=audit["hits"],

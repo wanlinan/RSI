@@ -111,6 +111,25 @@ def _candidate(root, binding):
     return candidate, config
 
 
+def _check_calibration(calibration, pair):
+    """Require the first valid A/A window, tied to this trial's 20-step medians."""
+    from graph_rsi.infra.codebench import AA_ATTEMPTS, AA_LIMIT
+    import math
+
+    _require(isinstance(calibration, dict) and calibration.get("accepted") is True
+             and calibration.get("limit") == AA_LIMIT, "Missing A/A baseline")
+    attempts = calibration["attempts"]
+    _require(isinstance(attempts, list) and 1 <= len(attempts) <= AA_ATTEMPTS, "A/A retry budget exceeded")
+    for index, attempt in enumerate(attempts):
+        a, b = attempt["original_us"], attempt["edited_us"]
+        _require(all(type(v) in (int, float) and math.isfinite(v) and v > 0 for v in (a, b)),
+                 "Invalid A/A medians")
+        gap = abs(a - b) / min(a, b)
+        _require(attempt["spread"] == gap and (gap <= AA_LIMIT) == (index == len(attempts)-1),
+                 "Inconsistent A/A spread")
+    _require((a, b) == (pair["original_us"], pair["edited_us"]), "A/A medians differ from measurements")
+
+
 def _check_audit(data, binding, rules, code=False):
     _require(all(data[k] == v for k, v in binding.items()), "Stale FX audit")
     parity = data["numerics"]
@@ -122,7 +141,9 @@ def _check_audit(data, binding, rules, code=False):
     left, right = data["baseline_units"], data["work_units"]
     if code:
         trainer = data["trainer"]
-        source.measures(data)
+        pair = source.measures(data)
+        if not rules:
+            _check_calibration(data.get("calibration"), pair)
         _require(trainer["loss_grad_update_equal"] is True and trainer["updates"] == 2
                  and trainer["entry"] == data["profile"]["graph"] == "TextTrainer.train_step"
                  and trainer["nodes"] == [left, right] and trainer["hits"] == hits
@@ -316,12 +337,19 @@ def run(stage):
     try:
         _stage(stage, root, binding)
     except Exception as error:
+        from graph_rsi.infra.codebench import BaselineNoise, NumericalMismatch
+        evidence = {}
         reason = "memory_limit" if isinstance(error, MemoryViolation) else f"{stage}_failed"
+        if isinstance(error, BaselineNoise):
+            reason = "baseline_noise"
+            evidence["calibration"] = error.calibration
+        if isinstance(error, NumericalMismatch):
+            evidence["mismatch"] = error.mismatch
         if str(error) in ("no_effect", "Candidate did not match the joint graph"):
             reason = "no_effect"
         if str(error) in ("numerical_mismatch", "FX rewrite changed loss, gradient or update"):
             reason = "numerical_mismatch"
-        _write(root / "failure.json", dict(**binding, reason=reason, detail=str(error),
+        _write(root / "failure.json", dict(**binding, **evidence, reason=reason, detail=str(error),
                stage=stage, metrics=getattr(error, "metrics", {})))
         print(f"{stage}: {error}", file=sys.stderr)
         return 1

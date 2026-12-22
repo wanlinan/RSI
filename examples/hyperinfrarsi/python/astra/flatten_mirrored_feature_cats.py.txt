@@ -1,0 +1,43 @@
+import torch
+
+def rewrite(gm):
+    g = gm.graph
+    nodes = list(g.nodes)
+    def forward(n):
+        return not n.meta.get('autograd_backward', False) and not n.meta.get('ac_recomputed', False)
+    def valid(n, width):
+        v = n.meta.get('val')
+        return (isinstance(v, torch.Tensor) and v.device.type == 'cpu' and
+                v.dtype == torch.float32 and v.layout == torch.strided and
+                tuple(v.shape) == (1024, width) and tuple(v.stride()) == (width, 1) and
+                v.storage_offset() == 0 and forward(n))
+    def cat(n, width):
+        return (n.op == 'call_function' and n.target == torch.ops.aten.cat.default and
+                not n.kwargs and len(n.args) == 2 and n.args[1] == 1 and
+                isinstance(n.args[0], (list, tuple)) and len(n.args[0]) == 2 and valid(n, width))
+    for i, out in enumerate(nodes):
+        if i < 2 or not cat(out, 1536):
+            continue
+        l, r = nodes[i-2], nodes[i-1]
+        if out.args[0][0] is not l or out.args[0][1] is not r:
+            continue
+        if not cat(l, 768) or not cat(r, 768):
+            continue
+        if list(l.users) != [out] or list(r.users) != [out]:
+            continue
+        a, b = l.args[0]
+        if a is b or r.args[0][0] is not b or r.args[0][1] is not a:
+            continue
+        if not all(isinstance(x, torch.fx.Node) and x.op == 'placeholder' and valid(x, 384) for x in (a,b)):
+            continue
+        if len(out.users) != 2:
+            continue
+        mm, tr = list(out.users)
+        if mm.op != 'call_function' or mm.target != torch.ops.aten.mm.default or mm.kwargs or len(mm.args) != 2 or mm.args[0] is not out or not forward(mm):
+            continue
+        if tr.op != 'call_function' or tr.target != torch.ops.aten.t.default or tr.kwargs or tr.args != (out,):
+            continue
+        out.args = ([a, b, b, a], 1)
+        g.erase_node(r)
+        g.erase_node(l)
+    return None

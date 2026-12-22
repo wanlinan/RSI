@@ -8,7 +8,8 @@ import re
 
 
 _VIEWS = {"step_breakdown", "communication", "timeline", "kernel_hardware", "rank_imbalance",
-          "fx_dependency", "critical_path", "memory_lifetime"}
+          "fx_dependency", "critical_path", "memory_lifetime", "collective_wait", "allocation_pressure",
+          "communication_path", "target_overlap"}
 _OPS = {"gt": operator.gt, "ge": operator.ge, "lt": operator.lt, "le": operator.le}
 _AGG = {"sum": math.fsum, "mean": lambda xs: math.fsum(xs) / len(xs), "min": min, "max": max}
 
@@ -123,7 +124,11 @@ def run(report: dict, script: str) -> dict:
         data = ([dict(key=k, **v) for k, v in data.items()] if path == "fx_dependency.by_type" else [data])
     if not isinstance(data, list) or len(data) > 256 or not all(isinstance(r, dict) for r in data):
         raise ValueError("Path must point to a bounded table or record")
-    total_key = {"communication.by_op": "op_step_count", "communication.hccl.by_op": "op_count",
+    total_key = {"collective_wait.hotspots": "matched_events", "collective_wait.recurring": "recurring_count",
+                 "collective_wait.by_op": "op_step_count", "allocation_pressure.fx.windows": "window_count",
+                 "communication_path.windows": "window_count", "communication_path.by_op": "op_step_count",
+                 "communication_path.steps": "common_steps",
+                 "communication.by_op": "op_step_count", "communication.hccl.by_op": "op_count",
                  "timeline.gaps": "gap_count", "rank_imbalance.steps": "common_steps",
                  "communication.steps": "step_count", "step_breakdown.steps": "step_count"}.get(path)
     result = dict(available=True, path=path, scope="visible_summary_rows", visible=len(data),
@@ -209,5 +214,22 @@ def compare(current: dict, reference: dict) -> dict:
     """Compare matched visible steps. Profiles are diagnostic only, never an acceptance metric."""
     views = {k: _compare(current.get(k, {}), reference.get(k, {}), k)
              for k in ("step_breakdown", "communication")}
+    left, right = (v.get("communication_path", {}) for v in (current, reference))
+    if "communication_path" in current or "communication_path" in reference:
+        views["communication_path"] = dict(available=False, reason="missing_path_or_rank_or_basis_mismatch")
+    if (left.get("available") and right.get("available") and left.get("basis")
+            and left.get("basis") == right.get("basis") and left.get("ranks")
+            and left.get("ranks") == right.get("ranks")
+            and left.get("rank_count") == right.get("rank_count") == len(set(left["ranks"]))):
+        rows = [v.get("steps", []) for v in (left, right)]
+        comparison = _paired(*rows, ["stage_us", "exposed_us", "overlap_us", "mean_overlap_us",
+                                     "runner_up_gap_us", "wait_exposed_us"])
+        comparison["complete"] = comparison["available"] and all(
+            not item.get("missing_path_steps") and len(comparison["steps"]) == item.get("common_steps")
+            for item in (left, right))
+        comparison.update(ranks=[[r["rank"] for r in group if r["step"] in comparison.get("steps", [])]
+                                 for group in rows],
+                          basis="slowest rank selected independently per matched step, not fixed rank")
+        views["communication_path"] = comparison
     return dict(available=any(v["available"] for v in views.values()), **views,
                 basis="current minus reference, matched step means, pooled ratios in percentage points")

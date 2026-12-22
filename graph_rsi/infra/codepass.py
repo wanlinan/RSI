@@ -80,6 +80,8 @@ def _interface(gm):
 
 
 def _layout(value):
+    if value is None:
+        return {}
     import torch
     from torch.fx.passes.shape_prop import TensorMetadata
 
@@ -107,6 +109,19 @@ def _metadata(node):
     row = _layout(meta.get("val", meta.get("tensor_meta")))
     row["phase"] = "backward" if meta.get("autograd_backward") else "forward"
     row["recomputed"] = bool(meta.get("ac_recomputed"))
+    # The post-sharding bucket layout takes precedence over stale pre-shard
+    # placeholder sizes. Export only bounded shape and dtype metadata.
+    if "fsdp_bucket_spec" in meta:
+        spec = meta["fsdp_bucket_spec"]
+        fields = ("input_shape", "output_shape")
+        row["fsdp_bucket_spec"] = None
+        if (isinstance(spec, dict) and all(isinstance(spec.get(k), (list, tuple))
+                and 0 < len(spec[k]) <= 32
+                and all(type(d) is int and 0 < d < 2**63 for d in spec[k]) for k in fields)):
+            dtype = str(spec.get("dtype"))
+            if spec.get("dtype") is not None and len(dtype) <= 48 and dtype.removeprefix("torch.").isidentifier():
+                row["fsdp_bucket_spec"] = dict(input_shape=list(spec["input_shape"]),
+                                               output_shape=list(spec["output_shape"]), dtype=dtype)
     for key in ("comm_type", "comm_group", "fsdp_bucket_id", "fsdp_compute_dtype",
                 "fsdp_degree", "param_name", "state_idx", "is_param"):
         if key in meta:
@@ -144,10 +159,13 @@ def _changes(before, after):
     return sorted(changed), sorted(targets)
 
 
-def _run(gm, code, name):
+def _run(gm, code, name, *, native_bucket=False, native_grad=False, upstream=None):
     interface = _interface(gm)
     metadata = {n: _metadata(n) for n in gm.graph.nodes}
     namespace = {"__name__": name}
+    if upstream is not None:
+        from . import upstream_guard
+        upstream_guard.validate(upstream)
     exec(code, namespace)
     rewrite = namespace.get("rewrite")
     if not callable(rewrite):
@@ -160,7 +178,14 @@ def _run(gm, code, name):
     gm.graph.lint()
     if _interface(gm) != interface:
         raise ValueError("Changed FX input or output interface")
-    if prof_fx.needs_check(gm, schedule):
+    # The two literal-only primitives perform their own collective-plan checks.
+    # Grad scheduling may reorder nodes but may not add, remove or edit any.
+    if native_grad and schedule != prof_fx.snapshot(gm):
+        raise ValueError("Gradient overlap changed node semantics")
+    if upstream is not None:
+        # Use the same collective check on every rank on both idempotence passes.
+        upstream_guard.verify(gm, schedule, prof_fx.snapshot(gm), original=metadata)
+    elif not (native_bucket or native_grad) and prof_fx.needs_check(gm, schedule):
         prof_fx.check_schedule(gm, schedule)
     for node in gm.graph.nodes:
         if node in metadata and _metadata(node) != metadata[node]:
@@ -187,13 +212,20 @@ def transform(gm, sources):
     rows = _graph(gm)
     edits = []
     for source in sources:
+        import ast
+        from ..comm_pass import request
+        from ..npu_review import hp_request
+        upstream = hp_request(ast.parse(source)) if b"hyper_parallel" in source and b"PassConfig" in source else None
+        native = request(ast.parse(source)) if b"optimize_communication" in source else None
+        bucket = bool(native and native["mode"].startswith("bucket_"))
+        grad = bool(native and native["mode"] == "grad_ready")
         sha = hashlib.sha256(source).hexdigest()
         name = "graph_pass_" + sha
         code = compile(source, f"<{name}>", "exec", dont_inherit=True)
-        updated = _run(gm, code, name)
+        updated = _run(gm, code, name, native_bucket=bucket, native_grad=grad, upstream=upstream)
         if updated == current:
             raise ValueError("no_effect")
-        if _run(gm, code, name) != updated:
+        if _run(gm, code, name, native_bucket=bucket, native_grad=grad, upstream=upstream) != updated:
             raise ValueError("Pass must be idempotent")
         result = _graph(gm)
         changed, targets = _changes(rows, result)

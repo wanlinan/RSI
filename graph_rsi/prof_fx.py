@@ -60,35 +60,85 @@ def _alias(row):
                                                    "aten._unsafe_view.default")
 
 
-def _bytes(row):
+def _bytes(row, *, pad_to=1):
     shape = row.get("shape")
-    width = _WIDTH.get(str(row.get("dtype")).removeprefix("torch."))
+    dtype = row.get("dtype")
+    if isinstance(dtype, dict):  # codepass._argument encodes torch.dtype as a typed option.
+        dtype = dtype.get("dtype")
+    width = _WIDTH.get(str(dtype).removeprefix("torch."))
     if (width and isinstance(shape, list) and len(shape) <= 32
             and all(type(dim) is int and 0 <= dim < 2**63 for dim in shape)):
+        if pad_to > 1:
+            if not shape:
+                return None
+            shape = [((shape[0] + pad_to - 1) // pad_to) * pad_to, *shape[1:]]
         size = math.prod(shape) * width
         if size < 2**63:
             return size
     return None
 
 
+def _parameter_gather_bytes(row, param, degree, cast):
+    # HyperParallel keeps the TP-local shape *before* FSDP slicing on the
+    # parameter placeholder. AllGather restores it, including dim-0 padding.
+    if (param.get("op") != "placeholder" or param.get("is_param") is not True
+            or type(param.get("fsdp_degree")) is not int or param["fsdp_degree"] != degree
+            or any(row[key] != param[key] for key in ("state_idx", "param_name")
+                   if key in row and key in param)):
+        return None
+    dtype = cast.get("dtype") if cast is not None else param.get("dtype")
+    dtype = row.get("fsdp_compute_dtype", param.get("fsdp_compute_dtype", dtype))
+    return _bytes(dict(shape=param.get("shape"), dtype=dtype), pad_to=degree)
+
+
+def _bucket_bytes(spec, degree, scatter):
+    """Validate the post-shard collective spec before trusting either shape."""
+    if (not isinstance(spec, dict) or not isinstance(spec.get("dtype"), str)
+            or type(degree) is not int or not 0 < degree <= 65536):
+        return None
+    src, dst = spec.get("input_shape"), spec.get("output_shape")
+    for shape in (src, dst):
+        if (not isinstance(shape, list) or not 1 <= len(shape) <= 32
+                or any(type(dim) is not int or not 0 < dim < 2**63 for dim in shape)):
+            return None
+    shard, full = (dst, src) if scatter else (src, dst)
+    if full != [shard[0] * degree, *shard[1:]]:
+        return None
+    return _bytes(dict(shape=dst, dtype=spec["dtype"]))
+
+
 def _payload(rows, inputs, launch, wait):
+    row = rows[launch]
+    degree = row.get("fsdp_degree")
+    scatter = row["comm_type"] == "fsdp_reduce_scatter"
+    if "fsdp_bucket_spec" in row:
+        return _bucket_bytes(row["fsdp_bucket_spec"], degree, scatter)
     for index in (launch, wait):
         size = _bytes(rows[index])
         if size is not None:
             return size
-    row = rows[launch]
-    degree = row.get("fsdp_degree")
-    if not inputs[launch] or type(degree) is not int or not 0 < degree <= 65536:
+    if len(inputs[launch]) != 1 or type(degree) is not int or not 0 < degree <= 65536:
         return None
     source = inputs[launch][0]
+    if not scatter:
+        param = rows[source]
+        cast = None
+        if param["target"] in ("prims.convert_element_type.default", "aten.contiguous.default"):
+            if len(inputs[source]) != 1:
+                return None
+            if param["target"] == "prims.convert_element_type.default":
+                cast = param
+            param = rows[inputs[source][0]]
+        if param.get("is_param") or "fsdp_degree" in param or "param_name" in param:
+            return _parameter_gather_bytes(row, param, degree, cast)
     size = _bytes(rows[source])
     if size is None and rows[source]["target"] == "aten.contiguous.default" and len(inputs[source]) == 1:
         size = _bytes(rows[inputs[source][0]])
     if size is None:
         return None
-    if row["comm_type"] == "fsdp_reduce_scatter":
+    if scatter:
         return size // degree if size % degree == 0 else None
-    return size * degree
+    return size * degree if size * degree < 2**63 else None
 
 
 def _edges(rows):
@@ -244,7 +294,7 @@ def build(folder: Path) -> dict:
                              unknown_output_sizes=sum(s["output_bytes"] is None for s in lifetimes),
                              potential_read_after_free=len(hazards), hazards=hazards[:4], examples=lifetimes[:6],
                              method="Trace view aliases from waits to readers and explicit frees. Logical output "
-                                    "bytes use shapes and dtype or input and FSDP degree. Earlier launch may "
+                                    "bytes account for dim-0 padding of pre-shard FSDP parameters. Earlier launch may "
                                     "increase live bytes. Missing free is not a leak. No peak HBM estimate."))
 
 

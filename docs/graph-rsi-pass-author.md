@@ -21,9 +21,15 @@ python -m graph_rsi api-multi --write-pass --trust-python --workload-py examples
 | 离线演练 | 默认 `--backend offline`。本地确定性生成器读取实际采样和 FX 图并生成源码，训练器真实执行 |
 | 使用外部 prof | 加 `--prof <单卡采样目录>`，支持 `op_statistic.csv` 或 `kernel_details.csv`。同时保留本地 CPU 采样 |
 | 让真实模型自行设计和编写 | 加 `--backend openai`，按 [API 多 Agent 配置](graph-rsi-api-multi.md) 设置五个参与角色的模型和密钥。会向 API 发送角色输入，包括图结构、采样摘要、代码和反馈，可能产生费用 |
-| 限制实验 | `--max-rounds` 限制提案轮数，默认 4。控制器为独立复测另留两次机会，控制器的时间预算为 1800 秒。`--target-speedup` 默认 1.10 |
+| 限制实验 | `--max-rounds` 限制提案轮数，默认 4。控制器为独立复测另留两次机会，`--budget-s` 默认 1800 秒，包含模型请求。`--target-speedup` 默认 1.10 |
 
-离线生成器实现了两类示范算法，分别是复用重复的纯运算和展开同轴嵌套拼接。它根据采样占比、实际连接、布局和失败反馈生成特定于本图的 Python 文件，不能模拟大模型的开放式设计能力。真实 API 路径通过结构化工具接收模型写出的 Python 程序，既不调用离线生成器，也不要求把新 Pass 注册到 rules。本次对 API 路径使用本地响应替身，验证接口可以提交未注册的源码。
+离线生成器实现了两类示范算法，分别是复用重复的纯运算和展开同轴嵌套拼接。它根据采样占比、实际连接、布局和失败反馈生成特定于本图的 Python 文件，不能模拟大模型的开放式设计能力。真实 API 路径通过结构化工具接收模型写出的 Python 程序，既不调用离线生成器，也不要求把新 Pass 注册到 rules。[真实 API 实验](graph-rsi-multi-validation.md)记录了 GPT-6.3 Astra 怎样修复数值失败、在旧 Pass 上追加新层，以及如何消除离线生成器不支持的连续反转。下方表格保留原始离线生成器的例子，便于比较复测判定。
+
+## 复用历史
+
+加 `--memory runs/cpu-bank`，下个任务沿用同一经验目录并更换 `--out`。只希望召回经验时加 `--no-inherit`。需要使用已登录的 Codex CLI 时改用 `--backend codex`。各角色通过独立的临时进程返回结构化结果，控制器负责 MCP 读写。两种在线方式都会向模型发送角色证据。
+
+每次先对两份原始版本做 A/A 配对校准。两个中位数的差除以较小值不能超过 5%。最多尝试三次，每次重建训练状态，取首次合格的结果。三次都超限就以 `baseline_noise` 结束。候选不能借此重复初筛。
 
 ## 真正的循环
 
@@ -50,11 +56,11 @@ flowchart TD
 3. **验证与独立审查**。Python 将当前父版和 `context_id` 绑定到提案，检查语法、函数入口、常见危险语句、热点和节点，拒绝同一父版上已提交的源码摘要。Reviewer 阅读完整草案和图证据后只能批准或否决。审核通过后重新核对磁盘摘要和父版，再把内存中的同一份字节提交给控制器。否决与源码错误会产生下一轮能读取的反馈。
 4. **接入真实训练器**。[PassPipeline 接口](../graph_rsi/infra/pipeline.py) 只在实验进程内挂接新编译器的首次构图。候选排在原有图优化之后、切图或后端执行之前。按父版继承顺序执行已保留的源码和本轮新增文件。[图审计](../graph_rsi/infra/codepass.py) 检查输入输出、原节点元数据、拓扑、实际改动、二次执行幂等性及必要的调度约束。
 5. **验收训练效果**。以 eager、原图与候选对照。随机种子 1337 和 2026 下，比较 loss、参数梯度、输入梯度和 SGD 更新。每个版本预热 6 步，再交替测 20 步，比较中位步时。分配量使用 CPU profiler 正向自分配字节总数的每步均值，增幅超过 3% 或多分配超过 1024 MiB，任一成立即否决。该值不能代表 NPU 峰值显存。
-6. **更新策略**。每轮数据分成两部分。`previous` 保留框架的失败代码、实际图变化、数值校验和测量，`reflection` 保留改进建议。下一轮以控制器保留的父版为起点，失败候选不会被继承。Skill 在运行中保持固定。没有足够证据时应停止。
+6. **更新策略**。每轮数据分成两部分。`previous` 保留框架的失败代码、实际图变化、数值校验和测量，`reflection` 保留改进建议。下一轮以控制器保留的父版为起点，失败候选不会被继承。基础角色指令在运行中保持固定。另加 `--investigate-prof` 可在[独立方法库](graph-rsi-profiler-loop.md)沉淀验证通过的分析脚本。没有足够证据时应停止。
 
 ## 数值失败怎样变成新源码
 
-可对照查看[第一轮完整源码](../examples/hyperinfrarsi/python/offline/flatten_cat_6_8.py.txt)、[第二轮修订版](../examples/hyperinfrarsi/python/offline/flatten_cat_7_8.py.txt)和[两轮观测与独立复测](../examples/hyperinfrarsi/python/offline/evidence.json)。源码以文本形式保留，供读者复查，实验入口不加载这些文件。
+可对照查看[第一轮完整源码](../examples/hyperinfrarsi/python/offline/flatten_cat_6_8.py.txt)、[第二轮修订版](../examples/hyperinfrarsi/python/offline/flatten_cat_7_8.py.txt)和[两轮观测与独立复测](../examples/hyperinfrarsi/python/offline/evidence.json)。这份早期离线记录与后续双闭环实验来自不同运行。
 
 以下为本地运行 `api-author-verified` 的记录。采样中 `cat` 占算子自耗时 64.28%。FX 图中两个内层拼接都只有一个消费者。
 
@@ -96,4 +102,4 @@ features = cat([left, b, a], dim=1)
 | `experiment/GRAPH_REPORT.md`、`summary.json` | 分别查看训练器台账和包括审查失败在内的角色记录 |
 | `experiment/pass.json`、`experiment/rewrite_000.py` | 有保留候选时导出源码。务必检查 `target_confirmed`，导出不表示已达标 |
 
-运行 `python -m unittest tests.test_multi_author -v` 可检查权限、源码绑定、API 替身、审查否决、篡改、反馈改稿和导入 CSV 的 CPU 端到端流程。缺少 `HP_ROOT` 或训练器依赖时，最后一项会跳过。测试入口见 [test_multi_author.py](../tests/test_multi_author.py)。
+运行 `python -m unittest discover -s tests -p test_multi_author.py -v` 可检查权限、源码绑定、API 替身、审查否决、篡改、反馈改稿和导入 CSV 的 CPU 端到端流程。缺少 `HP_ROOT` 或训练器依赖时，最后一项会跳过。测试入口见 [test_multi_author.py](../tests/test_multi_author.py)。

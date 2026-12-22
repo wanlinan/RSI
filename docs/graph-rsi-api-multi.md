@@ -4,7 +4,7 @@
 
 用一轮显存超限的实验说明这套系统怎么工作。通信开发者想提前取回参数，初筛从 101 ms 降到 95.95 ms，但有一张卡多用了 1536 MiB。Python 拒绝该候选。复盘角色将“缩小预取预算”传给规划者，下一轮换成显存开发者。它把在途上限从 0.25 GiB 降到 0.0625 GiB，重新送审、测量和复测。
 
-以上数字来自本地模拟。默认模式共用原有 [Agent 实验控制器](../graph_rsi/agent/controller.py)，源码模式复用 [HyperParallel 离线控制器](../graph_rsi/infra/campaign.py)。下文介绍[模型配置](#在控制器上配置模型)。
+以上数字来自本地模拟。默认模式共用原有 [Agent 实验控制器](../graph_rsi/agent/controller.py)，源码模式复用 [HyperParallel 离线控制器](../graph_rsi/infra/campaign.py)。指定 `--npu` 后，使用与 `lead` 一致的设备实验控制器。可直接查看[真实 API 验证记录](graph-rsi-multi-validation.md)和[配置步骤](#在控制器上配置模型)。
 
 ## 先离线跑一次
 
@@ -98,19 +98,100 @@ python -m graph_rsi api-multi --scenario transpose --out runs/team-fx --max-roun
 
 ## 在控制器上配置模型
 
-只有显式指定 `--backend openai` 才会发出模型请求。选择支持 Responses API、严格函数调用和无状态推理项传递的模型。通过本机密钥管理工具设置环境变量，不要把密钥写入源码、命令行或 Skill。
+谁执行 `python -m graph_rsi api-multi`，谁负责连接模型。Key 由这个进程读取。若 Windows 控制器通过 SSH 调用 Linux 的训练程序，只需在 Windows 配置。如果把控制器移到 Linux、容器或 CI 作业，就给对应进程注入环境变量。仅执行训练的机器无需模型 Key。
 
-| 配置项 | 优先级从高到低 |
-|---|---|
-| 模型 | `GRAPH_RSI_<ROLE>_MODEL` → `--model` → `OPENAI_MODEL` |
-| 密钥 | `GRAPH_RSI_<ROLE>_API_KEY` → `OPENAI_API_KEY` |
+下面按普通 CPU 一轮、五次角色决策估算。多轮分析、查源码、候选复盘与重试都会改变实际调用次数。
 
-`<ROLE>` 可取 `PROFILER`、`PLANNER`、`COMM`、`MEMORY`、`GRAPH`、`REVIEWER`、`REFLECTION`。例如为审查者设置 `GRAPH_RSI_REVIEWER_MODEL` 和 `GRAPH_RSI_REVIEWER_API_KEY`。如果每个角色都必须使用自己的密钥，可取消全局回退并分别配置。源码模式只启用 profiler、planner、graph、reviewer、reflection。启动时会检查参与角色有无可用设置，不检查各密钥是否互不相同。
+| 决策来源 | 配置方式 | 一轮典型调用 |
+|---|---|---|
+| `--backend offline` | 默认本地确定性策略 | 无在线调用 |
+| `--backend openai` | OpenAI Responses API，使用自己的 Key | 5 个角色各读一次、提交一次，共 10 次请求 |
+| `--backend codex` | 已安装并登录的 Codex CLI，支持当前使用的 `codex exec` 参数 | 5 次独立临时会话，MCP 读写由本地程序完成 |
 
-```sh
-python -m graph_rsi api-multi --backend openai --max-rounds 1 --out runs/team-api
+两种在线方式都会向模型发送角色证据，可能包含计算图、采样摘要、Pass 源码和实验反馈。API 单独计费，请确认数据允许发送。两种方式都不会在调用出错时切换到离线策略。可从 `sessions/<角色>/session.json` 查看模型和已收到的用量。网络异常时，本地记录可能不完整。
+
+Windows PowerShell 可在当前窗口隐藏输入，并让启动的 RSI 进程读取它。
+
+```powershell
+$key = Read-Host "OpenAI API Key" -AsSecureString
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new("", $key).Password
+$env:OPENAI_MODEL = "gpt-6.3-astra"
+[bool]$env:OPENAI_API_KEY
 ```
 
-上面的命令使用真实模型决策，实验侧仍是模拟。若要根据 CPU 训练采样直接生成 Python，先阅读[源码执行边界](graph-rsi-pass-author.md#先复现)。完整一轮通常发出 10 次请求，可能产生费用。发送的内容包括角色 Skill、该角色的近期输出和授权证据。源码模式还会把图结构、性能摘要和代码送给对应角色。异常时不会静默改用离线策略。
+如果已经通过 Windows 用户环境变量保存 Key，旧窗口可运行 `$env:OPENAI_API_KEY = [Environment]::GetEnvironmentVariable("OPENAI_API_KEY", "User")` 重新加载。要持久化默认模型，可执行 `[Environment]::SetEnvironmentVariable("OPENAI_MODEL", "gpt-6.3-astra", "User")`。环境变量可被同一用户的其他进程读取，长期部署请优先使用密钥管理服务。不要把 Key 写入 Git、Skill、启动参数或日志。
 
-`sessions/<角色>/session.json` 汇总已收到的响应数和 API 返回的 token 用量。未收到响应的请求无法在本地确定实际消耗。离线模拟的调用次数不会产生模型费用。
+Linux Bash 可以给当前控制器设置相同的变量。
+
+```bash
+read -rsp 'OpenAI API Key ' OPENAI_API_KEY
+echo
+export OPENAI_API_KEY
+export OPENAI_MODEL=gpt-6.3-astra
+```
+
+| 配置项 | 读取顺序，从左到右 |
+|---|---|
+| API 模型 | `GRAPH_RSI_<ROLE>_MODEL` → `--model` → `OPENAI_MODEL` |
+| API 密钥 | `GRAPH_RSI_<ROLE>_API_KEY` → `OPENAI_API_KEY` |
+| Codex 模型 | `GRAPH_RSI_<ROLE>_MODEL` → `--model` → CLI 默认值 |
+
+例如设置 `GRAPH_RSI_GRAPH_MODEL` 可只改变代码开发角色，其余角色仍用全局模型。可选角色为 `PROFILER`、`PLANNER`、`COMM`、`MEMORY`、`GRAPH`、`REVIEWER`、`REFLECTION`。各角色可以共用一个 Key。支持 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 等支持 Responses 严格工具调用的模型。Key 配置参考 [OpenAI 快速入门](https://developers.openai.com/api/docs/quickstart)。
+
+直连客户端固定访问 `api.openai.com/v1/responses`。需要网络代理时，支持 `HTTPS_PROXY=http://代理主机:端口` 建立 CONNECT 隧道，并尊重 `NO_PROXY`。保持 TLS 校验，不跟随重定向，不打印完整错误体。MCP 进程、CPU 训练进程和 SSH 启动参数都不需要模型凭据。
+
+## 用真实模型跑本地训练
+
+参考[准备训练器环境](graph-rsi-pass-author.md#先复现)配置 `HP_ROOT`。示例会在本机执行生成的 Python，需可信隔离环境。不要把任意外部代码放进经验库。每次用新输出目录。
+
+```sh
+python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pass --trust-python --workload-py examples/hyperinfrarsi/python/concat_readout.py --out runs/cpu-01 --memory runs/cpu-bank --max-rounds 4
+python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pass --trust-python --workload-py examples/hyperinfrarsi/python/concat_readout.py --out runs/cpu-02 --memory runs/cpu-bank --max-rounds 2
+```
+
+[CPU 编排器](../graph_rsi/multi/author.py)让 Profiler、Planner、Graph、Reviewer、Reflection 接力。CPU 不模拟跨卡通信。Graph 直接提交 Python 代码，Reviewer 拒绝后可以根据反馈改写。控制器执行、验收并绑定源码摘要。CPU 训练在本机进行，模型请求仍然需要联网。
+
+### 经验怎么传到下个任务
+
+1. **记下结果。** [经验库](../graph_rsi/multi/bank.py)记录失败类型、梯度字段、位置、分配变化、配对计时、复测状态和简短复盘。角色调用失败时，已写出的实测事实仍然保留，缺失的复盘显示为空。
+2. **决定能否复用。** 负载内容、训练配置、机器、依赖版本、HyperParallel 提交和验收限制决定作用域。相同作用域默认召回最近六条，重复恢复同一层的相同结论只保留最近一条。新任务和旧任务都要指定同一个可信 `--memory`。省略时 CPU 只在本次任务内循环。
+3. **决定能否执行。** 复盘文字不能让源码入选。只有控制器独立复测达标、逐层数值及分配校验通过、源码和回执摘要一致的链可以发布。存量链按初筛与确认加速比中较小者比较。只回放历史前缀不会覆盖完整链。使用 `--no-inherit` 可仅召回经验，关闭自动回放。
+4. **重新实测。** 新任务先跑基线，再将历史 Pass 逐层绑定到新父图并重新执行。恢复失败就停止加载后续层，保留控制器认可的父版。新任务把当前恢复结果交给 Planner 和 Graph，允许在已保留的层上继续写新 Pass。若恢复已达标，就不再消耗模型调用。
+
+`summary.json` 的 `recalled` 是召回的历史，`restoration` 是新任务的逐层复验，`rounds` 是本次新写的提案，`published` 表示是否更新共享库。判断达标应看 `target_confirmed`。用 `--budget-s` 设置总预算，CPU 默认 1800 秒。超时、基线过噪和没有有效测量分别记录为 `time_budget_exhausted`、`baseline_noise` 和 `no_valid_trial`。候选保留或程序正常退出都不能代替复测结论。
+
+## 每一轮怎样利用上一轮的 Prof
+
+新建 NPU 任务加 `--profile-candidates` 即可启用。使用 `--measured-trials 10 --max-rounds 30` 时，目标是完成 10 个有实际图变化的有效计时，允许额外尝试以弥补编译失败等情况。预算耗尽或触发其他停止条件仍会提前结束。旧任务续跑保留原开关和状态机。
+
+1. **先计时，再诊断。** 在已验收的版本上追加一层。用无 Prof 的训练检查稳态步时、吞吐、数值和逐卡显存。图有变化且数值通过时，即使收益不足，也单独采集候选的八卡 Prof。新部署的多 Agent 模式对完成训练、逐卡审计有效但显存增长超标的候选也做独立诊断，维持淘汰决定。真实 OOM、输入或数值不符、缺卡、采样失败时报告证据缺口，不推算缺失值。
+2. **每个候选都经过 Profiler。** 控制器收到初筛回执后进入 `diagnose_candidate`，以该次初筛 ID 配对当时父版。Profiler 看候选源码和假设、两侧共同卡步、最慢卡通信等待、上下游通信组、异步流、热点核以及显存生命周期。它要解释哪一段改善、代价转到哪里、哪些证据与假设相反，再给可证伪的下一步。只有两步采样时，标明方向是否一致。证据不足写 `insufficient`。若候选进入复核，Reflection 还要对照两组 ABBA 判定是否成立。
+3. **按证据修订。** Planner、开发者和 Reviewer 能看到最近三条候选诊断。Planner 可选 `refine`，要求开发者基于一个有潜力的落选末层源码改动一个变量，也可选 `new` 换机制。修订时只把修改后的层接到已验收的父版上。每条分支最多修订两次。数值或显存不合格、无实际改图、缺少采样文件或来源无法核验的候选不能作为修订源码。首次提案还可从同一上级目录下最近的兼容已关闭任务找正向落选样本，检查设备、经验库、父版图指纹、代码和评审回执。
+4. **用实测验收。** Profiler 的建议不能批准发布。低于门槛就保留原父版并写入经验。通过初筛的仍要独立复验，只有复验全部通过才切换父版并重新采集。假如一个候选的重叠率提高了 3 个百分点，整步只快了 0.4%，在 0.5% 门槛下可以继续改它，但下一轮对照仍是已验收版本。
+
+查看 `candidate-evidence-<初筛ID>.json` 和 `candidate-diagnosis-<初筛ID>.json` 可复查前后证据及建议。`campaign.json` 的 `candidate_diagnoses` 保存诊断，修订回执的 `hypothesis.revision_of` 指明参考来源。查看 `api-*/sessions/planner` 里的 `view.candidate_analyses` 及 `result` 能核对下一轮实际收到了哪些诊断，以及为何采用或放弃。诊断与证据会按摘要校验，断线后复用已保存的证据。
+
+## 接入已有的 NPU 实验控制器
+
+[七份设备角色提示词和运行流程](../graph_rsi/README.md#各个-agent-怎么做决定) · [八卡三轮候选实测](graph-rsi-overlap-validation.md) · [CPU 调查和方法库](graph-rsi-profiler-loop.md)
+
+以下是**真机入口**，需具备授权、隔离环境和指定八卡。准备方式见[设备运行说明](graph-rsi-npu-lead.md)。仅验证本地逻辑时运行 `python -m unittest discover -s tests -p "test*multi*.py" -v`。设备测试用模拟模型和传输，不连接 SSH。
+
+```sh
+python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pass --trust-python --npu "$NPU_HOST" --container "$NPU_CONTAINER" --devices "$NPU_DEVICES" --recipe "$NPU_RECIPE" --memory runs/device-bank --max-rounds 4 --out runs/device-01
+```
+
+[通信计算重叠闭环和三轮实验命令](graph-rsi-overlap-design.md)介绍父版定位、梯度归约提前发起、同一目标复盘和自动生成的 `overlap-report.md`。
+
+[设备适配器](../graph_rsi/multi/device.py)复用 `lead.prepare`、`DeviceTools`、设备经验库和最优链。控制器决定何时采样、恢复、试验、复测和收尾。[设备角色说明](../graph_rsi/multi/skills/npu)要求 Profiler 分析采样与关键路径，Planner 在 Comm、Memory、Graph 中选择一个开发者。三者均可提交新源码。Reviewer 通过后才允许回放或试验。Reflection 记录适用条件、机制、结论及边界。候选失败时继续从已验收父版出发。
+
+- CPU 与 NPU 使用不同的经验目录和验收标准。持续任务从 `--memory` 读取设备经验和最佳链。`--inherit-run` 用于已关闭的旧版单轮任务，`--profile-run` 用于兼容的已关闭持续采样任务。
+- 设备任务默认预算为 43200 秒，可用 `--budget-s`、`--max-rounds`、`--measured-trials` 等控制。未设置有效测量目标时，连续 3 次提案被拒会暂停。指定 `--measured-trials` 且还没达到轮数时，允许连续尝试最多 12 次被拒的提案。此限制只用于阻止反复提交无效方案，规划者或开发者仍可提前停止。静态拒绝不计入实测轮数。中断后以同一 `--npu` 和 `--out` 加 `--resume`，保留原始预算，先检查在途任务，避免重复启动。
+- 设备控制器可以读取同一运行目录内预先生成的 `index-<采样编号>.json`，把 rank 0 上的通信窗口分组提供给规划者。按发起节点名查询时，开发者还会收到对应局部子图和输入。索引须匹配父版、采样编号及报告摘要，没有索引时使用常规 MCP 查询。候选可移动范围来自静态依赖，仍需回放和八卡实测。
+- 在首次启动时增加 `--profile-candidates`，会自动拉取本次父版的通信窗口索引，给合规候选增加独立八卡采样。复盘角色拿到实际父版与候选的差异，规划角色看到最近同一父版的诊断变化和反证。内存分析可同时用 `--profile-memory`，两侧开关保持一致。额外采样会增加时间与磁盘占用，未采样的显存和步时决定验收结果。断线续跑无需重传开关。详见[采样与决策](ascend-prof-analysis.md#候选采样与决策)。
+- 新建任务时可以加 `--autonomous-pass`。系统会启用候选采样，要求开发角色阅读当前设备版本的 HyperParallel 源码并提供可核对的引用。它可以直接调用满足条件的 HyperParallel 上游 Pass，或独立写一个新 Pass。使用独立的 `--memory` 目录，以免载入不符合自主模式要求的旧样例。不能同时传旧采样 `--profile-run`。续跑时沿用原任务设置，无需重新传该选项。源码片段会发给模型，使用前需确认外发权限。
+- 角色记录在 `api-<会话编号>/sessions`，最终判断以设备任务自身的实验回执为准。只有目标被确认且经验归档完成才能视为达标。
+
+```sh
+python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pass --trust-python --npu "$NPU_HOST" --out runs/device-01 --resume
+```

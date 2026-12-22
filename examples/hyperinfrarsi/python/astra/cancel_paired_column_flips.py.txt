@@ -1,0 +1,53 @@
+import torch
+
+def rewrite(gm):
+    g = gm.graph
+    a = torch.ops.aten
+    safe = (a.flip.default, a.mm.default, a.t.default, a.sub.Tensor, a.pow.Tensor_Scalar, a.mean.default, a.mul.Tensor, a.mul.Scalar, a.detach.default, a.add.Tensor, a.stack.default, a.sum.default, a.ones_like.default, a.expand.default, a.select.int, a.div.Scalar)
+    for n in g.nodes:
+        if n.op in ('placeholder', 'output'):
+            continue
+        if n.op != 'call_function' or n.target not in safe or n.meta.get('ac_recomputed', False):
+            return None
+
+    def tensor(n, shape, stride, backward):
+        if not isinstance(n, torch.fx.Node):
+            return False
+        if bool(n.meta.get('autograd_backward', False)) != backward or n.meta.get('ac_recomputed', False):
+            return False
+        v = n.meta.get('val')
+        return (isinstance(v, torch.Tensor) and v.layout == torch.strided and v.device.type == 'cpu' and v.dtype == torch.float32 and tuple(v.shape) == shape and tuple(v.stride()) == stride and v.storage_offset() == 0 and not v.is_conj() and not v.is_neg())
+
+    def call(n, target, size):
+        return isinstance(n, torch.fx.Node) and n.op == 'call_function' and n.target == target and len(n.args) == size and not n.kwargs
+
+    def flip(n):
+        return (call(n, a.flip.default, 2) and isinstance(n.args[1], (list, tuple)) and tuple(n.args[1]) == (1,) and tensor(n, (1024, 512), (512, 1), False))
+
+    for last in list(g.nodes):
+        if not flip(last) or len(last.users) != 2:
+            continue
+        first = last.args[0]
+        if not flip(first) or len(first.users) != 1:
+            continue
+        x = first.args[0]
+        if not tensor(x, (1024, 512), (512, 1), False) or x.op != 'placeholder' or len(x.users) != 1:
+            continue
+        f, t = tuple(last.users)
+        if call(f, a.t.default, 1):
+            f, t = t, f
+        if not call(f, a.mm.default, 2) or f.args[0] is not last or not tensor(f, (1024, 1), (1, 1), False):
+            continue
+        if not tensor(f.args[1], (512, 1), (1, 1), False):
+            continue
+        if not call(t, a.t.default, 1) or t.args[0] is not last or len(t.users) != 1 or not tensor(t, (512, 1024), (1, 512), True):
+            continue
+        b = next(iter(t.users))
+        if not call(b, a.mm.default, 2) or b.args[0] is not t or not tensor(b, (512, 1), (1, 1), True):
+            continue
+        if not tensor(b.args[1], (1024, 1), (1, 1), True):
+            continue
+        last.replace_all_uses_with(x)
+        g.erase_node(last)
+        g.erase_node(first)
+    return None

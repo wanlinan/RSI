@@ -145,6 +145,13 @@ def _graph(folder, query, offset):
 
 # Never echo free-form exception messages, source lines, paths, or tensors.
 _ISSUES = {
+    "device_busy": r"has less than 90% free memory",
+    "process_killed": r"SIGKILL|failed \(exitcode: -9\)",
+    "bucket_group_membership": (r"Expected reports for group |Missing or inconsistent communication group "
+                                r"members|Invalid local communication group membership"),
+    "bucket_plan_mismatch": r"Bucket plans disagree for group |Unexpected fused collective layout",
+    "layout_changed": r"Changed layout or training metadata",
+    "missing_tensor": r"Expected a proper Tensor but got None",
     "symbolic_shape_guard": r"GuardOnDataDependentSymNode|Could not guard on data-dependent expression",
     "out_of_memory": r"out of memory|\bOOM\b|memory allocation failed",
     "timeout": r"timed? ?out|timeout",

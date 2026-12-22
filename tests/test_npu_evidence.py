@@ -99,6 +99,15 @@ class NpuEvidenceTest(unittest.TestCase):
         self.assertIn("symbolic_shape_guard", page["items"][0]["issues"])
         self.assertNotIn("u2", json.dumps(page))
 
+    def test_bucket_errors_distinguish_group_from_plan_without_echoing_membership(self):
+        (self.base / "train.log").write_text(
+            "ValueError: Expected reports for group fsdp_private ranks (0, 2, 4, 6)\n"
+            "ValueError: Bucket plans disagree for group fsdp_private\n")
+        page = evidence(self.root, "baseline", "failure")
+        self.assertEqual({k for r in page["items"] for k in r["issues"]},
+                         {"bucket_group_membership", "bucket_plan_mismatch"})
+        self.assertNotIn("private", json.dumps(page))
+
     def test_validation(self):
         for stage in ("../baseline", "preflight/..", "/tmp", "B9", "profile01"):
             with self.assertRaises(ValueError):

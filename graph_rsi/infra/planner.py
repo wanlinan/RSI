@@ -44,6 +44,15 @@ def _receipts(ctl, run, state, workload=None):
             entries = plan["candidate"]["rules"]
             last = entries[-1] if entries else {}
             rows[-1].pop("simulated_mfu")
+            # Keep the raw exception in the local failure receipt. Neither author
+            # nor planner needs file paths or arbitrary exception text.
+            if failure:
+                rows[-1]["detail"] = failure["reason"]
+            if "mismatch" in failure:
+                rows[-1]["mismatch"] = failure["mismatch"]
+            calibration = audit.get("calibration") or failure.get("calibration")
+            if calibration:
+                rows[-1]["calibration"] = calibration
             rows[-1].update(pass_name=last.get("name"), pass_sha256=last.get("sha256"),
                             workspace=plan["workspace"], paired_cpu=source.measures(audit) if audit else None,
                             edits=audit.get("audit", {}).get("edits", []),

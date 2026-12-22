@@ -66,6 +66,7 @@ class ReplayTest(unittest.TestCase):
             res = replay(self.root, src)
         self.assertTrue(res["available"])
         self.assertTrue(res["valid"], res)
+        self.assertEqual(res["affected_launches"], [3])
         self.assertFalse(res["measured"])
         self.assertEqual((res["moved_positions"], res["moved_launches"], res["moved_waits"]), (3, 1, 0))
         self.assertEqual(res["before"]["fsdp_all_gather"]["immediate_wait"], 1)

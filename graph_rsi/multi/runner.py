@@ -3,13 +3,15 @@ from __future__ import annotations
 
 from hashlib import sha256
 from pathlib import Path
+import time
 from types import SimpleNamespace
 from uuid import uuid4
 
 from ..agent import controller
 from ..agent.proposal import resolve
 from ..loop import load, save
-from .client import Responses, turn
+from .client import BudgetExpired, Responses, seconds_left, turn, until
+from .codex_backend import Codex
 from .offline import Offline
 from .server import ROLES
 
@@ -18,13 +20,24 @@ class Team:
     def __init__(self, args):
         self.directory = args.out / "sessions"
         self.sessions = {}
+        self.analysis = None
+        if getattr(args, "investigate_prof", False):
+            from .analysis import Investigation
+            self.analysis = Investigation(args)
+        self.deadline = time.monotonic() + (getattr(args, "budget_s", None) or 1800)
+        device = getattr(args, "npu", None) or getattr(args, "resume", False)
         skills = Path(__file__).parent / "skills"
         for role in ROLES:
-            if args.write_pass and role in ("comm", "memory"):
+            if args.write_pass and not device and role in ("comm", "memory"):
                 continue
-            path = skills / role / "SKILL.md"
+            path = skills / "npu" / f"{role}.md" if device else skills / role / "SKILL.md"
+            if role == "profiler" and self.analysis:
+                path = skills / "profiler-investigation" / "SKILL.md"
             skill = path.read_text(encoding="utf-8")
-            backend = Responses(role, args.model) if args.backend == "openai" else Offline()
+            if args.backend == "offline":
+                backend = Offline()
+            else:
+                backend = {"openai": Responses, "codex": Codex}[args.backend](role, args.model)
             self.sessions[role] = dict(
                 backend=backend, instructions=skill, history=[],
                 log=dict(role=role, session_id=uuid4().hex, model=backend.model,
@@ -43,7 +56,10 @@ class Team:
         log = session["log"]
         folder = self.directory / role
         try:
-            data = turn(session["backend"], role, session["instructions"], session["history"], view, log)
+            with until(self.deadline):
+                seconds_left()
+                data = turn(session["backend"], role, session["instructions"], session["history"], view, log)
+                seconds_left()
             session["history"] = [*session["history"][-2:], data["result"]]
             log["turns"] += 1
             save(folder / f"{index:04}.json", dict(session_id=log["session_id"], view=view, **data))
@@ -114,13 +130,16 @@ def run(args, defaults):
             summary["status"] = experiment(args, team, out, summary)
         else:
             summary["status"] = _experiment(args, defaults, team, out, summary)
+    except BudgetExpired:
+        summary["status"] = "time_budget_exhausted"
     except (Exception, KeyboardInterrupt):
         summary["status"] = "aborted"
         raise
     finally:
         save(out / "summary.json", summary)
     print(f"实验结束，{summary['status']}，详见 {out / 'summary.json'}")
-    return 2 if summary["status"] in ("harness_stopped", "review_rejected") else 0
+    return 2 if summary["status"] in ("harness_stopped", "review_rejected", "time_budget_exhausted",
+                                        "no_valid_trial", "baseline_noise") else 0
 
 
 def _experiment(args, defaults, team, out, summary):

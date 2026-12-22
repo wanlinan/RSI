@@ -155,6 +155,10 @@ def _author(view):
     tried = set(view["attempted"])
     for op, kind, i, j in _find(view):
         rows = view["joint_graph"]
+        diagnosis = view.get("diagnosis", {})
+        if diagnosis.get("hotspot") and (op["name"] != diagnosis["hotspot"]
+                                         or rows[j]["name"] not in diagnosis["nodes"]):
+            continue
         prefix = 0
         previous = view["previous"]
         if (kind == "cat" and previous and previous["failure"] == "numerical_mismatch"

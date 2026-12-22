@@ -3,12 +3,17 @@ import argparse
 import json
 from pathlib import Path
 
-from . import prof_fx, prof_time, prof_query
+from . import prof_collective, prof_critical, prof_fx, prof_liveness, prof_time, prof_query, prof_targets
 
 
 def build(folder):
     folder = Path(folder).resolve(strict=True)
-    return {**prof_time.build(folder), **prof_fx.build(folder)}
+    report = {**prof_time.build(folder), **prof_fx.build(folder)}
+    report["collective_wait"] = prof_collective.build(folder)
+    report["communication_path"] = prof_critical.build(folder, report["rank_imbalance"])
+    report["allocation_pressure"] = prof_liveness.build(folder)
+    report["target_overlap"] = prof_targets.build(folder, report["rank_imbalance"])
+    return report
 
 
 def main():
@@ -17,12 +22,19 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--query", help="bounded JSON query over the summary")
     action.add_argument("--compare", type=Path, help="reference capture, current minus reference")
+    action.add_argument("--causes", action="store_true", help="inspect matched upstream delay evidence and counterexamples")
     args = parser.parse_args()
     report = build(args.folder)
     if args.query is not None:
         report = prof_query.run(report, args.query)
     if args.compare is not None:
-        report = prof_query.compare(report, build(args.compare))
+        from .prof_cause import compare
+        reference = build(args.compare)
+        report = dict(prof_query.compare(report, reference), cross_rank=compare(reference, report))
+        report["available"] = report["available"] or report["cross_rank"]["available"]
+    if args.causes:
+        from .prof_cause import explain
+        report = explain(report)
     print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
 
 

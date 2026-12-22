@@ -19,6 +19,29 @@ SPEC = dict(host="ascend-test", container="train", recipe="/data/project", run="
 
 
 class NpuConnectionTest(TestCase):
+    def test_quiet_interval_restarts_on_busy_or_disconnect(self):
+        now = [0.]
+        readings = [b"free", b"free", b"busy", b"free", link.Disconnected(), *([b"free"] * 5)]
+        with (patch.object(link.time, "time", side_effect=lambda: now[0]),
+              patch.object(link.time, "sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)),
+              patch.object(link, "_ssh", side_effect=readings) as ssh,
+              patch.object(npu_guard, "available", side_effect=lambda v, ids: ids == IDS and v == "free")):
+            self.assertTrue(link.wait_idle(SPEC, 200, 500))
+            self.assertEqual(now[0], 135.)
+            self.assertEqual(ssh.call_count, 10)
+            self.assertTrue(all(c.args[0] == "npu-smi info" for c in ssh.call_args_list))
+
+    def test_quiet_interval_respects_campaign_deadline(self):
+        now = [0.]
+        with (patch.object(link.time, "time", side_effect=lambda: now[0]),
+              patch.object(link.time, "sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)),
+              patch.object(link, "_ssh", return_value=b"free") as ssh,
+              patch.object(npu_guard, "available", return_value=True)):
+            self.assertTrue(link.wait_idle(SPEC, 0, 3))
+            ssh.assert_not_called()
+            self.assertFalse(link.wait_idle(SPEC, 3600, 32))
+            self.assertEqual(now[0], 32.)
+
     def test_smi_column_layout_and_unavailable_devices(self):
         table = "\n".join(f"| {i//2}  Ascend910 | OK | 123.0  38   0 / 0 |\n"
                           f"| {i%2}   {i} | 0000:9F:00.0 | 0   0 / 0  2903 / 65536 |"
@@ -34,6 +57,17 @@ class NpuConnectionTest(TestCase):
         self.assertFalse(npu_guard.available(table + active, IDS))
         self.assertTrue(npu_guard.available(table + active, list(range(8, 16))))
         self.assertFalse(npu_guard.available(table + "\n| 9   1 | 12578 | python | 50 |\n", IDS))
+
+    @patch("graph_rsi.npu_transport.time.sleep")
+    def test_retry_poll_same_token_never_restart(self, sleep):
+        with patch.object(link, "_ssh", side_effect=[link.Disconnected(), b'{"pending":true}']) as ssh:
+            self.assertTrue(link.rpc(SPEC, "poll", token="a" * 32)["pending"])
+            self.assertEqual(ssh.call_args_list[0], ssh.call_args_list[1])
+        with patch.object(link, "_ssh", side_effect=link.Disconnected()) as ssh:
+            with self.assertRaises(link.Disconnected):
+                link.rpc(SPEC, "start", token="a" * 32, request={})
+            ssh.assert_called_once()
+        sleep.assert_called_once()
 
     def test_no_command_or_path_from_model(self):
         for field, value in [("recipe", "/foo; bar"), ("recipe", "relative"), ("recipe", "/../x"),

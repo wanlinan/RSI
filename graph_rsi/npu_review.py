@@ -2,6 +2,8 @@
 import ast
 import builtins
 from io import BytesIO
+import math
+import re
 from tokenize import detect_encoding
 
 
@@ -31,6 +33,14 @@ _OTHER = {"operator": {"getitem", "add", "sub", "mul", "truediv", "floordiv", "n
 _PRIVATE_ATEN = {"_to_copy", "_softmax", "_log_softmax", "_softmax_backward_data",
                  "_log_softmax_backward_data", "_unsafe_view", "_reshape_alias"}
 _RESERVED = (set(vars(builtins)) - _BUILTINS) | _IMPORTS | set(_FROM.values())
+
+
+def python_api():
+    """Project the reviewer's actual module-specific allowlists to both model roles."""
+    return dict(members=sorted(_MEMBERS), builtins=sorted(_BUILTINS),
+                torch=sorted(_TORCH | {"ops", "fx", "_ops"}), allowed_from=dict(_FROM),
+                modules={name: sorted(items) for name, items in _OTHER.items()},
+                fx=["Node", "GraphModule", "map_arg"], private_aten=sorted(_PRIVATE_ATEN))
 
 
 def _fail(node, message):
@@ -76,6 +86,61 @@ def _aten_names(nodes):
                     yield name.id, name
 
 
+def hp_request(tree: ast.Module) -> dict | None:
+    """Recognize only an entire literal upstream request. Never import the target."""
+    if not any(isinstance(n, (ast.Import, ast.ImportFrom)) and (
+            isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "hyper_parallel"
+            or isinstance(n, ast.Import) and any(a.name.split(".")[0] == "hyper_parallel" for a in n.names))
+            for n in ast.walk(tree)):
+        return None
+    invalid = ValueError("上游调用只允许直接导入一个公开 Pass 类和 PassConfig，并在 rewrite(gm) 中使用标量字面量配置")
+    if len(tree.body) != 3:
+        raise invalid
+    imports, fn = tree.body[:2], tree.body[2]
+    module = name = None
+    for stmt in imports:
+        if (not isinstance(stmt, ast.ImportFrom) or stmt.level or len(stmt.names) != 1
+                or stmt.names[0].asname or not stmt.module):
+            raise invalid
+        symbol = stmt.names[0].name
+        if stmt.module == "hyper_parallel.compile.pass_config" and symbol == "PassConfig":
+            continue
+        if (module or not re.fullmatch(r"hyper_parallel\.compile\.passes(?:\.[A-Za-z][A-Za-z0-9_]*)+", stmt.module)
+                or not re.fullmatch(r"[A-Z][A-Za-z0-9_]*Pass", symbol)):
+            raise invalid
+        module, name = stmt.module, symbol
+    if not module or not isinstance(fn, ast.FunctionDef) or len(fn.body) != 1:
+        raise invalid
+    body = fn.body[0]
+    if not isinstance(body, (ast.Expr, ast.Return)) or not isinstance(body.value, ast.Call):
+        raise invalid
+    call = body.value
+    if len(call.args) != 2 or not isinstance(call.args[1], ast.Call):
+        raise invalid
+    config = {}
+    for kw in call.args[1].keywords:
+        if not kw.arg or kw.arg.startswith("_") or kw.arg in config:
+            raise invalid
+        value = kw.value
+        if isinstance(value, ast.UnaryOp) and isinstance(value.op, (ast.USub, ast.UAdd)):
+            if not isinstance(value.operand, ast.Constant) or type(value.operand.value) not in (int, float):
+                raise invalid
+        elif not isinstance(value, ast.Constant) or type(value.value) not in (bool, int, float, str, type(None)):
+            raise invalid
+        scalar = ast.literal_eval(value)
+        if type(scalar) is float and not math.isfinite(scalar):
+            raise invalid
+        config[kw.arg] = scalar
+    # Compare the whole function, including signature, annotations, decorators,
+    # both constructors and call order. Only validated keyword nodes can vary.
+    prefix = "return " if isinstance(body, ast.Return) else ""
+    expected = ast.parse(f"def rewrite(gm): {prefix}{name}().run(gm, PassConfig())").body[0]
+    expected.body[0].value.args[1].keywords = call.args[1].keywords
+    if ast.dump(fn) != ast.dump(expected):
+        raise invalid
+    return dict(module=module, name=name, config=config)
+
+
 def review(raw: bytes) -> None:
     """Reject unsupported source without importing torch or running the proposed code."""
     if not isinstance(raw, bytes) or not 0 < len(raw) <= 256 * 1024:
@@ -92,6 +157,12 @@ def review(raw: bytes) -> None:
         compile(tree, "<npu-pass>", "exec", dont_inherit=True)
     except (SyntaxError, UnicodeError, RecursionError, OverflowError) as exc:
         raise ValueError("Pass 源码编码、语法或嵌套层数无效") from exc
+
+    # A native communication layer must be a single literal, audited request.
+    # Never grant the native import to arbitrary generated Python.
+    from .comm_pass import request
+    if hp_request(tree) is not None or request(tree) is not None:
+        return
 
     functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "rewrite"]
     if len(functions) != 1:
@@ -149,3 +220,107 @@ def review(raw: bytes) -> None:
                     and not (isinstance(annotation, ast.Attribute) and ast.unparse(annotation) in
                              {"torch.fx.GraphModule", "torch.fx.Node", "torch.Tensor", "torch.dtype"})):
                 _fail(n, "不支持可执行的注解")
+
+
+_FX_EDITS = frozenset({
+    "call_function", "erase_node", "replace_input_with", "replace_all_uses_with",
+    "update_arg", "update_kwarg", "prepend", "append",
+})
+
+
+def _body(function):
+    """Ignore unused helper bodies, literal dead branches and text after an exit."""
+    todo = [function.body]
+    while todo:
+        block = todo.pop()
+        for node in block:
+            if not isinstance(node, ast.AST):
+                continue
+            if isinstance(node, ast.FunctionDef):
+                continue
+            if isinstance(node, (ast.If, ast.IfExp)) and isinstance(node.test, ast.Constant):
+                kept = node.body if node.test.value else node.orelse
+                todo.append(kept if isinstance(kept, list) else [kept])
+                continue
+            yield node
+            todo.extend([child] if isinstance(child, ast.AST) else child
+                        for _, child in ast.iter_fields(node) if isinstance(child, (ast.AST, list)))
+            if isinstance(node, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                break
+
+
+def _writes_graph(nodes):
+    # FX Node.append and Python list.append share a name. Bookkeeping in
+    # an otherwise read-only traversal is not evidence of an authored edit.
+    containers = (ast.List, ast.ListComp, ast.Dict, ast.DictComp, ast.Set, ast.SetComp)
+    local = {t.id for n in nodes if isinstance(n, ast.Assign)
+             and (isinstance(n.value, containers)
+                  or (isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name)
+                      and n.value.func.id in {"list", "sorted", "set", "dict"}))
+             for t in n.targets if isinstance(t, ast.Name)}
+    for n in nodes:
+        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+            for target in targets:
+                if n.value is None or (not isinstance(n, ast.AugAssign)
+                                       and ast.unparse(n.value) == ast.unparse(target)):
+                    continue
+                if any(isinstance(t, ast.Attribute) and isinstance(t.ctx, ast.Store)
+                       and t.attr in {"args", "kwargs", "target"} for t in ast.walk(target)):
+                    return True
+        if not isinstance(n, ast.Call) or not isinstance(n.func, ast.Attribute) or n.func.attr not in _FX_EDITS:
+            continue
+        obj = n.func.value
+        if n.func.attr == "append" and (isinstance(obj, containers)
+                                       or (isinstance(obj, ast.Name) and obj.id in local)):
+            continue
+        if n.func.attr in ("prepend", "append", "replace_all_uses_with") and n.args:
+            other = n.args[0]
+            if ast.unparse(obj) == ast.unparse(other):
+                continue
+            if (isinstance(other, ast.Attribute) and ast.unparse(obj) == ast.unparse(other.value)
+                    and (n.func.attr, other.attr) in {("append", "next"), ("prepend", "prev")}):
+                continue
+        if n.func.attr == "replace_input_with" and len(n.args) == 2:
+            if ast.unparse(n.args[0]) == ast.unparse(n.args[1]):
+                continue
+        return True
+    return False
+
+
+def review_authored(raw: bytes) -> None:
+    """Require a single authored layer or a literal request to a trusted HP class.
+
+    This static check requires reachable FX edits. Only replay or live preflight
+    can establish a real effect, idempotence and safety on a particular graph.
+    """
+    from .npu_chain import _MARKER
+    if isinstance(raw, bytes) and raw.startswith(_MARKER.encode()):
+        raise ValueError("自主候选只接受一层独立源码")
+    review(raw)
+    tree = ast.parse(raw.decode("utf-8-sig"))
+    if hp_request(tree) is not None:
+        return
+    functions = {}
+    for node in ast.walk(tree):
+        # Legacy review permits a literal native request. New layers never do.
+        if isinstance(node, ast.ImportFrom) and node.module not in _FROM:
+            _fail(node, "自主候选不能导入现成优化实现")
+        if isinstance(node, ast.FunctionDef):
+            functions.setdefault(node.name, []).append(node)
+    pending = [next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "rewrite")]
+    seen = set()
+    reads_graph = writes_graph = False
+    while pending:
+        fn = pending.pop()
+        if fn in seen:
+            continue
+        seen.add(fn)
+        nodes = list(_body(fn))
+        reads_graph |= any(isinstance(n, ast.Attribute) and n.attr == "graph" for n in nodes)
+        writes_graph |= _writes_graph(nodes)
+        for n in nodes:
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name):
+                pending.extend(functions.get(n.func.id, ()))
+    if not reads_graph or not writes_graph:
+        raise ValueError("自主候选须由 rewrite 或其调用的本地函数实际编写 FX 图修改逻辑")
