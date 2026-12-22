@@ -5,7 +5,7 @@ from pathlib import Path
 from statistics import median
 from unittest import TestCase, skipUnless
 
-from graph_rsi.infra.codebench import observe
+from graph_rsi.backends.cpu.codebench import observe
 
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/hyperinfrarsi/python"

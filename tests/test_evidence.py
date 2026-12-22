@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 import unittest
 
-from graph_rsi.evidence import graph_summary
+from graph_rsi.tools.graph.evidence import graph_summary
 
 try:
     import torch

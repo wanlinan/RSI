@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi.npu_memory import commit, history
+from graph_rsi.memory.experience import commit, history
 
 
 SCOPE = "a" * 64
@@ -48,7 +48,7 @@ class DeviceMemoryTest(TestCase):
     def test_idempotent_retries_and_another_task_deduplicate_claims(self):
         first = commit(self.root, SCOPE, [FAILED], [note(FAILED), note(FAILED)])
         self.assertEqual(len(first), 1)
-        with patch("graph_rsi.npu_memory.os.replace") as replace:
+        with patch("graph_rsi.experiment.records.os.replace") as replace:
             self.assertEqual(commit(self.root, SCOPE, [FAILED], [note(FAILED)]), first)
             duplicate = note(DISCARD, claim=first[0]["claim"] + "。")
             self.assertEqual(commit(self.root, SCOPE, [DISCARD], [duplicate]), first)
@@ -96,7 +96,7 @@ class DeviceMemoryTest(TestCase):
 
     def test_write_failure_preserves_previous_data_and_tampering_is_detected(self):
         rows = commit(self.root, SCOPE, [ACCEPT], [note(ACCEPT)])
-        with patch("graph_rsi.npu_memory.os.replace", side_effect=OSError), self.assertRaises(OSError):
+        with patch("graph_rsi.experiment.records.os.replace", side_effect=OSError), self.assertRaises(OSError):
             commit(self.root, SCOPE, [FAILED], [note(FAILED)])
         self.assertEqual(history(self.root, SCOPE), rows)
         path, = self.root.rglob("*.json")

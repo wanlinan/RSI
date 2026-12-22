@@ -11,8 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from graph_rsi.loop import save
-from graph_rsi.multi import hp_reader
+from graph_rsi.experiment.records import save
+from graph_rsi.tools import hp_reader
 
 
 @unittest.skipUnless(shutil.which("git"), "Git is needed for HyperParallel source evidence")
@@ -100,7 +100,7 @@ class SourceBrowserTest(unittest.TestCase):
     def test_rpc_reads_only_bound_revision_and_checks_seal(self):
         if sys.platform == "win32":
             self.enterContext(patch.dict(sys.modules, {"fcntl": Mock()}))
-        remote = importlib.import_module("graph_rsi.npu_remote")
+        remote = importlib.import_module("graph_rsi.backends.npu.remote")
         self.enterContext(patch.object(remote, "HERE", self.here))
         self.enterContext(patch.dict(os.environ, HP_ROOT=str(self.hp)))
         save(self.here / "binding.json", dict(sources={}, identity=dict(hp=self.rev)))

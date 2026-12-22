@@ -2,7 +2,7 @@
 
 > 本文介绍早期的规则合成与模拟验收。需要让 Agent 从采样直接编写新的 Python 图优化算法，请看[自主编写 Pass 与训练器实测](graph-rsi-python.md)。
 
-[工具说明](../graph_rsi/README.md) · [源码分析与接入方案](hyperinfrarsi.md) · [Codex 工作流](../.agents/skills/graph-rsi/references/hyperinfra.md) · [实验代码](../graph_rsi/infra/)
+[工具说明](../graph_rsi/README.md) · [源码分析与接入方案](hyperinfrarsi.md) · [Codex 工作流](../.agents/skills/graph-rsi/references/hyperinfra.md) · [实验代码](../graph_rsi/backends/cpu/)
 
 假设性能采样显示大量时间花在类型转换上。哪些转换能删？删完有没有改掉梯度？如果同一项优化显存超限，下一轮还会重试吗？
 
@@ -45,12 +45,12 @@ flowchart TD
 | 谁负责 | 做了什么 |
 | --- | --- |
 | [HyperInfraRSI 控制器](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/.agent/skills/mfu-riser/scripts/mfu_riser.py) | 直接加载上游 `initialize`、`run_trial`、`status`、`recover` 和 `report`，管理预算、当前最佳、晋级、复测与台账。旧 `agent-step` 不参与这一轮判定 |
-| [Codex Skill](../.agents/skills/graph-rsi/SKILL.md) 与 [规划器](../graph_rsi/infra/planner.py) | 把最佳图、当前采样、以前失败的改写、可用规则和剩余预算放进 `graph_context.json`。Agent 提出可证伪的假设，或让 Python 自动提案 |
-| [规则合成](../graph_rsi/infra/fx.py) 与 [插入位置](../graph_rsi/infra/pipeline.py) | 从实际 FX 算子链推导更短的等价写法，生成内容 ID，构造 `SynthesizedPass`。在原生调度之后、流水线切分和终端后端之前插入。进程退出前还原钩子 |
-| [执行与验收](../graph_rsi/infra/adapter.py) | 五个阶段分别负责预检、基准、采样、验证、清理。预检在独立进程完成 CPU 计算与分开的计时和采样。后续阶段生成模拟台账，核对原始记录、工作量、各卡数据与证据摘要 |
-| [经验适配](../graph_rsi/infra/learning.py) 和[上游经验模块](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/.agent/scripts/rsi_learning.py) | 从上游台账读出成功和失败的全部事件，逐项绑定证据。调用上游 `synchronize` 去重、写入独立的 Skill 和经验注册表。下个任务重新读取，不修改原仓库或模型权重 |
+| [Codex Skill](../.agents/skills/graph-rsi/SKILL.md) 与 [规划器](../graph_rsi/backends/cpu/planner.py) | 把最佳图、当前采样、以前失败的改写、可用规则和剩余预算放进 `graph_context.json`。Agent 提出可证伪的假设，或让 Python 自动提案 |
+| [规则合成](../graph_rsi/backends/cpu/fx.py) 与 [插入位置](../graph_rsi/tools/graph/pipeline.py) | 从实际 FX 算子链推导更短的等价写法，生成内容 ID，构造 `SynthesizedPass`。在原生调度之后、流水线切分和终端后端之前插入。进程退出前还原钩子 |
+| [执行与验收](../graph_rsi/backends/cpu/adapter.py) | 五个阶段分别负责预检、基准、采样、验证、清理。预检在独立进程完成 CPU 计算与分开的计时和采样。后续阶段生成模拟台账，核对原始记录、工作量、各卡数据与证据摘要 |
+| [经验适配](../graph_rsi/backends/cpu/learning.py) 和[上游经验模块](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/.agent/scripts/rsi_learning.py) | 从上游台账读出成功和失败的全部事件，逐项绑定证据。调用上游 `synchronize` 去重、写入独立的 Skill 和经验注册表。下个任务重新读取，不修改原仓库或模型权重 |
 
-[入口](../graph_rsi/infra/upstream.py)核对上游 Git 版本和相关目录，适配 Windows 单进程锁和超时，给实验凭据补充摘要和模拟标志。只对可信的干净工作区和自己的运行目录执行。摘要用于发现错用或改动，不能隔离有本地写权限的代码。
+[入口](../graph_rsi/backends/cpu/upstream.py)核对上游 Git 版本和相关目录，适配 Windows 单进程锁和超时，给实验凭据补充摘要和模拟标志。只对可信的干净工作区和自己的运行目录执行。摘要用于发现错用或改动，不能隔离有本地写权限的代码。
 
 ## 自己跑一遍
 
@@ -72,7 +72,7 @@ python -m graph_rsi infra run --hp ../hp-infra --trainer --out runs/cast --memor
 ```
 
 - `--out` 每次用新目录。`--memory` 第一次传空目录或新路径，之后可以共用。省略时只在当前任务下存经验。独立经验库适合串行复用。
-- `--trainer` 增加训练器验证和采样。省略时仍会跑真实 [GraphCompiler](../graph_rsi/infra/native.py) 和独立 FX 对照。`--stress-memory` 专门注入大工作区反例，正常搜索默认用小工作区。
+- `--trainer` 增加训练器验证和采样。省略时仍会跑真实 [GraphCompiler](../graph_rsi/backends/cpu/native.py) 和独立 FX 对照。`--stress-memory` 专门注入大工作区反例，正常搜索默认用小工作区。
 - `--prof` 接收一张卡的 `op_statistic.csv`、`kernel_details.csv` 或对应导出目录。CSV 提供算子时间占比，不能还原模型依赖。`--graph` 描述小模型的两条输入链。缺省用内置图。外部热点、训练器图和编译器图都支持时才会试。
 - `--target-mfu 33` 表示模拟目标 33%。`--max-trials 5` 表示基线后最多再执行五次，失败和复测都计数。`--budget-s 900` 是默认秒数。没有达到目标也要复盘。
 
@@ -152,7 +152,7 @@ python -m graph_rsi infra finalize --hp ../hp-infra --out runs/agent --lessons r
 
 ## 验证边界
 
-**哪些是实际执行的？** [训练器适配](../graph_rsi/infra/trainer.py)使用真实的 [TextTrainer.train_step](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/hyper_parallel/trainer/text_trainer.py#L302-L358) 和 BaseTrainer 的图模式分支。用一个参数的小模型、合成批次和 CPU 同步替代分布式环境初始化，关闭 FSDP、流水线、重叠和设备后端。原图和改写图各自与 eager 对照两次更新，另采样两步。独立 FX 检查还比较输入梯度与带符号的零。示例环境的 PyTorch 会提示缺少 `torch.compiler._patch_engine_backward`，这些用例的对照均已通过，更复杂的反向图仍须重验。
+**哪些是实际执行的？** [训练器适配](../graph_rsi/backends/cpu/trainer.py)使用真实的 [TextTrainer.train_step](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/hyper_parallel/trainer/text_trainer.py#L302-L358) 和 BaseTrainer 的图模式分支。用一个参数的小模型、合成批次和 CPU 同步替代分布式环境初始化，关闭 FSDP、流水线、重叠和设备后端。原图和改写图各自与 eager 对照两次更新，另采样两步。独立 FX 检查还比较输入梯度与带符号的零。示例环境的 PyTorch 会提示缺少 `torch.compiler._patch_engine_backward`，这些用例的对照均已通过，更复杂的反向图仍须重验。
 
 **能设计多广的 Pass？** 目前在连续、单消费者、已知布局的链内生成新规则。支持 2 到 8 个 `neg`、`abs`、`relu` 的组合，枚举更短的子序列，核对有限浮点输入为负数、负零、正零、正数时的值和反向梯度。Cast 仅考虑前向 FP16 严格升精度再返回的精确路径。FP32 先降到 FP16 再转回会损失信息，不能删。遇到未知布局、额外消费者、别名风险或通信边界就跳过。提案不能执行任意 Python。新算子族、通信调度和组合融合仍需添加匹配、证明与测试，再开新基线。
 

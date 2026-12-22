@@ -132,6 +132,8 @@ AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一�
 
 ## Graph RSI 多 Agent 如何改进训练图
 
+**想读源码，可以沿着一轮实验往下看。** 从[主循环](graph_rsi/controller.py)进入[角色会话](graph_rsi/agents/team.py)，再看[实验调度](graph_rsi/experiment/scheduler.py)和[经验库](graph_rsi/memory/experience.py)。[源码导读](docs/graph-rsi-code-map.md)用一轮未能晋级的八卡实验串起这几步。
+
 一次真实的 CPU 实验中，Graph Agent 发现三个张量拼接可以合并。第一版代码算出的输入梯度与参考值有微小差异，Python 拒绝了它。下一轮，Graph Agent 收到失败记录，保留了一条分支，只合并另一条。第二版的损失、梯度和参数更新都与参考值一致，**性能复测仍有波动**。这是理解这个项目的好起点。
 
 **想知道某个 Agent 究竟看到了什么？** [Graph RSI 手册](graph_rsi/README.md#各个-agent-怎么做决定)逐个链接到七份 NPU 提示词，说明谁能查源码、谁能送测，以及失败原因如何传回下一轮。
@@ -179,17 +181,17 @@ flowchart TD
 
 | 角色与 Skill | 允许读取的证据 | MCP 工具及允许提交的内容 |
 |---|---|---|
-| [Profiler](graph_rsi/multi/skills/profiler/SKILL.md) | 算子耗时、通信占比、FX 匹配位置或联合图 | `read_profiler`、`submit_profiler` 提交瓶颈与证据 |
-| [Planner](graph_rsi/multi/skills/planner/SKILL.md) | 诊断、上轮测量、复盘建议、剩余轮次 | `read_planner`、`submit_planner` 选择开发者或停止 |
-| [Comm](graph_rsi/multi/skills/comm/SKILL.md) | 父版配置、通信占比与可用动作 | `read_comm`、`submit_comm` 选择参数预取、归约重叠或分桶 |
-| [Memory](graph_rsi/multi/skills/memory/SKILL.md) | 父版、上轮显存增量与上限 | `read_memory`、`submit_memory` 选择更小的在途预取预算 |
-| [Graph](graph_rsi/multi/skills/graph/SKILL.md) | 热点、图依赖、布局、父版及已有的失败证据 | `read_graph`、`submit_graph` 在模拟中选配置，CPU 源码模式下独有提交 Python Pass 的权限 |
-| [Reviewer](graph_rsi/multi/skills/reviewer/SKILL.md) | 提案、图证据、约束，源码模式还可看完整代码和摘要 | `read_reviewer`、`submit_reviewer` 只能批准送测或否决并解释原因 |
-| [Reflection](graph_rsi/multi/skills/reflection/SKILL.md) | 实际改图、数值、内存、初筛及复测记录，或被拒绝的原因 | `read_reflection`、`submit_reflection` 提交经验和下一步建议 |
+| [Profiler](graph_rsi/agents/skills/profiler/SKILL.md) | 算子耗时、通信占比、FX 匹配位置或联合图 | `read_profiler`、`submit_profiler` 提交瓶颈与证据 |
+| [Planner](graph_rsi/agents/skills/planner/SKILL.md) | 诊断、上轮测量、复盘建议、剩余轮次 | `read_planner`、`submit_planner` 选择开发者或停止 |
+| [Comm](graph_rsi/agents/skills/comm/SKILL.md) | 父版配置、通信占比与可用动作 | `read_comm`、`submit_comm` 选择参数预取、归约重叠或分桶 |
+| [Memory](graph_rsi/agents/skills/memory/SKILL.md) | 父版、上轮显存增量与上限 | `read_memory`、`submit_memory` 选择更小的在途预取预算 |
+| [Graph](graph_rsi/agents/skills/graph/SKILL.md) | 热点、图依赖、布局、父版及已有的失败证据 | `read_graph`、`submit_graph` 在模拟中选配置，CPU 源码模式下独有提交 Python Pass 的权限 |
+| [Reviewer](graph_rsi/agents/skills/reviewer/SKILL.md) | 提案、图证据、约束，源码模式还可看完整代码和摘要 | `read_reviewer`、`submit_reviewer` 只能批准送测或否决并解释原因 |
+| [Reflection](graph_rsi/agents/skills/reflection/SKILL.md) | 实际改图、数值、内存、初筛及复测记录，或被拒绝的原因 | `read_reflection`、`submit_reflection` 提交经验和下一步建议 |
 
-[编排器](graph_rsi/multi/runner.py) 给每个角色独立的会话 ID、Skill、最近三次本角色输出和记录目录。跨角色只传递分配给它的证据。每次执行角色都启动一个新的 [MCP 进程](graph_rsi/multi/server.py)，服务端核对角色、函数、字段、取值和顺序，只允许先读一次再提交一次。角色不能通过 MCP 直接启动训练、修改门槛或判定自己的方案通过。
+[编排器](graph_rsi/agents/team.py) 给每个角色独立的会话 ID、Skill、最近三次本角色输出和记录目录。跨角色只传递分配给它的证据。每次执行角色都启动一个新的 [MCP 进程](graph_rsi/agents/server.py)，服务端核对角色、函数、字段、取值和顺序，只允许先读一次再提交一次。角色不能通过 MCP 直接启动训练、修改门槛或判定自己的方案通过。
 
-**API Key 管模型访问，MCP 管工具权限。** [API 客户端](graph_rsi/multi/client.py) 支持共享 `OPENAI_MODEL`、`OPENAI_API_KEY`，也可用 `GRAPH_RSI_GRAPH_MODEL`、`GRAPH_RSI_REVIEWER_API_KEY` 等变量为单个角色覆盖设置。独立密钥方便分别管理用量，角色隔离由编排器和服务端执行。用量见 `sessions/<角色>/session.json`。
+**API Key 管模型访问，MCP 管工具权限。** [API 客户端](graph_rsi/agents/client.py) 支持共享 `OPENAI_MODEL`、`OPENAI_API_KEY`，也可用 `GRAPH_RSI_GRAPH_MODEL`、`GRAPH_RSI_REVIEWER_API_KEY` 等变量为单个角色覆盖设置。独立密钥方便分别管理用量，角色隔离由编排器和服务端执行。用量见 `sessions/<角色>/session.json`。
 
 ### 从 CPU prof 到新 Pass
 
@@ -198,9 +200,9 @@ Pass 是一段在编译阶段改写计算图的程序。性能采样（prof）�
 1. **读取父版**。Python 运行 HyperParallel 的 `TextTrainer.train_step`，在计时窗口外采集热点和 FX 图。可加 `--prof <单卡导出目录>` 提供 Ascend 采样线索。Profiler 将耗时与图中的实际节点对应起来。
 2. **编写候选**。Planner 给出待验证的目标。Graph Agent 结合自己的旧稿、失败记录和建议，提交热点、节点、等价性依据、预期收益、否定条件及完整源码。缺少依据时可以停止。
 3. **检查与审查**。Python 校验语法、热点、节点、重复提案和父版。Reviewer 检查别名、读写、前反向、重计算及通信边界。送测前再次核对源码 SHA-256 与上下文，防止审查后被替换。源码被拒可按反馈改稿。
-4. **接入训练器**。Python 将候选插入 [HyperParallel PassPipeline](graph_rsi/infra/pipeline.py)，在原有优化之后、切图或后端执行之前运行。检查图结构、接口、是否真正修改了图，以及重复执行能否保持不变。
-5. **独立验收**。[CPU 验证程序](graph_rsi/infra/codebench.py) 比较 eager、原图和候选的损失、参数梯度、输入梯度及 SGD 更新。通过后每版预热 6 步，交替测量各 20 步，比较中位步时和每步分配量。达到目标才启动独立复测。
-6. **反馈下一轮**。[源码编排器](graph_rsi/multi/author.py) 把验收记录作为 `previous`、复盘建议作为 `reflection` 传给下一轮。失败方案不被继承。查看 `draft-0001/feedback.json`、`sessions/graph/0002.json` 和 `draft-0002/draft.py` 可以追踪修订过程。
+4. **接入训练器**。Python 将候选插入 [HyperParallel PassPipeline](graph_rsi/tools/graph/pipeline.py)，在原有优化之后、切图或后端执行之前运行。检查图结构、接口、是否真正修改了图，以及重复执行能否保持不变。
+5. **独立验收**。[CPU 验证程序](graph_rsi/backends/cpu/codebench.py) 比较 eager、原图和候选的损失、参数梯度、输入梯度及 SGD 更新。通过后每版预热 6 步，交替测量各 20 步，比较中位步时和每步分配量。达到目标才启动独立复测。
+6. **反馈下一轮**。[源码编排器](graph_rsi/backends/cpu/authoring.py) 把验收记录作为 `previous`、复盘建议作为 `reflection` 传给下一轮。失败方案不被继承。查看 `draft-0001/feedback.json`、`sessions/graph/0002.json` 和 `draft-0002/draft.py` 可以追踪修订过程。
 
 ### 两次早期离线验证的结果
 
@@ -237,6 +239,6 @@ Pass 是一段在编译阶段改写计算图的程序。性能采样（prof）�
 python -m graph_rsi api-multi --write-pass --trust-python --workload-py examples/hyperinfrarsi/python/concat_readout.py --out runs/team-cat --max-rounds 3
 ```
 
-默认的 [离线生成器](graph_rsi/multi/synthesis.py) 根据图和反馈演示重复计算复用与拼接展开。要看真实模型在 CPU 上怎样修订源码，可阅读[模型实验与复现限制](docs/graph-rsi-multi-validation.md)。显式选择 `--backend openai` 或 `--backend codex` 会将角色获准查看的证据和源码交给模型服务，可能产生费用。
+默认的 [离线生成器](graph_rsi/backends/simulation/synthesis.py) 根据图和反馈演示重复计算复用与拼接展开。要看真实模型在 CPU 上怎样修订源码，可阅读[模型实验与复现限制](docs/graph-rsi-multi-validation.md)。显式选择 `--backend openai` 或 `--backend codex` 会将角色获准查看的证据和源码交给模型服务，可能产生费用。
 
 可用 `python -m unittest discover -s tests -p "test*multi*.py" -v` 核对角色隔离、反馈改稿和 Skill 复用。缺少训练依赖时，部分 CPU 测试会跳过。详见 [API 与权限配置](docs/graph-rsi-api-multi.md) 和 [Pass 编写、验证与复盘](docs/graph-rsi-pass-author.md)。

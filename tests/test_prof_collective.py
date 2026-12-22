@@ -6,7 +6,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from graph_rsi.prof_collective import build
+from graph_rsi.tools.profiler.collective import build
 
 
 def _event(wait, transit=1.5):

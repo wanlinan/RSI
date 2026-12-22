@@ -1,6 +1,6 @@
 """Parent-bound profiler interfaces with the real controller and a synthetic transport."""
 from unittest import TestCase
-from graph_rsi.loop import load, save
+from graph_rsi.experiment.records import load, save
 
 if __package__:
     from . import test_prof_lead as fixture, test_prof_cause

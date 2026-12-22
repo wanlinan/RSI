@@ -11,10 +11,10 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from examples.hyperinfrarsi.dsv41 import experiment
-from graph_rsi import npu_job as job
-from graph_rsi.loop import load
-from graph_rsi.prof_time import build
+from graph_rsi.backends.npu import experiment
+from graph_rsi.backends.npu import job
+from graph_rsi.experiment.records import load
+from graph_rsi.tools.profiler.time import build
 
 
 class ProfileRanksTest(TestCase):

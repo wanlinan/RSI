@@ -8,9 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 
-from graph_rsi.__main__ import cli
-from graph_rsi.infra import fx, planner
-from graph_rsi.loop import load, save
+from graph_rsi.main import cli
+from graph_rsi.backends.cpu import fx, planner
+from graph_rsi.experiment.records import load, save
 
 
 class PlanRestrictions(TestCase):

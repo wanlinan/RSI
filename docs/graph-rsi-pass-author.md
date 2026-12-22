@@ -2,11 +2,11 @@
 
 假设 CPU 采样里 `cat` 占了六成算子时间。为什么会花这么久？Graph Agent 可以沿着联合图找到两次内部拼接，再看到它们的结果马上被第三次拼接消费。把输入按同样顺序直接交给外层拼接，可能省掉中间张量。要判断训练是否仍然正确，还需逐项检查梯度和参数更新。
 
-[Graph Agent 的 Skill](../graph_rsi/multi/skills/graph/SKILL.md) 现在有一个专门的 `write_pass` 模式。该模式接收完整的 `rewrite(gm)` 源码，允许在原有规则库之外提出优化。下文用一次实际失败后改稿的离线实验说明工作原理。
+[Graph Agent 的 Skill](../graph_rsi/agents/skills/graph/SKILL.md) 现在有一个专门的 `write_pass` 模式。该模式接收完整的 `rewrite(gm)` 源码，允许在原有规则库之外提出优化。下文用一次实际失败后改稿的离线实验说明工作原理。
 
 ## 先复现
 
-准备与仓库 [离线控制器](../graph_rsi/infra/upstream.py) 一致的 HyperParallel 独立检出目录，版本为 `6c7d5462017fa1d025bc54aec34869229924100e`。使用带 CPU PyTorch 和 HyperParallel 训练依赖（含 transformers、torchdata）的 Python 环境。下面的命令假设已设置环境变量 `HP_ROOT`，也可以加 `--hp <检出目录>`。每次使用新的输出目录。
+准备与仓库 [离线控制器](../graph_rsi/backends/cpu/upstream.py) 一致的 HyperParallel 独立检出目录，版本为 `6c7d5462017fa1d025bc54aec34869229924100e`。使用带 CPU PyTorch 和 HyperParallel 训练依赖（含 transformers、torchdata）的 Python 环境。下面的命令假设已设置环境变量 `HP_ROOT`，也可以加 `--hp <检出目录>`。每次使用新的输出目录。
 
 > **执行边界**　`--trust-python` 允许实验进程以当前用户权限执行负载与生成的代码。只在可信、无敏感资产的隔离环境中启用。框架会过滤传给训练进程的环境变量，并检查源码和审查意见。这些检查无法替代操作系统沙箱。MCP 的工具隔离也不能约束运行中的任意 Python 代码。
 
@@ -51,10 +51,10 @@ flowchart TD
     R -->|达标、没有可行方案或预算耗尽| J["封存报告和源码"]
 ```
 
-1. **采集证据**。[训练器](../graph_rsi/infra/codebench.py) 在单线程 CPU 上执行 HyperParallel 的 `TextTrainer.train_step`。测时窗口之外采集两个训练步的算子自耗时。采样摘要保留前 32 项。传入 Ascend CSV 时，模型从外部热点中选取引用，同时检查本地联合图能否支持该假设。单卡算子累计占比无法直接换算为整步降幅。
-2. **写代码**。[编排器](../graph_rsi/multi/author.py) 把当前父图、热点、上轮实测、规划意见及复盘建议交给 Graph Agent。Graph Agent 还可以看到自己最近三轮的输出。它的 `submit_graph` 工具接收名称、热点、节点、解释和最多 24 KiB 的源码。开发者可以明确停止。其他角色的提交工具没有源码权限。
+1. **采集证据**。[训练器](../graph_rsi/backends/cpu/codebench.py) 在单线程 CPU 上执行 HyperParallel 的 `TextTrainer.train_step`。测时窗口之外采集两个训练步的算子自耗时。采样摘要保留前 32 项。传入 Ascend CSV 时，模型从外部热点中选取引用，同时检查本地联合图能否支持该假设。单卡算子累计占比无法直接换算为整步降幅。
+2. **写代码**。[编排器](../graph_rsi/backends/cpu/authoring.py) 把当前父图、热点、上轮实测、规划意见及复盘建议交给 Graph Agent。Graph Agent 还可以看到自己最近三轮的输出。它的 `submit_graph` 工具接收名称、热点、节点、解释和最多 24 KiB 的源码。开发者可以明确停止。其他角色的提交工具没有源码权限。
 3. **验证与独立审查**。Python 将当前父版和 `context_id` 绑定到提案，检查语法、函数入口、常见危险语句、热点和节点，拒绝同一父版上已提交的源码摘要。Reviewer 阅读完整草案和图证据后只能批准或否决。审核通过后重新核对磁盘摘要和父版，再把内存中的同一份字节提交给控制器。否决与源码错误会产生下一轮能读取的反馈。
-4. **接入真实训练器**。[PassPipeline 接口](../graph_rsi/infra/pipeline.py) 只在实验进程内挂接新编译器的首次构图。候选排在原有图优化之后、切图或后端执行之前。按父版继承顺序执行已保留的源码和本轮新增文件。[图审计](../graph_rsi/infra/codepass.py) 检查输入输出、原节点元数据、拓扑、实际改动、二次执行幂等性及必要的调度约束。
+4. **接入真实训练器**。[PassPipeline 接口](../graph_rsi/tools/graph/pipeline.py) 只在实验进程内挂接新编译器的首次构图。候选排在原有图优化之后、切图或后端执行之前。按父版继承顺序执行已保留的源码和本轮新增文件。[图审计](../graph_rsi/tools/graph/codepass.py) 检查输入输出、原节点元数据、拓扑、实际改动、二次执行幂等性及必要的调度约束。
 5. **验收训练效果**。以 eager、原图与候选对照。随机种子 1337 和 2026 下，比较 loss、参数梯度、输入梯度和 SGD 更新。每个版本预热 6 步，再交替测 20 步，比较中位步时。分配量使用 CPU profiler 正向自分配字节总数的每步均值，增幅超过 3% 或多分配超过 1024 MiB，任一成立即否决。该值不能代表 NPU 峰值显存。
 6. **更新策略**。每轮数据分成两部分。`previous` 保留框架的失败代码、实际图变化、数值校验和测量，`reflection` 保留改进建议。下一轮以控制器保留的父版为起点，失败候选不会被继承。基础角色指令在运行中保持固定。另加 `--investigate-prof` 可在[独立方法库](graph-rsi-profiler-loop.md)沉淀验证通过的分析脚本。没有足够证据时应停止。
 

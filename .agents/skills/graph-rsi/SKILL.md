@@ -5,9 +5,11 @@ description: 用 Codex 分析 HyperParallel graph_trainer 的静态图训练性�
 
 # Graph RSI
 
-你负责提出可检验的优化假设，Python 负责采样、执行、判分和复测。遵守用户给出的目标、实验总数、资源范围和停止条件。仅解释或调研时不启动训练。下列命令在包含 `graph_rsi/__main__.py` 的 RSI 仓库根目录执行。
+你负责提出可检验的优化假设，Python 负责采样、执行、判分和复测。遵守用户给出的目标、实验总数、资源范围和停止条件。仅解释或调研时不启动训练。下列命令在包含 `graph_rsi/main.py` 的 RSI 仓库根目录执行。
 
 ## 选择实验
+
+- 用户要求在 DSV4.1 上由多个独立角色自行查 Prof、阅读 HyperParallel 源码和提交变换，或禁止复用 RSI Pass 时，优先采用 [自主 NPU 实验](../../../docs/graph-rsi-autonomous.md) 的 `api-multi --autonomous-pass`。可直接调用经源码核实的上游类，或独立编写新 Pass，逐轮标注来源。若历史库含 RSI 现成实现，隔离旧库并从原图重测。自主任务的续跑只用同一控制器的 `--resume`。不要把内置方案、旧示例或具体优化建议加入角色提示词。下列普通模式的操作不适用于此路径。
 
 - 已有 Ascend prof、通信计算重叠或跨卡分析使用 [ascend-prof-analysis](../ascend-prof-analysis/SKILL.md)。在持续模式加 `--profile-run <已归档持续任务>` 从历史采样开始。只看新采样时用 `--analyze-prof`。已连接 MCP 时按 next_action 先完成诊断与回放。
 - 用户要求在 DSV4.1 上持续优化、叠加 Pass 或继承最优版本时，如已连接 MCP，先 inspect。若返回 continuous=true，读取 [设备操作](references/npu-lead.md) 和 [持续模式](references/continuous.md)，以持续模式的顺序和终止条件为准，不再启动其他会话。

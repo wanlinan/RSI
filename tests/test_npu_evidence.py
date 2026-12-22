@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from graph_rsi.npu_evidence import evidence
+from graph_rsi.backends.npu.evidence import evidence
 
 
 class NpuEvidenceTest(unittest.TestCase):

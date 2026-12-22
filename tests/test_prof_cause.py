@@ -3,7 +3,7 @@ from copy import deepcopy
 import json
 from unittest import TestCase
 
-from graph_rsi import prof_cause, prof_upstream
+from graph_rsi.tools.profiler import cause as prof_cause, upstream as prof_upstream
 
 
 def capture():

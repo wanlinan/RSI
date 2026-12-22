@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from graph_rsi.npu_review import review
+from graph_rsi.tools.graph.review import review
 
 
 class NpuReviewTest(unittest.TestCase):

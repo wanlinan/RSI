@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from graph_rsi.passes import ProfilePass
+from graph_rsi.tools.graph.passes import ProfilePass
 
 try:
     import torch
@@ -103,7 +103,7 @@ def cast_graph(cast_first, rows, indices, dim=0, extra=False):
 class ProfilePassTest(unittest.TestCase):
     def test_mine_a_chain_from_the_real_graph_and_recheck_the_indices(self):
         from torch.fx.experimental.proxy_tensor import make_fx
-        from graph_rsi.policy import designs
+        from graph_rsi.legacy.policy import designs
 
         def joint(x, i, j):
             a = x.float().index_select(0, i)

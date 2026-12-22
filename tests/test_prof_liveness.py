@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from graph_rsi import prof_liveness
+from graph_rsi.tools.profiler import liveness as prof_liveness
 
 
 def _node(name, target, *inputs, **kw):

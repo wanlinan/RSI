@@ -1,10 +1,12 @@
 # Graph RSI 的 API 多 Agent 实验
 
+**[DSV4.1 自主优化](graph-rsi-autonomous.md)**　需要允许使用 HyperParallel 上游 Pass、排除 RSI 示例和内置实现时，请使用 `--autonomous-pass` 和独立经验库。
+
 **想让 Graph Agent 自己写新 Pass，可直接看 [从 prof 生成 Python Pass](graph-rsi-pass-author.md)。** 启用 `--write-pass` 后，Graph Agent 读取训练器采样和当前 FX 联合图，提交完整的 `rewrite(gm)` 源码。Reviewer 审查后，受信任的 CPU 训练进程验证代码。下面先介绍默认的配置模拟模式。
 
 用一轮显存超限的实验说明这套系统怎么工作。通信开发者想提前取回参数，初筛从 101 ms 降到 95.95 ms，但有一张卡多用了 1536 MiB。Python 拒绝该候选。复盘角色将“缩小预取预算”传给规划者，下一轮换成显存开发者。它把在途上限从 0.25 GiB 降到 0.0625 GiB，重新送审、测量和复测。
 
-以上数字来自本地模拟。默认模式共用原有 [Agent 实验控制器](../graph_rsi/agent/controller.py)，源码模式复用 [HyperParallel 离线控制器](../graph_rsi/infra/campaign.py)。指定 `--npu` 后，使用与 `lead` 一致的设备实验控制器。可直接查看[真实 API 验证记录](graph-rsi-multi-validation.md)和[配置步骤](#在控制器上配置模型)。
+以上数字来自本地模拟。默认模式共用原有 [Agent 实验控制器](../graph_rsi/backends/simulation/protocol.py)，源码模式复用 [HyperParallel 离线控制器](../graph_rsi/backends/cpu/campaign.py)。指定 `--npu` 后，使用与 `lead` 一致的设备实验控制器。可直接查看[真实 API 验证记录](graph-rsi-multi-validation.md)和[配置步骤](#在控制器上配置模型)。
 
 ## 先离线跑一次
 
@@ -50,20 +52,20 @@ flowchart TD
 
 | 角色与 Skill | 主要读取内容 | 能提交的结果 |
 |---|---|---|
-| [profiler](../graph_rsi/multi/skills/profiler/SKILL.md) | prof 摘要和 FX 匹配位置 | 热点方向与证据 |
-| [planner](../graph_rsi/multi/skills/planner/SKILL.md) | 诊断、上一轮观测、复盘建议、可用角色、剩余轮数 | 选开发者或停止，并说明依据 |
-| [comm](../graph_rsi/multi/skills/comm/SKILL.md) | 任务、父版、通信占比和合法通信选项 | 预取、归约重叠或分桶 |
-| [memory](../graph_rsi/multi/skills/memory/SKILL.md) | 任务、父版、上轮峰值增量、显存上限 | 0.0625 或 0 GiB 预取预算 |
-| [graph](../graph_rsi/multi/skills/graph/SKILL.md) | 任务、父版、算子、FX 位置和合法选项 | 追加一条有匹配证据的 FX 规则，或选择 ACLGraph 捕获策略 |
-| [reviewer](../graph_rsi/multi/skills/reviewer/SKILL.md) | 父版和候选差异、提案、证据、显存风险和验收门槛 | 同意送测或拒绝，并给出理由 |
-| [reflection](../graph_rsi/multi/skills/reflection/SKILL.md) | 框架给出的初筛、命中、显存、数值、复测、晋级信息 | 下轮方向或停止，以及一条教训 |
+| [profiler](../graph_rsi/agents/skills/profiler/SKILL.md) | prof 摘要和 FX 匹配位置 | 热点方向与证据 |
+| [planner](../graph_rsi/agents/skills/planner/SKILL.md) | 诊断、上一轮观测、复盘建议、可用角色、剩余轮数 | 选开发者或停止，并说明依据 |
+| [comm](../graph_rsi/agents/skills/comm/SKILL.md) | 任务、父版、通信占比和合法通信选项 | 预取、归约重叠或分桶 |
+| [memory](../graph_rsi/agents/skills/memory/SKILL.md) | 任务、父版、上轮峰值增量、显存上限 | 0.0625 或 0 GiB 预取预算 |
+| [graph](../graph_rsi/agents/skills/graph/SKILL.md) | 任务、父版、算子、FX 位置和合法选项 | 追加一条有匹配证据的 FX 规则，或选择 ACLGraph 捕获策略 |
+| [reviewer](../graph_rsi/agents/skills/reviewer/SKILL.md) | 父版和候选差异、提案、证据、显存风险和验收门槛 | 同意送测或拒绝，并给出理由 |
+| [reflection](../graph_rsi/agents/skills/reflection/SKILL.md) | 框架给出的初筛、命中、显存、数值、复测、晋级信息 | 下轮方向或停止，以及一条教训 |
 
 ### 上下文、Skill 和工具权限怎么分开
 
-1. [编排器](../graph_rsi/multi/runner.py) 为每个角色创建本次运行独有的会话 ID，单独读取它的 `SKILL.md`。每次调用只带该角色最近三次已校验的输出和当前允许读取的字段。跨角色传递表中列出的结果，其他会话消息和推理项不会整体转发。
-2. [API 客户端](../graph_rsi/multi/client.py) 使用独立请求，设置 `store=false`，不使用 `previous_response_id` 或共享会话。第一次请求只能读证据，第二次带上同一角色的工具返回值，只能提交。每步只向模型提供一个严格函数定义。完整响应项只在本次调用过程中保留。协议可参考 [OpenAI 工具调用说明](https://developers.openai.com/api/docs/guides/function-calling)。
-3. 每次角色执行都有一个新的本地 [MCP 服务进程](../graph_rsi/multi/server.py)。控制器通过 stdio 完成初始化、工具发现和调用，把授权视图放在初始化参数里。模型没有原始 JSON-RPC 通道。服务端检查工具名、顺序、字段集合、枚举和文本长度，不能切换角色、越权读、改门槛、执行 Shell 或反复提交。参见 [MCP 工具规范](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)。
-4. 默认模拟模式中，模型只提交选项名和证据。Python 决定候选配置、绑定当前 `context_id`、检查是否已有相同实验，调用原有 [proposal.resolve](../graph_rsi/agent/proposal.py) 和 [controller.step](../graph_rsi/agent/controller.py)。只有显式启用 `--write-pass --trust-python` 才会运行生成的 Python 源码。
+1. [编排器](../graph_rsi/agents/team.py) 为每个角色创建本次运行独有的会话 ID，单独读取它的 `SKILL.md`。每次调用只带该角色最近三次已校验的输出和当前允许读取的字段。跨角色传递表中列出的结果，其他会话消息和推理项不会整体转发。
+2. [API 客户端](../graph_rsi/agents/client.py) 使用独立请求，设置 `store=false`，不使用 `previous_response_id` 或共享会话。第一次请求只能读证据，第二次带上同一角色的工具返回值，只能提交。每步只向模型提供一个严格函数定义。完整响应项只在本次调用过程中保留。协议可参考 [OpenAI 工具调用说明](https://developers.openai.com/api/docs/guides/function-calling)。
+3. 每次角色执行都有一个新的本地 [MCP 服务进程](../graph_rsi/agents/server.py)。控制器通过 stdio 完成初始化、工具发现和调用，把授权视图放在初始化参数里。模型没有原始 JSON-RPC 通道。服务端检查工具名、顺序、字段集合、枚举和文本长度，不能切换角色、越权读、改门槛、执行 Shell 或反复提交。参见 [MCP 工具规范](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)。
+4. 默认模拟模式中，模型只提交选项名和证据。Python 决定候选配置、绑定当前 `context_id`、检查是否已有相同实验，调用原有 [proposal.resolve](../graph_rsi/backends/simulation/proposal.py) 和 [controller.step](../graph_rsi/backends/simulation/protocol.py)。只有显式启用 `--write-pass --trust-python` 才会运行生成的 Python 源码。
 5. 这套权限面向模型工具调用。编排器是受信任的本地进程，持有所有配置。MCP 子进程不继承 API 密钥，仍以当前操作系统用户运行。具有工作目录读取权的人可以查看各角色记录。需要防范不可信本地程序时，应另设系统账户或容器并限制目录访问。
 
 ### 反馈怎么改变下一轮
@@ -149,11 +151,11 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pass --trust-python --workload-py examples/hyperinfrarsi/python/concat_readout.py --out runs/cpu-02 --memory runs/cpu-bank --max-rounds 2
 ```
 
-[CPU 编排器](../graph_rsi/multi/author.py)让 Profiler、Planner、Graph、Reviewer、Reflection 接力。CPU 不模拟跨卡通信。Graph 直接提交 Python 代码，Reviewer 拒绝后可以根据反馈改写。控制器执行、验收并绑定源码摘要。CPU 训练在本机进行，模型请求仍然需要联网。
+[CPU 编排器](../graph_rsi/backends/cpu/authoring.py)让 Profiler、Planner、Graph、Reviewer、Reflection 接力。CPU 不模拟跨卡通信。Graph 直接提交 Python 代码，Reviewer 拒绝后可以根据反馈改写。控制器执行、验收并绑定源码摘要。CPU 训练在本机进行，模型请求仍然需要联网。
 
 ### 经验怎么传到下个任务
 
-1. **记下结果。** [经验库](../graph_rsi/multi/bank.py)记录失败类型、梯度字段、位置、分配变化、配对计时、复测状态和简短复盘。角色调用失败时，已写出的实测事实仍然保留，缺失的复盘显示为空。
+1. **记下结果。** [经验库](../graph_rsi/memory/cpu_bank.py)记录失败类型、梯度字段、位置、分配变化、配对计时、复测状态和简短复盘。角色调用失败时，已写出的实测事实仍然保留，缺失的复盘显示为空。
 2. **决定能否复用。** 负载内容、训练配置、机器、依赖版本、HyperParallel 提交和验收限制决定作用域。相同作用域默认召回最近六条，重复恢复同一层的相同结论只保留最近一条。新任务和旧任务都要指定同一个可信 `--memory`。省略时 CPU 只在本次任务内循环。
 3. **决定能否执行。** 复盘文字不能让源码入选。只有控制器独立复测达标、逐层数值及分配校验通过、源码和回执摘要一致的链可以发布。存量链按初筛与确认加速比中较小者比较。只回放历史前缀不会覆盖完整链。使用 `--no-inherit` 可仅召回经验，关闭自动回放。
 4. **重新实测。** 新任务先跑基线，再将历史 Pass 逐层绑定到新父图并重新执行。恢复失败就停止加载后续层，保留控制器认可的父版。新任务把当前恢复结果交给 Planner 和 Graph，允许在已保留的层上继续写新 Pass。若恢复已达标，就不再消耗模型调用。
@@ -183,7 +185,7 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 
 [通信计算重叠闭环和三轮实验命令](graph-rsi-overlap-design.md)介绍父版定位、梯度归约提前发起、同一目标复盘和自动生成的 `overlap-report.md`。
 
-[设备适配器](../graph_rsi/multi/device.py)复用 `lead.prepare`、`DeviceTools`、设备经验库和最优链。控制器决定何时采样、恢复、试验、复测和收尾。[设备角色说明](../graph_rsi/multi/skills/npu)要求 Profiler 分析采样与关键路径，Planner 在 Comm、Memory、Graph 中选择一个开发者。三者均可提交新源码。Reviewer 通过后才允许回放或试验。Reflection 记录适用条件、机制、结论及边界。候选失败时继续从已验收父版出发。
+[启动器](../graph_rsi/experiment/launch.py)复用 `lead.prepare`、`DeviceTools`、设备经验库和最优链。[控制器](../graph_rsi/controller.py)决定何时采样、恢复、试验、复测和收尾。[设备角色说明](../graph_rsi/agents/skills/npu)要求 Profiler 分析采样与关键路径，Planner 在 Comm、Memory、Graph 中选择一个开发者。三者均可提交新源码。Reviewer 通过后才允许回放或试验。Reflection 记录适用条件、机制、结论及边界。候选失败时继续从已验收父版出发。
 
 - CPU 与 NPU 使用不同的经验目录和验收标准。持续任务从 `--memory` 读取设备经验和最佳链。`--inherit-run` 用于已关闭的旧版单轮任务，`--profile-run` 用于兼容的已关闭持续采样任务。
 - 设备任务默认预算为 43200 秒，可用 `--budget-s`、`--max-rounds`、`--measured-trials` 等控制。未设置有效测量目标时，连续 3 次提案被拒会暂停。指定 `--measured-trials` 且还没达到轮数时，允许连续尝试最多 12 次被拒的提案。此限制只用于阻止反复提交无效方案，规划者或开发者仍可提前停止。静态拒绝不计入实测轮数。中断后以同一 `--npu` 和 `--out` 加 `--resume`，保留原始预算，先检查在途任务，避免重复启动。

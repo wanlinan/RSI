@@ -5,11 +5,13 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi import npu_bank, npu_lead, npu_transport, prof_lead
-from graph_rsi.__main__ import cli
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import load
-from graph_rsi.multi import runner
+from graph_rsi.memory import best as npu_bank
+from graph_rsi.experiment import session as npu_lead, profiling as prof_lead
+from graph_rsi.backends.npu import transport as npu_transport
+from graph_rsi.main import cli
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import load
+from graph_rsi.agents import team as runner
 
 if __package__:
     from . import test_prof_lead as fixture

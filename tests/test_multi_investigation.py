@@ -8,13 +8,14 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi import profile
-from graph_rsi.__main__ import cli
-from graph_rsi.loop import load
-from graph_rsi.multi import author, client, server
-from graph_rsi.multi.analysis import Dataset, Library, assess, corroborate
-from graph_rsi.multi.analysis.validate import run
-from graph_rsi.multi.runner import Team
+from graph_rsi.tools.profiler import profile
+from graph_rsi.main import cli
+from graph_rsi.experiment.records import load
+from graph_rsi.backends.cpu import authoring as author
+from graph_rsi.agents import client, server
+from graph_rsi.agents.analysis import Dataset, Library, assess, corroborate
+from graph_rsi.agents.analysis.validate import run
+from graph_rsi.agents.team import Team
 
 
 def context(name="mm"):
@@ -76,7 +77,7 @@ class InvestigationTest(TestCase):
         self.assertFalse(team.analysis.feedback(ctx, dict(decision="crash", failure="numerical_mismatch"),
                                                 [])["corroborated"])
         self.assertFalse(self.bank.exists())
-        with patch("graph_rsi.multi.analysis.turn", wraps=client.turn) as turns:
+        with patch("graph_rsi.agents.analysis.turn", wraps=client.turn) as turns:
             second = team.analysis.diagnose(team, 2, ctx)
         evidence = turns.call_args_list[0].args[4]
         self.assertIn('row["chains"]', evidence["previous_method"]["source"])
@@ -130,7 +131,7 @@ class InvestigationTest(TestCase):
         team = self.team("new")
         actions = [dict(action="run_analysis_script", payload=SOURCE),
                    dict(action="query_fx_graph", payload='{"name":"mm"}'), dict(action="finish", payload="{}")]
-        with patch("graph_rsi.multi.offline.decide", side_effect=actions):
+        with patch("graph_rsi.agents.offline.decide", side_effect=actions):
             diagnosis = team.analysis.diagnose(team, 1, ctx)
         self.assertEqual(diagnosis["hotspot"], "mm")
         self.assertFalse(team.analysis.feedback(ctx, *verified(ctx))["skill"])
@@ -177,7 +178,7 @@ class InvestigationTest(TestCase):
                                                          call_id="fixture", arguments=json.dumps(args))])
 
         with patch.object(client, "post", side_effect=respond), \
-                patch("graph_rsi.multi.offline.decide", side_effect=AssertionError("no template")):
+                patch("graph_rsi.agents.offline.decide", side_effect=AssertionError("no template")):
             diagnosis = team.analysis.diagnose(team, 1, context())
         self.assertIn("unmapped", seen[2]["trace"][-1]["result"]["error"])
         self.assertIn("validate", seen[3]["trace"][-1]["result"]["error"])
@@ -195,7 +196,7 @@ class InvestigationTest(TestCase):
                    dict(action="save_analysis_skill", payload="{}"),
                    dict(action="run_analysis_script", payload='{"skill":"../not-allowed"}'),
                    dict(action="finish", payload="{}")]
-        with patch("graph_rsi.multi.offline.decide", side_effect=actions):
+        with patch("graph_rsi.agents.offline.decide", side_effect=actions):
             result = team.analysis.diagnose(team, 1, context())
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertIsNone(team.analysis.pending)

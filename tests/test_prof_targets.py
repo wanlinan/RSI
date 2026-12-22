@@ -6,7 +6,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from graph_rsi import prof_targets
+from graph_rsi.tools.profiler import targets as prof_targets
 
 
 def _graph():

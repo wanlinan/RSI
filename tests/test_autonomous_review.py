@@ -3,8 +3,8 @@ import ast
 from pathlib import Path
 from unittest import TestCase
 
-from graph_rsi.npu_chain import pack
-from graph_rsi.npu_review import hp_request, review, review_authored
+from graph_rsi.tools.graph.chain import pack
+from graph_rsi.tools.graph.review import hp_request, review, review_authored
 
 if __package__:
     from . import test_comm_pass as comm

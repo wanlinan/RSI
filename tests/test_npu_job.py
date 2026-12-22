@@ -7,9 +7,9 @@ import json
 import os
 import time
 
-from graph_rsi import npu_job as job
-from graph_rsi.loop import load, save
-from graph_rsi.policy import baseline
+from graph_rsi.backends.npu import job
+from graph_rsi.experiment.records import load, save
+from graph_rsi.experiment.contract import baseline
 
 
 class JobTest(TestCase):

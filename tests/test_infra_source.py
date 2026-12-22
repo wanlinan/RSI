@@ -9,9 +9,10 @@ from types import SimpleNamespace
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
-from graph_rsi.__main__ import cli
-from graph_rsi.infra import adapter, author, planner, source
-from graph_rsi.loop import load, save
+from graph_rsi.main import cli
+from graph_rsi.backends.cpu import adapter, author, planner
+from graph_rsi.experiment import source
+from graph_rsi.experiment.records import load, save
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/hyperinfrarsi/python"
 SAMPLE = (EXAMPLE / "share_projection.py").read_bytes()

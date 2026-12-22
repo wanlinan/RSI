@@ -5,7 +5,7 @@ import json
 from unittest import TestCase
 from unittest.mock import Mock, call, patch
 
-from graph_rsi.multi import client
+from graph_rsi.agents import client
 
 
 def reply(status, code=None, after=None, category=None, raw=None):

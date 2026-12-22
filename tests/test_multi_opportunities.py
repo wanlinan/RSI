@@ -4,9 +4,9 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 import json
 
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import save
-from graph_rsi.multi import opportunities, window_index
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import save
+from graph_rsi.tools.graph import opportunities, window_index
 
 
 def _site(i, tag, size=None, advance=0):

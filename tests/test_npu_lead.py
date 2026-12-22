@@ -9,9 +9,11 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi import lead, npu_lead, npu_transport
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import load, save
+from graph_rsi.agents import lead
+from graph_rsi.experiment import session as npu_lead
+from graph_rsi.backends.npu import transport as npu_transport
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import load, save
 
 
 SEED = "def rewrite(gm):\n    return None\n"
@@ -299,7 +301,7 @@ class DeviceLeadTest(TestCase):
         self.assertEqual(self.starts, {})
 
     def test_cli_explicit_trust_host_and_independent_npu_skill(self):
-        from graph_rsi.__main__ import cli
+        from graph_rsi.main import cli
         for extra in (["--npu", "ascend-test"], ["--npu", "--trust-python"]):
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 cli(["lead", "--out", str(self.out), *extra])
@@ -309,7 +311,7 @@ class DeviceLeadTest(TestCase):
                 self.assertRaisesRegex(RuntimeError, "超时"):
             lead.execute(self.args())
         command = run.call_args.args[0]
-        self.assertTrue(any("graph_rsi.npu_lead" in flag and "--trust-python" in flag for flag in command))
+        self.assertTrue(any("graph_rsi.experiment.session" in flag and "--trust-python" in flag for flag in command))
         self.assertIn("read-only", command)
         self.assertIn((lead.SKILL / "references/npu-lead.md").read_text(encoding="utf-8"),
                       run.call_args.kwargs["input"].decode())

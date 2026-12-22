@@ -5,11 +5,12 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi import npu_chain, npu_memory
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import save
-from graph_rsi.multi import refinement
-from graph_rsi.npu_lead import DeviceTools
+from graph_rsi.tools.graph import chain as npu_chain
+from graph_rsi.memory import experience as npu_memory
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import save
+from graph_rsi.memory import refinement
+from graph_rsi.experiment.session import DeviceTools
 
 PARENT = "def rewrite(gm):\n    return 1\n"
 CONTROL = sha(PARENT.encode())

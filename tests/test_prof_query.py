@@ -3,7 +3,7 @@ import copy
 import json
 import unittest
 
-from graph_rsi.prof_query import compare, run
+from graph_rsi.tools.profiler.query import compare, run
 
 
 def _summary():

@@ -52,10 +52,10 @@
 
 ## 这次如何验证
 
-- 在 Windows 用 Codex 后端的 GPT-6.3 Astra 分别执行 Profiler、Planner、通信开发、Reviewer 和 Reflection。模型读 Prof，选择目标、机制和参数，生成调用代码，依据证据决定修订或转向。受审的 [梯度调度实现](../graph_rsi/grad_overlap.py)由框架提供。本轮没有让模型从零写出底层调度算法。
-- 实验使用八卡环境，HyperParallel `07350f73`。[DSV4.1 Flash 缩小配方](../examples/hyperinfrarsi/dsv41/experiment.py)使用 4 层、16 个路由专家、随机初始化，序列长度 2304，TP2、EP2、FSDP4。使用前反向联合图，保持原生预取和梯度重叠开关关闭。结果只覆盖这个配置。
+- 在 Windows 用 Codex 后端的 GPT-6.3 Astra 分别执行 Profiler、Planner、通信开发、Reviewer 和 Reflection。模型读 Prof，选择目标、机制和参数，生成调用代码，依据证据决定修订或转向。受审的 [梯度调度实现](../graph_rsi/legacy/grad_overlap.py)由框架提供。本轮没有让模型从零写出底层调度算法。
+- 实验使用八卡环境，HyperParallel `07350f73`。[DSV4.1 Flash 缩小配方](../graph_rsi/backends/npu/experiment.py)使用 4 层、16 个路由专家、随机初始化，序列长度 2304，TP2、EP2、FSDP4。使用前反向联合图，保持原生预取和梯度重叠开关关闭。结果只覆盖这个配置。
 - 预先限定 3 个有效候选、最多 6 次提交、2 小时上限。本批原图、继承版和 3 个候选各训练 30 步，去掉预热 8 步，每步取 8 卡最大耗时，再取 22 步中位数。父版和 3 个候选另跑各 10 步采样，只对齐第 9 和 10 步。共 5 次无采样训练和 4 次采样，共 190 个训练步。无候选进入双组 ABBA 交替复验。
 - 从每卡的 `step_trace_time.csv` 直接复算。掩盖率为共同卡步的 `Overlapped` 总和除以 `Communication` 总和，分母等于已掩盖与未掩盖时间之和。三轮分别提高 5.929、6.541 和 4.823 个百分点，各轮均有 16 个卡步的比例上升。逐项看未掩盖时间分别有 11、14 和 12 个卡步下降。16 个观测来自同一组卡的两步，不能视为 16 次独立重复实验。
 - 逐卡核对已分配与预留峰值，相对原图和父版都须同时满足增幅不超过 3%、增量不超过 1024 MiB。检查损失、梯度范数和参数抽样。前两轮相对父版的损失最大绝对差均低于 0.000002，梯度范数和参数抽样最大差为 0。
 - 回执依次为 `t01-afdf842d`（继承）、`t02-f3410043`（父版采样）、`t03-1eff8117`、`t04-890d6928`、`t05-9e9b597c`。父版 Pass 指纹前八位为 `2c058fa1`。实验中没有更换已部署的训练代码。任务启动后补充的逐位置通信组校验、窗口精确预览、等价计划去重、参数族增减榜和汇总报告经本地验证，前两轮回放预测与真机导出的 rank 0 全部 13285 个节点顺序一致。
-- [运行命令和实现说明](graph-rsi-overlap-design.md)包含复现方式。本地 464 项回归测试全部通过，包含有补齐和无补齐的双进程梯度归约数值对照。原始 Prof 和训练数据留在实验环境。已归档的任务可在控制器端运行 `python -m graph_rsi.multi.overlap_report runs/npu-astra-overlap-ready3` 重建逐轮结果。
+- [运行命令和实现说明](graph-rsi-overlap-design.md)包含复现方式。本地 464 项回归测试全部通过，包含有补齐和无补齐的双进程梯度归约数值对照。原始 Prof 和训练数据留在实验环境。已归档的任务可在控制器端运行 `python -m graph_rsi.experiment.overlap_report runs/overlap-example` 重建逐轮结果。

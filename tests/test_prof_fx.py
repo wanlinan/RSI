@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from graph_rsi import prof_fx, prof_liveness
+from graph_rsi.tools.profiler import fx as prof_fx, liveness as prof_liveness
 
 try:
     import torch
@@ -198,7 +198,7 @@ class LiveGuardTest(unittest.TestCase):
         prof_fx.check_schedule(self.gm, self.before)
 
     def test_legal_schedule_changes_static_evidence_on_live_graph(self):
-        from graph_rsi.infra.codepass import _graph
+        from graph_rsi.tools.graph.codepass import _graph
 
         self.a.meta["comm_type"] = "fsdp_all_gather"
         self.b.meta["comm_type"] = "fsdp_reduce_scatter"

@@ -5,8 +5,8 @@ import tempfile
 from types import SimpleNamespace as NS
 import unittest
 
-from graph_rsi.judge import evaluate
-from graph_rsi.worker import Probe, observe
+from graph_rsi.experiment.judge import evaluate
+from graph_rsi.backends.npu.worker import Probe, observe
 
 
 class Tensor:

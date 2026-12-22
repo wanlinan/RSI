@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi.infra import adapter
+from graph_rsi.backends.cpu import adapter
 
 
 def write(path, value):
@@ -59,7 +59,7 @@ class AdapterTest(TestCase):
                     profile=dict(source="cpu", steps=2, ops=[dict(name="abs", count=2, us=5)]))
 
     def run_stages(self, audit):
-        with patch("graph_rsi.infra.fx.probe", return_value=audit):
+        with patch("graph_rsi.backends.cpu.fx.probe", return_value=audit):
             for stage in ("precheck", "benchmark", "profile"):
                 self.assertEqual(adapter.run(stage), 0)
 
@@ -127,7 +127,7 @@ class AdapterTest(TestCase):
 
     def test_frozen_precheck_and_binding(self):
         audit = self.start("checked")
-        with patch("graph_rsi.infra.fx.probe", return_value=audit):
+        with patch("graph_rsi.backends.cpu.fx.probe", return_value=audit):
             self.assertEqual(adapter.run("precheck"), 0)
         data = read(self.root / "audit.json")
         data["profile"]["ops"][0]["name"] = "edited"

@@ -10,9 +10,10 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi import instrument, lead
-from graph_rsi.infra import source
-from graph_rsi.loop import load, save
+from graph_rsi.tools import instrument
+from graph_rsi.agents import lead
+from graph_rsi.experiment import source
+from graph_rsi.experiment.records import load, save
 
 
 class LeadTest(TestCase):
@@ -27,7 +28,7 @@ class LeadTest(TestCase):
         self.seed = self.root / "old.py"
         self.model.write_bytes(b"# training fixture")
         self.seed.write_bytes(b"def rewrite(gm): pass")
-        checkout = patch("graph_rsi.infra.upstream.check_checkout")
+        checkout = patch("graph_rsi.backends.cpu.upstream.check_checkout")
         checkout.start()
         self.addCleanup(checkout.stop)
 
@@ -43,14 +44,14 @@ class LeadTest(TestCase):
         return instrument.Tools(self.out)
 
     def stdio(self, messages, trusted=True):
-        args = [sys.executable, "-m", "graph_rsi.instrument", str(self.out)]
+        args = [sys.executable, "-m", "graph_rsi.tools.instrument", str(self.out)]
         if trusted:
             args.append("--trust-python")
         return subprocess.run(args, cwd=lead.ROOT, input="".join(json.dumps(m) + "\n" for m in messages),
                               capture_output=True, encoding="utf-8", timeout=20)
 
     def test_refuse_implicit_python_execution(self):
-        from graph_rsi.__main__ import cli
+        from graph_rsi.main import cli
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()), patch.object(lead, "execute") as run:
             cli(["lead", "--out", str(self.out)])
         run.assert_not_called()
@@ -99,7 +100,7 @@ class LeadTest(TestCase):
         cmd = invoke.call_args.args[0]
         options = invoke.call_args.kwargs
         self.assertIn("read-only", cmd)
-        self.assertTrue(any("graph_rsi.instrument" in item and "--trust-python" in item for item in cmd))
+        self.assertTrue(any("graph_rsi.tools.instrument" in item and "--trust-python" in item for item in cmd))
         guide = (options["cwd"] / "skill.md").read_text(encoding="utf-8")
         for filename in ("SKILL.md", "references/lead.md"):
             self.assertIn((lead.SKILL / filename).read_text(encoding="utf-8"), guide)

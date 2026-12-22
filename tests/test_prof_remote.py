@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch, Mock
 
-from graph_rsi.infra import source
-from graph_rsi.loop import load, save
+from graph_rsi.experiment import source
+from graph_rsi.experiment.records import load, save
 
 
 class ProfileRemoteTest(unittest.TestCase):
@@ -16,7 +16,7 @@ class ProfileRemoteTest(unittest.TestCase):
         stack = self.enterContext(ExitStack())
         if sys.platform == "win32":
             stack.enter_context(patch.dict(sys.modules, {"fcntl": Mock()}))
-        self.remote = importlib.import_module("graph_rsi.npu_remote")
+        self.remote = importlib.import_module("graph_rsi.backends.npu.remote")
         base = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
         self.here = base / ("lead-" + "b" * 32)
         self.ticket = self.here / "tickets" / ("a" * 32)
@@ -27,7 +27,7 @@ class ProfileRemoteTest(unittest.TestCase):
     def test_queue_timeout_never_starts_training(self):
         save(self.ticket / "request.json", dict(wait_devices_s=20, deadline=110.0))
         with patch.object(self.remote, "time") as clock, patch.object(
-                self.remote, "check", side_effect=RuntimeError("busy")), patch("graph_rsi.npu_job.run") as run:
+                self.remote, "check", side_effect=RuntimeError("busy")), patch("graph_rsi.backends.npu.job.run") as run:
             clock.time.side_effect = [100, 100, 100, 111]
             self.remote._execute(self.ticket)
             run.assert_not_called()
@@ -68,14 +68,14 @@ class ProfileRemoteTest(unittest.TestCase):
         args = dict(action="analyze", stage="profile-pass", winner=digest)
         parent = self.here / "job" / "profiles" / digest / "profile-pass"
         sample = self.here / "job" / "candidate-profiles" / digest / "profile-pass"
-        with patch("graph_rsi.prof_analysis.build", return_value={}) as build, patch.object(
+        with patch("graph_rsi.tools.profiler.analysis.build", return_value={}) as build, patch.object(
                 self.remote, "evidence", return_value={}) as evidence:
             self.remote.rpc(args | dict(candidate_profile=True))
             build.assert_called_once_with(sample)
             evidence.assert_called_once_with(sample.parent, "profile-pass", "profile")
             self.remote.rpc(args)
             build.assert_called_with(parent)
-        with patch("graph_rsi.multi.window_index.build", return_value={"sites": []}) as build:
+        with patch("graph_rsi.tools.graph.window_index.build", return_value={"sites": []}) as build:
             self.assertEqual(self.remote.rpc(args | dict(action="window_index")), {"sites": []})
             build.assert_called_once_with(parent)
             self.remote.rpc(dict(action="window_index", stage="profile"))

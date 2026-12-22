@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from graph_rsi.infra.codepass import _graph
-from graph_rsi.prof_replay import replay
+from graph_rsi.tools.graph.codepass import _graph
+from graph_rsi.tools.profiler.replay import replay
 
 try:
     import torch

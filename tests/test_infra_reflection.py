@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 
-from graph_rsi.infra.learning import history, prepare, review
+from graph_rsi.backends.cpu.learning import history, prepare, review
 
 
 @skipUnless(os.environ.get("HP_ROOT"), "Set HP_ROOT to the pinned HyperParallel checkout")

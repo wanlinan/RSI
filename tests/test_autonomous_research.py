@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import load, save
-from graph_rsi.multi import research
-from graph_rsi.multi.server import RoleServer, VERSION
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import load, save
+from graph_rsi.tools import research
+from graph_rsi.agents.server import RoleServer, VERSION
 
 
 REV = "1" * 40
@@ -114,8 +114,11 @@ class QueryContract(unittest.TestCase):
             svc = server(role, **view)
             read = svc.call(dict(name="read_" + role, arguments={}))
             self.assertNotIn("private_detail", read)
-            self.assertEqual(read["research_catalog"], [FILE])
             seen.append(len(read["research_history"]))
+            if read["can_finish"]:
+                self.assertEqual(read["research_catalog"], [])
+                return svc.call(dict(name="submit_" + role, arguments=dict(action="ready", requests="[]")))
+            self.assertEqual(read["research_catalog"], [FILE])
             if len(seen) == 2:
                 self.assertEqual(read["research_history"][0]["pages"][0]["operation"], "search")
             req = [SEARCH, FX] if len(seen) == 1 else [READ]
@@ -123,7 +126,7 @@ class QueryContract(unittest.TestCase):
 
         loop = SimpleNamespace(tools=tools, revision=REV, directory=[], ask=ask)
         history = research.investigate(loop, "graph", evidence, INDEX)
-        self.assertEqual(seen, [0, 1])
+        self.assertEqual(seen, [0, 1, 2])
         self.assertEqual(len(history), 2)
         self.assertEqual([p["path"] for p in research.reads(history)], [FILE])
         self.assertEqual(tools._rpc.call_count, 3)

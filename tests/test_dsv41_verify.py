@@ -7,10 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from examples.hyperinfrarsi.dsv41.verify import CONTRACT, WINDOWS, main, verify
-from graph_rsi.judge import MIB
-from graph_rsi.loop import load
-from graph_rsi.policy import baseline
+from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS, main, verify
+from graph_rsi.experiment.judge import MIB
+from graph_rsi.experiment.records import load
+from graph_rsi.experiment.contract import baseline
 
 
 def write(path, data):
@@ -119,7 +119,7 @@ class InterleavedVerification(TestCase):
         self.assertIn("rank", self.check("invalid")["error"])
 
     def test_preflight_and_order_of_experiments(self):
-        from examples.hyperinfrarsi.dsv41.experiment import plan
+        from graph_rsi.backends.npu.experiment import plan
         digest = hashlib.sha256(self.file.read_bytes()).hexdigest()
         config = "1" * 64
         directory, control = plan(self.root, "baseline", config, None)

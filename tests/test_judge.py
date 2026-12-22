@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from graph_rsi.judge import MIB, MemoryViolation, evaluate, memory_check
+from graph_rsi.experiment.judge import MIB, MemoryViolation, evaluate, memory_check
 
 
 RULES = dict(world_size=2, steps=4, warmup=1, tp_size=2, atol=1e-5, rtol=1e-4,

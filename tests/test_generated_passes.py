@@ -3,9 +3,9 @@ import json
 import unittest
 from unittest.mock import patch
 
-from graph_rsi.generated_passes import REGISTRY, inverse_transpose
-from graph_rsi.passes import ProfilePass
-from graph_rsi.policy import baseline, designs, validate_spec
+from graph_rsi.legacy.generated_passes import REGISTRY, inverse_transpose
+from graph_rsi.tools.graph.passes import ProfilePass
+from graph_rsi.legacy.policy import baseline, designs, validate_spec
 
 try:
     import torch

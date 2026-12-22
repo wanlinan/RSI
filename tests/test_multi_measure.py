@@ -9,8 +9,9 @@ from types import SimpleNamespace
 from unittest import TestCase, skipUnless
 from unittest.mock import Mock, patch
 
-from graph_rsi.infra import adapter, codebench, planner, source
-from graph_rsi.loop import load, save
+from graph_rsi.backends.cpu import adapter, codebench, planner
+from graph_rsi.experiment import source
+from graph_rsi.experiment.records import load, save
 
 
 def sample(left, right):

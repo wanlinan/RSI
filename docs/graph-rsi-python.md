@@ -14,7 +14,7 @@
 
 Codex 写了一个 [Python Pass](../examples/hyperinfrarsi/python/codex_generated.py)，让比较节点读取第一次乘法的结果，删除第二次乘法。它检查前向阶段、重计算标记、数据类型、步幅、消费者和中间操作。这份代码只处理它验证过的 512×512 CPU FP32 片段。交换输入、增加消费者或进入反向阶段都应跳过，见[反例测试](../tests/test_infra_codepass.py)。
 
-**特定匹配条件只属于这次生成的文件。** [给 Agent 的任务说明](../graph_rsi/infra/author.py)没有预填这条链或提供候选菜单。换一个负载，Agent 可以重新写遍历、判断和改图逻辑，例如调整计算顺序、改变布局或合并多个分支。框架允许节点数相同甚至增加，最终看整个训练步的收益。旧的[规则搜索模式](graph-rsi-hyperinfra.md)仍可单独使用。
+**特定匹配条件只属于这次生成的文件。** [给 Agent 的任务说明](../graph_rsi/backends/cpu/author.py)没有预填这条链或提供候选菜单。换一个负载，Agent 可以重新写遍历、判断和改图逻辑，例如调整计算顺序、改变布局或合并多个分支。框架允许节点数相同甚至增加，最终看整个训练步的收益。旧的[规则搜索模式](graph-rsi-hyperinfra.md)仍可单独使用。
 
 ## 一轮实验如何变成下一轮的输入
 
@@ -94,6 +94,6 @@ python -m graph_rsi infra status --out runs/replay
 | 首测 | 6812.5 μs | 4061.6 μs | 1.677× | −23.4% |
 | 相同源码独立复测 | 6613.2 μs | 4023.5 μs | 1.644× | −23.4% |
 
-[图检查](../graph_rsi/infra/codepass.py)要求保留接口、产生实际改动，重复执行同一变换时图不再变化。[数值验证](../graph_rsi/infra/codebench.py)使用两个固定种子，对照 eager、原图和候选的 loss、输入梯度、参数梯度及两步 SGD 更新结果。有限样例通过仍需针对目标模型增加反例。
+[图检查](../graph_rsi/tools/graph/codepass.py)要求保留接口、产生实际改动，重复执行同一变换时图不再变化。[数值验证](../graph_rsi/backends/cpu/codebench.py)使用两个固定种子，对照 eager、原图和候选的 loss、输入梯度、参数梯度及两步 SGD 更新结果。有限样例通过仍需针对目标模型增加反例。
 
 分配量按 profiler 中各事件自身分配的正字节数求和，再除以步数。增幅超过 3% 或增加超过 1024 MiB 时拒绝候选。上游台账中的 MFU 字段用 `30 × 加速比` 换算以适配控制器。**这里实测的是单进程 CPU 小模型，尚未验证 NPU 训练吞吐、硬件 MFU 或峰值显存。**

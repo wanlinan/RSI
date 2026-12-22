@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from graph_rsi.infra.pipeline import compile_with_pass, design_for, training_pass
+from graph_rsi.tools.graph.pipeline import compile_with_pass, design_for, training_pass
 
 
 @unittest.skipUnless(os.environ.get("HP_ROOT"), "Set HP_ROOT to run the native GraphCompiler test")

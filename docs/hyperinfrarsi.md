@@ -255,16 +255,16 @@ python "$ctl" report --run-dir "$RUN"
 
 这一步已用模拟器跑过。它解决了“如何让官方经验模块读懂本仓库的历史”。外部索引由导出方建立，上游只知道列出来的记录，导出器漏掉的失败不会被自动发现。模拟结果在真实知识库中应保留为演练，不能升级为硬件性能结论。
 
-**第二步，让官方控制器负责整步判定。** 抽出单次训练适配器，复用原有 worker 和审计逻辑。别把 `agent-step` 整个塞进 `benchmark`。当前 [`AgentCampaign.search()`](../graph_rsi/agent/controller.py#L28-L55) 会自行采基线、初筛、复测和晋级，一次调用可能启动多次训练，还会得到两套互相冲突的最佳版本。
+**第二步，让官方控制器负责整步判定。** 抽出单次训练适配器，复用原有 worker 和审计逻辑。别把 `agent-step` 整个塞进 `benchmark`。当前 [`AgentCampaign.search()`](../graph_rsi/backends/simulation/protocol.py) 会自行采基线、初筛、复测和晋级，一次调用可能启动多次训练，还会得到两套互相冲突的最佳版本。
 
 | 现有实现 | 接入时的处理 |
 | --- | --- |
-| [Ascend 入口](../graph_rsi/ascend.py#L16-L36) 固定 HyperParallel `1cf4686`，检查工作区 | 为 `6c7d546` 增加独立版本适配，重新核对训练入口、配置、钩子和数据。保留旧版保护。若要改上游源码，用独立候选工作区和受控补丁清单 |
-| [图改写钩子](../graph_rsi/worker.py#L59-L76) 在受限 FSDP 模式下、ACLGraph 前插入 Pass | 首版继续限定已验证的拓扑。若新增 PP、后端或更多阶段，按实际 Pass 顺序注册，检查锚点唯一、缺失即停 |
-| [提案解析](../graph_rsi/agent/proposal.py#L27-L64) 接受 `baseline/best`、证据文本和受限改动 | 将 `best` 解析成官方真实试验 ID，另附证据和知识文件路径。把继承后的**完整配置**写到候选目录并纳入摘要，不能只存参数差异 |
-| [采样与测量](../graph_rsi/worker.py#L78-L120) 已有同步计时、输入指纹、峰值和抽样参数 | 新增每个 worker 的真实导入路径、独立源码摘要、初始化证明、每步工作量和关键张量对照。现有[采样默认只选 rank 0](../graph_rsi/ascend.py#L177-L200)，需增加最慢卡和不同角色 |
-| [旧版判分](../graph_rsi/loop.py#L269-L316) 按中位步时，做两组“原图、候选、候选、原图”复测 | 保留对照测量与波动诊断。官方模式只让 `mfu-riser` 根据整个窗口的有效工作和耗时更新 `best`。中位步时不能直接转换成验收 MFU |
-| [历史上下文](../graph_rsi/agent/context.py#L16-L49) 传递最近 12 条经验和当前最佳配置 | 继续提供近期上下文，同时加载经审查的长期规则。旧版入选结果只作线索，新机器和模型重测 |
+| [Ascend 入口](../graph_rsi/backends/npu/ascend.py) 固定 HyperParallel `1cf4686`，检查工作区 | 为 `6c7d546` 增加独立版本适配，重新核对训练入口、配置、钩子和数据。保留旧版保护。若要改上游源码，用独立候选工作区和受控补丁清单 |
+| [图改写钩子](../graph_rsi/backends/npu/worker.py) 在受限 FSDP 模式下、ACLGraph 前插入 Pass | 首版继续限定已验证的拓扑。若新增 PP、后端或更多阶段，按实际 Pass 顺序注册，检查锚点唯一、缺失即停 |
+| [提案解析](../graph_rsi/backends/simulation/proposal.py) 接受 `baseline/best`、证据文本和受限改动 | 将 `best` 解析成官方真实试验 ID，另附证据和知识文件路径。把继承后的**完整配置**写到候选目录并纳入摘要，不能只存参数差异 |
+| [采样与测量](../graph_rsi/backends/npu/worker.py) 已有同步计时、输入指纹、峰值和抽样参数 | 新增每个 worker 的真实导入路径、独立源码摘要、初始化证明、每步工作量和关键张量对照。现有[采样默认只选 rank 0](../graph_rsi/backends/npu/ascend.py)，需增加最慢卡和不同角色 |
+| [旧版判分](../graph_rsi/legacy/campaign.py) 按中位步时，做两组“原图、候选、候选、原图”复测 | 保留对照测量与波动诊断。官方模式只让 `mfu-riser` 根据整个窗口的有效工作和耗时更新 `best`。中位步时不能直接转换成验收 MFU |
+| [历史上下文](../graph_rsi/backends/simulation/context.py) 传递最近 12 条经验和当前最佳配置 | 继续提供近期上下文，同时加载经审查的长期规则。旧版入选结果只作线索，新机器和模型重测 |
 
 特别注意目录。上游找的是 `.agent/skills/<owner>/SKILL.md`，本仓库的 [Codex Skill](../.agents/skills/graph-rsi/SKILL.md) 在 `.agents/skills/`，多了一个 `s`。直接把本仓库路径传给官方写回器，找不到这个归属 Skill。建议在持久的 HyperParallel 学习工作区增设 `.agent/skills/graph-rsi/`，由本仓库的 Codex 入口显式读取该手册和经验索引。另一种选择是为整合器增加路径映射并测试。两边只维护一份规则正文。
 
@@ -296,11 +296,11 @@ python "$ctl" report --run-dir "$RUN"
 
 **一，保留两份对照。** `best` 决定下一轮继承谁，原始图决定累计加速、精度漂移和显存增量。每轮都与上一轮比显存，连续三次各涨 2% 就可能累计涨 6.12%。从快筛切到正式系列时尤其要小心。[上游新基线会重放筛选赢家](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/.agent/skills/mfu-riser/scripts/mfu_riser.py#L292-L311)，第一次没有 `reference_trial`。要补测同窗口原图并保存其认证结果，否则只能证明赢家可复现。
 
-**二，把显存上限放进冻结的 `validate`。** 沿用[本仓库已有默认值](../graph_rsi/__main__.py#L15-L17)，同一 rank 分别比较 allocated 和 reserved，基准为该卡多次原图峰值的中位数。每项允许增加两者中更小的值，基准的 3% 或 1,024 MiB。例如基准 10,000 MiB 时只能增加 300 MiB。它们是本仓库建议的起点，可以按任务调整。
+**二，把显存上限放进冻结的 `validate`。** 沿用[本仓库已有默认值](../graph_rsi/experiment/contract.py)，同一 rank 分别比较 allocated 和 reserved，基准为该卡多次原图峰值的中位数。每项允许增加两者中更小的值，基准的 3% 或 1,024 MiB。例如基准 10,000 MiB 时只能增加 300 MiB。它们是本仓库建议的起点，可以按任务调整。
 
 ```python
 # 适配器 validate 阶段示意，父进程检查退出码
-from graph_rsi.judge import MemoryViolation, memory_check
+from graph_rsi.experiment.judge import MemoryViolation, memory_check
 
 try:
     memory_check(candidate_peaks, original_graph_peaks, frozen_limits)
@@ -310,7 +310,7 @@ except MemoryViolation as exc:
 # 其他检查也全部通过后，再输出 measurement.json
 ```
 
-[`memory_check()`](../graph_rsi/judge.py#L138-L172) 需要字节为单位的逐卡数组。缺失、非法的峰值同样必须让验收失败。把验证入口、其依赖、阈值文件和原图对照摘要一同固定。上游[只哈希声明过的文件](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/.agent/skills/mfu-riser/scripts/mfu_riser.py#L69-L101)。候选不能替换被导入的验证器。
+[`memory_check()`](../graph_rsi/experiment/judge.py) 需要字节为单位的逐卡数组。缺失、非法的峰值同样必须让验收失败。把验证入口、其依赖、阈值文件和原图对照摘要一同固定。上游[只哈希声明过的文件](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/.agent/skills/mfu-riser/scripts/mfu_riser.py#L69-L101)。候选不能替换被导入的验证器。
 
 **三，独立核算真实工作量。** 按步取各 rank 完整更新耗时的最大值，按逻辑样本去除张量并行等产生的重复 token。上游 [`audit_rank_steps.py`](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/.agent/skills/mfu-riser/scripts/audit_rank_steps.py#L41-L62) 会相加上报的 token，输入必须先按拓扑处理。对打包数据、滑窗、压缩注意力和 MoE，按实际有效位置、可见键和激活专家计算，附逐步分项审计。[上游复算](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/.agent/skills/mfu-riser/scripts/riser_contract.py#L223-L245) 能查加和是否一致，分项公式本身仍要单独验证。没有可信工作量时，可先报告固定负载的步时与吞吐，不能伪造 MFU 通过控制器。
 
@@ -343,17 +343,17 @@ except MemoryViolation as exc:
 候选    发起通信 → 独立计算 X → 等待参数 → 第一次使用参数
 ```
 
-[已有 `_sink_sites()`](../graph_rsi/passes.py#L120-L145) 可以处理一段相邻且独立的纯计算。原生调度也会移动等待。因此，先查哪些站点被现有规则跳过。若一个新的形状或运行模式没有留下合法位置，实验在这个方向就应该结束。
+[已有 `_sink_sites()`](../graph_rsi/tools/graph/passes.py) 可以处理一段相邻且独立的纯计算。原生调度也会移动等待。因此，先查哪些站点被现有规则跳过。若一个新的形状或运行模式没有留下合法位置，实验在这个方向就应该结束。
 
 举个**尚未实现的新 Pass 设计**。如果反复看到多个同阶段等待，且各自消费者之间存在不同长度的计算间隙，可考虑“按首次使用位置安排一组等待”。旧规则遇到另一次等待即停止，新规则先将一组发起、等待和消费者建成依赖关系，再尝试只移动可证明安全的等待，保持集合通信发起顺序与等待相对顺序。若无法证明流同步和内存生命周期条件，保留原图。
 
 1. **写匹配器和拒绝理由。** 匹配支持的通信与等待对，检查别名、原地写入、随机数、副作用、重计算边界、跨流事件和缓冲区释放。遇到未知约束就跳过。记录每个站点被拒绝的原因。
-2. **在隔离目录实现。** 用 [本仓库扩展注册表](../graph_rsi/generated_passes/__init__.py)接入，提案只选已登记的键。Agent 可以写新模块和测试。当前工具检测到源码变化会要求新基线，[保护逻辑](../graph_rsi/agent/controller.py#L14-L19)应保留。迁移后将可变候选源码和冻结的执行、验收代码分开管理。
+2. **在隔离目录实现。** 用 [本仓库扩展注册表](../graph_rsi/legacy/generated_passes/__init__.py)接入，提案只选已登记的键。Agent 可以写新模块和测试。当前工具检测到源码变化会要求新基线，[保护逻辑](../graph_rsi/backends/simulation/protocol.py)应保留。迁移后将可变候选源码和冻结的执行、验收代码分开管理。
 3. **用正反例验证。** 构造能重排、不能重排、已经最优的图。检查 `graph.lint()`、重编译、第二次运行不再改图、前向输出、反向梯度和未命中时的退回路径。CPU 用例通过后，分布式通信顺序和流依赖还要由多卡验证。
-4. **证明相对父版本多做了什么。** 记录[图指纹、命中次数、编辑位置和剩余机会](../graph_rsi/passes.py#L283-L304)。对比原生调度后、候选处理后和实际执行三份证据。某些 rank 没有目标子图时，应事先声明适用范围并解释，不能拿局部命中代表全局。
+4. **证明相对父版本多做了什么。** 记录[图指纹、命中次数、编辑位置和剩余机会](../graph_rsi/tools/graph/passes.py)。对比原生调度后、候选处理后和实际执行三份证据。某些 rank 没有目标子图时，应事先声明适用范围并解释，不能拿局部命中代表全局。
 5. **回到原问题。** 移动位置正确、等待缩短，但整步没变，说明这段收益被其他关键路径抵消。若等待没有缩短，优先查真正的依赖、流同步或运行时退回。若整步提升而显存超限，保留失败证据，缩小作用范围后重测。
 
-有一个值得直接补的防误判检查。[旧版 `verify_edits()`](../graph_rsi/loop.py#L55-L72) 看到任意 AG 或 RS 桶计数大于零就可能认定分桶生效。新版在特定通信融合条件下会传入 [`fsdp_unit_order`](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/hyper_parallel/compile/compiler.py#L1967-L1974)，[分桶 Pass](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/hyper_parallel/compile/passes/bucketing/bucketing_pass.py#L326-L349) 即使没有打开 `fsdp_bucketing` 也可能构造 RS 桶。应对照父图的桶成员、通信次数和等待区间。**存在桶**与**这次改动新增了有效分桶**是两个不同的判断。
+有一个值得直接补的防误判检查。[旧版 `verify_edits()`](../graph_rsi/legacy/campaign.py) 看到任意 AG 或 RS 桶计数大于零就可能认定分桶生效。新版在特定通信融合条件下会传入 [`fsdp_unit_order`](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/hyper_parallel/compile/compiler.py#L1967-L1974)，[分桶 Pass](https://github.com/mindspore-ai/hyper-parallel/blob/6c7d5462017fa1d025bc54aec34869229924100e/hyper_parallel/compile/passes/bucketing/bucketing_pass.py#L326-L349) 即使没有打开 `fsdp_bucketing` 也可能构造 RS 桶。应对照父图的桶成员、通信次数和等待区间。**存在桶**与**这次改动新增了有效分桶**是两个不同的判断。
 
 同一次失败也可以变成不同层次的经验。假如 B 比 A 快，却在某张卡上超过显存上限，下一轮从已通过的 A 继续，查看峰值是否与参数副本同时驻留重合。若降低预算后仍能缩短整步且显存合格，复盘时可以建议在手册补一句“先测零预算，再单独放开提前驻留”，在验证器增加“任一卡超限即失败”，在测试中固定“一张卡超限、其余卡正常”的反例。是否值得写回，取决于实测和已有规则。某一机器上最好的预算值留在该次报告里。
 

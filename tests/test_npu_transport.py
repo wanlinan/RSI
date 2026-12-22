@@ -8,10 +8,10 @@ import time
 from unittest import TestCase
 from unittest.mock import patch
 
-from examples.hyperinfrarsi.dsv41.experiment import _remaining
-from graph_rsi import npu_guard, npu_transport as link
-from graph_rsi.infra.source import sha
-from graph_rsi.npu_lead import _exclusive
+from graph_rsi.backends.npu.experiment import _remaining
+from graph_rsi.backends.npu import guard as npu_guard, transport as link
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.session import _exclusive
 
 
 IDS = list(range(8))
@@ -58,7 +58,7 @@ class NpuConnectionTest(TestCase):
         self.assertTrue(npu_guard.available(table + active, list(range(8, 16))))
         self.assertFalse(npu_guard.available(table + "\n| 9   1 | 12578 | python | 50 |\n", IDS))
 
-    @patch("graph_rsi.npu_transport.time.sleep")
+    @patch("graph_rsi.backends.npu.transport.time.sleep")
     def test_retry_poll_same_token_never_restart(self, sleep):
         with patch.object(link, "_ssh", side_effect=[link.Disconnected(), b'{"pending":true}']) as ssh:
             self.assertTrue(link.rpc(SPEC, "poll", token="a" * 32)["pending"])

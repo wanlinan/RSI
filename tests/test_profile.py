@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from graph_rsi.profile import analyze
+from graph_rsi.tools.profiler.profile import analyze
 
 
 OPS = "Device_id,OP Type,Core Type,Count,Total Time(us)\n"

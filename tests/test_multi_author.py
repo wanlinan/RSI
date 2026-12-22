@@ -10,11 +10,13 @@ from types import SimpleNamespace
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
-from graph_rsi.__main__ import cli
-from graph_rsi.infra import source
-from graph_rsi.loop import load
-from graph_rsi.multi import author, client, server, synthesis
-from graph_rsi.multi.runner import Team
+from graph_rsi.main import cli
+from graph_rsi.experiment import source
+from graph_rsi.experiment.records import load
+from graph_rsi.backends.cpu import authoring as author
+from graph_rsi.agents import client, server
+from graph_rsi.backends.simulation import synthesis
+from graph_rsi.agents.team import Team
 
 
 def cat_view():

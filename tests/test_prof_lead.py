@@ -4,10 +4,13 @@ import json
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi import lead, npu_bank, npu_lead, npu_transport, prof_lead
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import load, save
-from graph_rsi.npu_chain import unpack
+from graph_rsi.agents import lead
+from graph_rsi.memory import best as npu_bank
+from graph_rsi.experiment import session as npu_lead, profiling as prof_lead
+from graph_rsi.backends.npu import transport as npu_transport
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import load, save
+from graph_rsi.tools.graph.chain import unpack
 
 if __package__:
     from . import test_npu_continuous as fixture
@@ -136,8 +139,8 @@ class ProfileLeadTest(TestCase):
         diff = self.call("compare_profiles")
         self.assertEqual((diff["reference_id"], diff["current_id"]), ("archive", fresh["profile_id"]))
         self.assertEqual(diff["communication"]["delta"]["exposed_us"], -5)
-        with patch("graph_rsi.prof_query.compare", return_value={"available": False}), patch(
-                "graph_rsi.prof_cause.compare", return_value={"available": True}):
+        with patch("graph_rsi.tools.profiler.query.compare", return_value={"available": False}), patch(
+                "graph_rsi.tools.profiler.cause.compare", return_value={"available": True}):
             self.assertTrue(self.call("compare_profiles")["available"])
         analyzes = [r for r in npu_transport.rpc.call_args_list if r.args[1] == "analyze"]
         self.assertEqual(len(analyzes), 2)

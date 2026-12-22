@@ -8,10 +8,10 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi import npu_job as job
-from graph_rsi.loop import load, save
-from graph_rsi.npu_chain import pack
-from graph_rsi.policy import baseline
+from graph_rsi.backends.npu import job
+from graph_rsi.experiment.records import load, save
+from graph_rsi.tools.graph.chain import pack
+from graph_rsi.experiment.contract import baseline
 
 
 class ContinuousJobTest(TestCase):

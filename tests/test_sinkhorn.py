@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from graph_rsi.infra.codepass import transform
+from graph_rsi.tools.graph.codepass import transform
 
 try:
     import torch

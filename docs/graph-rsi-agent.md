@@ -83,9 +83,9 @@ python -m graph_rsi agent-step --out runs/agent --proposal runs/agent/proposal.j
 
 ## 需要新 Pass 时
 
-Codex 可以在 [generated_passes](../graph_rsi/generated_passes/) 中实现新算法，补充真实 FX 测试，再加入静态注册表。训练进程只按注册名选择规则。提案没有执行脚本、修改验收器或更换训练数据的入口。**注册的 Python 代码具有本机进程权限**，执行前应审阅代码并使用隔离的实验环境。文件摘要可识别版本变化，无法抵御有本机写权限的人篡改记录。
+Codex 可以在 [generated_passes](../graph_rsi/legacy/generated_passes/) 中实现新算法，补充真实 FX 测试，再加入静态注册表。训练进程只按注册名选择规则。提案没有执行脚本、修改验收器或更换训练数据的入口。**注册的 Python 代码具有本机进程权限**，执行前应审阅代码并使用隔离的实验环境。文件摘要可识别版本变化，无法抵御有本机写权限的人篡改记录。
 
-以 [消除互逆转置](../graph_rsi/generated_passes/inverse_transpose.py) 为例。形状为 `[3,5,7]` 的张量依次交换第 0 和第 2 维两次，回到原形状。实现还会核对步长、存储偏移、设备、数据类型、共享关系和相邻消费者。满足条件时，后续的纯计算直接读取原输入。
+以 [消除互逆转置](../graph_rsi/legacy/generated_passes/inverse_transpose.py) 为例。形状为 `[3,5,7]` 的张量依次交换第 0 和第 2 维两次，回到原形状。实现还会核对步长、存储偏移、设备、数据类型、共享关系和相邻消费者。满足条件时，后续的纯计算直接读取原输入。
 
 ```bash
 python -m graph_rsi cpu --example inverse_transpose --repeat 20 --out runs/cpu-transpose
@@ -115,4 +115,4 @@ python -m graph_rsi agent-step --repo "$HP_ROOT" --out runs/live --proposal runs
 
 真机默认在初始化时采集原图，更新最佳方案后才重新采样。`profile.json` 保留决定本轮方案的依据，`next-profile.json` 保存新最佳方案的采样。传入 `--prof` 后固定使用初始化时的外部采样。正式计时均关闭 profiler。最后可以在独立作业用 `verify` 复测最佳真机轮次，生产配置不会被自动替换。
 
-实现入口为 [控制器](../graph_rsi/agent/controller.py)、[提案校验](../graph_rsi/agent/proposal.py)、[经验与证据](../graph_rsi/agent/context.py)、[FX 图摘要](../graph_rsi/evidence.py) 和 [独立验收器](../graph_rsi/judge.py)。离线验证没有覆盖实际八卡训练、真实通信性能和长期收敛。
+实现入口为 [控制器](../graph_rsi/backends/simulation/protocol.py)、[提案校验](../graph_rsi/backends/simulation/proposal.py)、[经验与证据](../graph_rsi/backends/simulation/context.py)、[FX 图摘要](../graph_rsi/tools/graph/evidence.py) 和 [独立验收器](../graph_rsi/experiment/judge.py)。离线验证没有覆盖实际八卡训练、真实通信性能和长期收敛。

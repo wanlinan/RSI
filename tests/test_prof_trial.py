@@ -3,8 +3,8 @@ from copy import deepcopy
 import json
 from unittest import TestCase
 
-from graph_rsi.judge import MIB
-from graph_rsi.prof_trial import pressure
+from graph_rsi.experiment.judge import MIB
+from graph_rsi.tools.profiler.trial import pressure
 
 
 def _run():
@@ -49,9 +49,9 @@ class TrialTest(TestCase):
     def test_numerical_failure_returns_only_bounded_diagnostics(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
-        from graph_rsi.judge import _quality, NumericalMismatch
-        from graph_rsi.npu_job import _failure
-        from graph_rsi.npu_lead import _short
+        from graph_rsi.experiment.judge import _quality, NumericalMismatch
+        from graph_rsi.backends.npu.job import _failure
+        from graph_rsi.experiment.session import _short
         row = dict(input_hash="a" * 64, tokens=10, grad_norm=1.03125)
         with self.assertRaises(NumericalMismatch) as ctx:
             _quality(row, dict(row, grad_norm=1), {"grad_norm": 0}, .0001, 0, "rank 0 step 18")

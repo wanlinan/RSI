@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from graph_rsi.prof_time import build
+from graph_rsi.tools.profiler.time import build
 
 
 TRACE = ("Device_id,Step,Computing,Communication(Not Overlapped),Overlapped,Communication,"

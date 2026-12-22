@@ -141,7 +141,7 @@ ForgeTrain 公开了一份[可以直接交给编程 Agent 的提示词](https://
 
 ## 4. 用到 HyperParallel 图模式，下一轮具体改什么？
 
-假设 `graph_trainer` 的性能采样（prof）显示通信等待很长。可以借鉴上面的提问方式，**先去静态图上找一处过早的等待，再验证移动它有没有收益。** 下面是本仓库已有的 [`sink` 改写规则](../graph_rsi/passes.py#L120-L148)的简化例子。
+假设 `graph_trainer` 的性能采样（prof）显示通信等待很长。可以借鉴上面的提问方式，**先去静态图上找一处过早的等待，再验证移动它有没有收益。** 下面是本仓库已有的 [`sink` 改写规则](../graph_rsi/tools/graph/passes.py)的简化例子。
 
 ```mermaid
 flowchart TD
@@ -156,8 +156,8 @@ flowchart TD
 ```
 
 1. **Codex 找证据。** 检查图里的 `wait_tensor` 和第一个使用结果的节点。中间有独立计算，才可能把等待往后挪。遇到依赖通信结果的操作、原地写入或另一次通信就停。看[能移动与必须停下的两组测试](../tests/test_passes.py#L157-L174)。
-2. **按 Skill 提一项改动。** [`graph-rsi`](../.agents/skills/graph-rsi/SKILL.md)要求读最新的 `context.json`，把证据、假设和改法写入 `proposal.json`。[实验程序](../graph_rsi/worker.py#L67-L76)在静态图交给 ACLGraph 捕获前插入改写。若现有规则不够，可以[开发新 Pass](../.agents/skills/graph-rsi/references/pass-design.md)，验证正反例后重测基线。
-3. **Python 验收，Codex 再决策。** 先查是否真正改到图、数值是否一致、每卡的已分配和预留显存峰值增量是否都满足[默认上限](../graph_rsi/__main__.py#L14-L17)（不超过 3%，且不超过 1,024 MiB）。初筛过关后做[两组交错复测](../graph_rsi/loop.py#L274-L316)，两组步时降幅都要超过默认 2% 和基线波动，含预热的累计时间也要缩短。
+2. **按 Skill 提一项改动。** [`graph-rsi`](../.agents/skills/graph-rsi/SKILL.md)要求读最新的 `context.json`，把证据、假设和改法写入 `proposal.json`。[实验程序](../graph_rsi/backends/npu/worker.py)在静态图交给 ACLGraph 捕获前插入改写。若现有规则不够，可以[开发新 Pass](../.agents/skills/graph-rsi/references/pass-design.md)，验证正反例后重测基线。
+3. **Python 验收，Codex 再决策。** 先查是否真正改到图、数值是否一致、每卡的已分配和预留显存峰值增量是否都满足[默认上限](../graph_rsi/experiment/contract.py)（不超过 3%，且不超过 1,024 MiB）。初筛过关后做[两组交错复测](../graph_rsi/legacy/campaign.py)，两组步时降幅都要超过默认 2% 和基线波动，含预热的累计时间也要缩短。
 
 下一轮读到的原因决定下一步。**没命中**，回去查图和匹配条件。**命中了却没提速**，检查可重叠的计算是否太少。**变快但显存超限**，保留原最佳版本，尝试缩短张量存活时间。[另一篇里的 HyperParallel 三轮实验](redrsi-rl.md#hyperparallel)展示了最后一种反馈怎样改变下一份提案。
 

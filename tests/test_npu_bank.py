@@ -4,11 +4,11 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from examples.hyperinfrarsi.dsv41.verify import WINDOWS
-from graph_rsi import npu_bank, npu_memory
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import load, save
-from graph_rsi.npu_lead import _hash, _short
+from graph_rsi.backends.npu.verify import WINDOWS
+from graph_rsi.memory import best as npu_bank, experience as npu_memory
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import load, save
+from graph_rsi.experiment.session import _hash, _short
 
 
 SCOPE = "1" * 64
@@ -70,7 +70,7 @@ class BankTest(TestCase):
         self.assertIsNone(npu_bank.load_best(self.memory, OTHER))
 
     def test_new_candidate_must_extend_current_winner(self):
-        from graph_rsi.npu_chain import pack
+        from graph_rsi.tools.graph.chain import pack
         chain = [BASE, DELTA]
         digest = sha(pack(chain))
         event = verified(digest, BASE_SHA)
@@ -85,7 +85,7 @@ class BankTest(TestCase):
             npu_bank.save_best(self.memory, SCOPE, chain, bad, BASE_SHA)
         with self.assertRaises(ValueError):
             npu_bank.save_best(self.memory, SCOPE, chain, event, "")
-        with patch("graph_rsi.npu_bank.os.replace", side_effect=OSError), self.assertRaises(OSError):
+        with patch("graph_rsi.experiment.records.os.replace", side_effect=OSError), self.assertRaises(OSError):
             npu_bank.save_best(self.memory, SCOPE, chain, event, BASE_SHA)
         self.assertEqual(npu_bank.load_best(self.memory, SCOPE), first)
         second = npu_bank.save_best(self.memory, SCOPE, chain, event, BASE_SHA)

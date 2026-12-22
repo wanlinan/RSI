@@ -24,10 +24,10 @@ python -m graph_rsi api-multi --backend codex --model gpt-6.3-astra `
 ```
 
 - 有效初筛达到 3 轮，或提交数达到 6 次，或耗尽 2 小时预算就停止继续提案。基线、继承版重测、采样和正式复验单独计数。新候选必须过原有数值、逐卡显存和无采样性能关，才有资格晋级。实验只在可信隔离环境运行。
-- [归属工具](../graph_rsi/prof_targets.py)读取各卡 BF16 FSDP 序列。[机会摘要](../graph_rsi/multi/opportunities.py)同时保留可调度目标和没有直接窗口的大热点。Planner 给出具体节点、预期提速或机制探测目的。普通通信调度和 `grad_ready` 上卡前检查回放所影响的发起点，并按父版与实际调度去重。改变通信次数的分桶等结构变换仍须在真机核验。
-- [受审的梯度归约调度](../graph_rsi/grad_overlap.py)把梯度独占的缩放、必要时的补齐、连续化及 ReduceScatter 移到梯度就绪后。保持计算顺序和等待，检查组成员和跨卡通信顺序。深度 1、2、3、4 分别最多延迟等待 8、24、64、128 个 FX 节点，遇到屏障或下个窗口会提前结束。通信预算在 1 至 256 MiB 之间，约束单笔连续化输入与输出分片。临时张量和保留的分片仍需测量。
-- [候选复盘](../graph_rsi/multi/overlap.py)把同一父版的 Prof 与候选逐卡逐步配对，再看相同阶段、通信类型和参数族。按可区分族列出未掩盖时间增减最大的各三项。若锚点剩余时间不超过父版的 2% 且低于 0.05 ms，停止针对该处重复调距离。多族改写导致其他族显著退化时，仍可定向修订。显存否决优先。
-- 输出目录中有 `overlap-report.md`。可用 `python -m graph_rsi.multi.overlap_report runs/overlap-example` 从本地回执、图索引和已存 Prof 重建，不访问设备和模型。历史任务没有目标级数据时只列可核实的对比。
+- [归属工具](../graph_rsi/tools/profiler/targets.py)读取各卡 BF16 FSDP 序列。[机会摘要](../graph_rsi/tools/graph/opportunities.py)同时保留可调度目标和没有直接窗口的大热点。Planner 给出具体节点、预期提速或机制探测目的。普通通信调度和 `grad_ready` 上卡前检查回放所影响的发起点，并按父版与实际调度去重。改变通信次数的分桶等结构变换仍须在真机核验。
+- [受审的梯度归约调度](../graph_rsi/legacy/grad_overlap.py)把梯度独占的缩放、必要时的补齐、连续化及 ReduceScatter 移到梯度就绪后。保持计算顺序和等待，检查组成员和跨卡通信顺序。深度 1、2、3、4 分别最多延迟等待 8、24、64、128 个 FX 节点，遇到屏障或下个窗口会提前结束。通信预算在 1 至 256 MiB 之间，约束单笔连续化输入与输出分片。临时张量和保留的分片仍需测量。
+- [候选复盘](../graph_rsi/tools/graph/overlap.py)把同一父版的 Prof 与候选逐卡逐步配对，再看相同阶段、通信类型和参数族。按可区分族列出未掩盖时间增减最大的各三项。若锚点剩余时间不超过父版的 2% 且低于 0.05 ms，停止针对该处重复调距离。多族改写导致其他族显著退化时，仍可定向修订。显存否决优先。
+- 输出目录中有 `overlap-report.md`。可用 `python -m graph_rsi.experiment.overlap_report runs/overlap-example` 从本地回执、图索引和已存 Prof 重建，不访问设备和模型。历史任务没有目标级数据时只列可核实的对比。
 
 ## 1. 设计依据来自上一批 DSV4.1 实验
 
@@ -58,7 +58,7 @@ python -m graph_rsi api-multi --backend codex --model gpt-6.3-astra `
 
 100 条链的输入节点和缩放之间至少出现一个 aten.matmul_backward。这里统计的是图顺序。必须验证梯度累积结束、别名没有后写、组序一致、显存可承受、相关计算实际执行且足够长，才能认为存在可用窗口。
 
-**上游实现会影响实验结果。** 这次 NPU 任务锁定 HyperParallel `07350f73`。核对该版本的 `hyper_parallel/compile/passes/parallel/fsdp_pass.py` 中的 `_build_grad_reduction_nodes` 后发现，缩放和可选补齐在构造归约时插入，显式归属标记加在连续化节点上。[本仓库的导出逻辑](../graph_rsi/infra/codepass.py#L106) 将缺少反向标记的节点归为前向。索引中的 102 个缩放均显示为前向，不能直接据此断定它们在模型前向执行。
+**上游实现会影响实验结果。** 这次 NPU 任务锁定 HyperParallel `07350f73`。核对该版本的 `hyper_parallel/compile/passes/parallel/fsdp_pass.py` 中的 `_build_grad_reduction_nodes` 后发现，缩放和可选补齐在构造归约时插入，显式归属标记加在连续化节点上。[本仓库的导出逻辑](../graph_rsi/tools/graph/codepass.py) 将缺少反向标记的节点归为前向。索引中的 102 个缩放均显示为前向，不能直接据此断定它们在模型前向执行。
 
 该版的 `compile/passes/overlap/overlap_grad_comm.py` 会移动已识别的准备链并下沉等待。非分桶路径的 `rs_layout_preparation` 主要识别私有连续化。若缩放仍在图尾，连续化受输入依赖限制，提前量可能很小。用回放和真实 Prof 核实，不能通过给所有 mul 改阶段标签来解锁。原生调度还可能改变 FSDP 集合顺序，须独立检查所有组的一致性。
 
@@ -127,38 +127,38 @@ flowchart TD
 
 |入口|已实现的行为|
 |---|---|
-|[角色加载](../graph_rsi/multi/runner.py)、[角色协议](../graph_rsi/multi/server.py)|NPU 使用 `multi/skills/npu/*.md`。独立的 [ascend-prof-analysis](../.agents/skills/ascend-prof-analysis/SKILL.md) 供 Codex 使用，关键规则同步写入各角色实际加载的提示词。|
-|[目标归属](../graph_rsi/prof_targets.py)、[机会摘要](../graph_rsi/multi/opportunities.py)|在摘要截断前处理各卡完整通信记录。按阶段与参数族汇总，展示有窗口的目标、被阻塞的大热点和图尾归约准备链。|
-|[设备控制器](../graph_rsi/multi/device.py)、[窗口索引](../graph_rsi/multi/window_index.py)|有当前父版索引时，Planner 指定精确发起节点和试验目的，未能定位时重新选题。历史任务缺少新证据时兼容原有协议。|
-|[调度回放](../graph_rsi/prof_replay.py)、[受审通信接口](../graph_rsi/comm_pass.py)|普通通信调度核对发起与等待之间的实际节点集合。梯度归约复用真机计划函数，按完整改动检查锚点，跨卡组序在真机验证。|
-|[候选对照](../graph_rsi/multi/candidate_evidence.py)、[修订选择](../graph_rsi/multi/refinement.py)|按提交时父版绑定 Prof，显示同族和同阶段的变化，保留不一致的卡步和反证。未晋级层只能作为下一次修订的参考。|
-|[本地报告](../graph_rsi/multi/overlap_report.py)|从归档重新计算共同卡步的加权掩盖率，分开报告无采样初筛、显存否决和复验结论。|
+|[角色加载](../graph_rsi/agents/team.py)、[角色协议](../graph_rsi/agents/server.py)|NPU 使用 `agents/skills/npu/*.md`。独立的 [ascend-prof-analysis](../.agents/skills/ascend-prof-analysis/SKILL.md) 供 Codex 使用，关键规则同步写入各角色实际加载的提示词。|
+|[目标归属](../graph_rsi/tools/profiler/targets.py)、[机会摘要](../graph_rsi/tools/graph/opportunities.py)|在摘要截断前处理各卡完整通信记录。按阶段与参数族汇总，展示有窗口的目标、被阻塞的大热点和图尾归约准备链。|
+|[设备控制器](../graph_rsi/controller.py)、[窗口索引](../graph_rsi/tools/graph/window_index.py)|有当前父版索引时，Planner 指定精确发起节点和试验目的，未能定位时重新选题。历史任务缺少新证据时兼容原有协议。|
+|[调度回放](../graph_rsi/tools/profiler/replay.py)、[受审通信接口](../graph_rsi/legacy/comm_pass.py)|普通通信调度核对发起与等待之间的实际节点集合。梯度归约复用真机计划函数，按完整改动检查锚点，跨卡组序在真机验证。|
+|[候选对照](../graph_rsi/experiment/candidate_evidence.py)、[修订选择](../graph_rsi/memory/refinement.py)|按提交时父版绑定 Prof，显示同族和同阶段的变化，保留不一致的卡步和反证。未晋级层只能作为下一次修订的参考。|
+|[本地报告](../graph_rsi/experiment/overlap_report.py)|从归档重新计算共同卡步的加权掩盖率，分开报告无采样初筛、显存否决和复验结论。|
 
 ## 4. 各角色怎样做判断
 
 以下是各角色的任务摘要。完整提示词见各小节链接，工具按会话限定可读证据和可提交字段。
 
-### [Profiler](../graph_rsi/multi/skills/npu/profiler.md)
+### [Profiler](../graph_rsi/agents/skills/npu/profiler.md)
 
 > 从最慢卡和次慢卡开始。分别找出传输占主导、组内等待占主导、耗时大但没有可移动窗口的对象。给出实际可见的组、阶段、卡步和数字。若无法把设备通信对应到具体参数，明确归属层级。不要用节点数推测毫秒。对图尾归约，沿输入追到真正的梯度来源，说明哪些准备操作、首读或屏障阻止提前。等待占主导时追踪同组成员的前序计算与通信，给出替代解释。
 >
 > 父版用 findings、opportunities、risks、falsifier。候选用现有候选字段。先核实实际命中，再比较目标暴露、独立计算、下游等待、逐卡峰值和未采样整步。目标数据缺失时写明缺口。若目标已饱和但整步不足，建议停止在同一处调参。若仍有空间，说明下一轮只改变哪个变量，怎样的结果会否证它。
 
-### [Planner](../graph_rsi/multi/skills/npu/planner.md)
+### [Planner](../graph_rsi/agents/skills/npu/planner.md)
 
 > 先比较可能缩短最慢卡整步时间的方向，再选择一个可验证假设。对每个方向区分目标局部耗时、可用独立计算、能否在当前执行器实现，以及潜在显存代价。可靠数字缺失时明确写未知。多处命中、节点多、可移动距离长都不能单独证明价值。跨阶段总时间不能全部记给只改前向的方案。
 >
 > 在 reason 里写清上轮哪项数据改变了选择、为何选它、为何放弃最强替代方案、预期变化和停止条件。若小目标只能用于验证机制，说明可扩展对象和验证后转向条件。query 使用证据中的精确锚点，开发者按依赖结构匹配。存在 refinement 时才填 strategy。只有剩余空间明确、风险能降低并有新变量时才选 refine。没有安全实现时说明缺少的能力，禁止用无关小改动凑轮数。
 
-### [通信开发](../graph_rsi/multi/skills/npu/comm.md)、[图开发](../graph_rsi/multi/skills/npu/graph.md) 与 [显存开发](../graph_rsi/multi/skills/npu/memory.md)
+### [通信开发](../graph_rsi/agents/skills/npu/comm.md)、[图开发](../graph_rsi/agents/skills/npu/graph.md) 与 [显存开发](../graph_rsi/agents/skills/npu/memory.md)
 
 > 先写明通信输入最后一次写入、发起、等待、真正首读、末读和释放之间的依赖，再设计一层幂等变换。用 observation 说明当前证据和适用站点，用 mechanism 说明哪一段计算会与哪一段通信同时进行、可能新增哪些在途张量，用 falsifier 说明如何区分没有命中、计算变慢和等待转移。只对能证明安全的结构生效。若现有审查能力不足，返回 stop 并在 observation 中准确描述阻塞点。禁止用 rewrite 绕开调度审查或通过修改元数据制造窗口。
 
-### [Reviewer](../graph_rsi/multi/skills/npu/reviewer.md)
+### [Reviewer](../graph_rsi/agents/skills/npu/reviewer.md)
 
 > 对照计划、实际图和源码，独立判断是否命中同一目标，是否只改变声称的机制。检查输入最终就绪、别名后写、释放、跨卡组序、首读等待和显存风险。目标宣称是路由专家而实际只匹配共享专家时驳回。没有回放结果时只评审源码，不能声称设备已经命中。若拒绝，在 reason 中指出最小修正或缺少的执行能力。
 
-### [Reflection](../graph_rsi/multi/skills/npu/reflection.md)
+### [Reflection](../graph_rsi/agents/skills/npu/reflection.md)
 
 > trigger 记录可迁移的图结构和适用约束。mechanism 记录预测及真实命中。claim 分开写局部验证和整步验收。limits 写剩余空间、反证和下次应改变的变量。目标基本掩盖但未晋级时，保留局部有效经验，标记本目标已饱和。不要据此否定整类预取策略。设备忙、证据不足和实测失败分开记录。
 
@@ -166,7 +166,7 @@ flowchart TD
 
 **离线回放先检验决策。** 只给规划阶段提供当时可得的父版证据，候选实测留到复盘阶段再揭示。用第 10 轮检验局部饱和后是否转向，第 1 轮检验逐卡显存否决，第 7 轮检验重叠率提高但慢卡等待增大时是否查上游。补充同大小通信错配、分桶后序列改变、目标在热点榜外、图外优化器、设备忙和缺卡等反例。记录选题命中率、错配率、重复低收益试验次数和错过的有效方案。样本不足时只做行为检查。
 
-**真机先验证了下面第 2 项，保持历史配方不变。** [现有实验配方](../examples/hyperinfrarsi/dsv41/experiment.py#L45) 固定关闭原生预取和梯度重叠。建议为编译选项单独建立受控对照，绑定版本、配置和图指纹，统一重测基线。显式重放历史最优层并核对语义与顺序，不能跨配方直接沿用旧成绩。
+**真机先验证了下面第 2 项，保持历史配方不变。** [现有实验配方](../graph_rsi/backends/npu/experiment.py) 固定关闭原生预取和梯度重叠。建议为编译选项单独建立受控对照，绑定版本、配置和图指纹，统一重测基线。显式重放历史最优层并核对语义与顺序，不能跨配方直接沿用旧成绩。
 
 1. 后续单独验证原生梯度重叠。对照原生 `fsdp_overlap_grad_reduce` 开关，检查 `fsdp_grad_overlap` 中 matched、launches_advanced 和 wait_view_nodes_sunk。同步检查发起相对梯度来源的位置、尾部归约时间、后继 AllReduce 和最慢卡步时。命中计数只能证明有图变动。
 2. 图尾归约使用上文的受审准备链调度。为 FSDP 自建的缩放、补齐、连续化建立明确归属，只处理独占且最终就绪的链。保留乘法顺序、等待和组内一致性。用显存预算限制在途数量，先从一笔开始。

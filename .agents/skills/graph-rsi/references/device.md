@@ -2,7 +2,7 @@
 
 先查阅[上次实验的结果与反例](../../../../docs/graph-rsi-dsv41.md)。例如大批量索引查表耗时高时，先按形状分解，排查掩码是否把大量索引集中到第 0 行，再分别测均匀和集中分布。单次缩短 Cast 或减少除法节点都没有在该图上带来足够的整步收益。新图需要重测，不能直接套用旧 Pass。
 
-自动实验按 [NPU lead](npu-lead.md) 执行，参见[启动方法](../../../../docs/graph-rsi-npu-lead.md)。本页用于交互式 Codex 调用 [单次实验工具](../../../../examples/hyperinfrarsi/dsv41/experiment.py)。真机选择、资源授权和数据范围沿用用户指令。不要将 CPU 的 `workload.py`、缓存或整套本地会话发送给设备。
+自动实验按 [NPU lead](npu-lead.md) 执行，参见[启动方法](../../../../docs/graph-rsi-npu-lead.md)。本页用于交互式 Codex 调用 [单次实验工具](../../../../graph_rsi/backends/npu/experiment.py)。真机选择、资源授权和数据范围沿用用户指令。不要将 CPU 的 `workload.py`、缓存或整套本地会话发送给设备。
 
 1. 先读[八卡复现说明](../../../../docs/graph-rsi-dsv41.md)。核对主机、用户规定的调度与设备检查方式、已分配的八张空闲卡、磁盘和内存、HP 提交、依赖、模型裁剪、输入与候选代码。配置和产物留在实验目录。只在可信隔离环境执行审阅过的 Python。
 2. 用 `--stage baseline` 得到完整训练对照，用 `--stage profile` 单独采样。在同一 rank 对照 `kernel_details.csv`、单卡 `graph_rsi inspect` 输出和 `baseline/rank-0.json` 的 `audit.graph`。按形状、调用次数和总时间定位训练路径。需要时在独立任务补采节点元数据。热点表只能提示方向。

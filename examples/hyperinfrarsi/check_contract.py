@@ -111,7 +111,7 @@ class OfflineChecks(unittest.TestCase):
                     contract.validate_measurement(data, context, self.root, None)
 
     def test_graph_rsi_receipts_to_learning_queue(self):
-        from graph_rsi.__main__ import cli
+        from graph_rsi.main import cli
 
         run, repo = self.root / "demo", self.root / "empty"
         with redirect_stdout(io.StringIO()):
@@ -208,6 +208,6 @@ if __name__ == "__main__":
                     str(Path(__file__).resolve().parents[2])]
     import riser_contract as contract
     import rsi_learning as learning
-    from graph_rsi.judge import MIB, MemoryViolation, memory_check
+    from graph_rsi.experiment.judge import MIB, MemoryViolation, memory_check
 
     unittest.main(argv=[sys.argv[0]], verbosity=2)

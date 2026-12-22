@@ -9,6 +9,8 @@ description: 分析 Ascend 多卡训练 Prof、通信计算掩盖、HCCL 等待�
 
 ## 选择入口
 
+- 对于 `api-multi --autonomous-pass`，按任务绑定的父版及候选证据做诊断。角色只能使用控制器下发的测量和只读查询。不可引入 RSI 内置 Pass 或示例。归因时分别标明 HyperParallel 上游调用和 Agent 独立实现，训练复验及掩盖率改善需分别报告。
+
 - 独立诊断时，在仓库根目录执行 `python -m graph_rsi.prof_analysis <采样目录>`。可单独加 `--compare <参考目录>`、`--causes` 或 `--query <有界JSON查询>`。目录可为采样阶段、包含各卡的父目录或第零卡的 ASCEND_PROFILER_OUTPUT。需要多卡分析时传入各卡共同的父目录。独立分析不启动训练。
 - 多角色任务中，控制器负责设备调用。每个角色只使用本次工具下发的证据和提交协议。开发角色在独立的源码调查轮次提出只读请求，常规开发轮次才提交选定的调用代码或自主实现。不能据此假设每个角色都能直接访问设备、文件或外部服务。
 - 在单会话 lead 中只使用 graph_rsi 授权的 MCP 工具。跟随 `inspect()` 的 next_action，写入后刷新 context_id。pending 时调用 wait，断线先恢复原任务。不要重复提交。在实测数 measured、剩余有效实验 measured_left、提交次数 attempts_left 和时间预算内工作。

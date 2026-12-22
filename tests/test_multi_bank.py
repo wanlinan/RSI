@@ -5,9 +5,11 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi.infra import adapter, planner, source, upstream
-from graph_rsi.loop import load, save
-from graph_rsi.multi import author, bank
+from graph_rsi.backends.cpu import adapter, planner, upstream
+from graph_rsi.experiment import source
+from graph_rsi.experiment.records import load, save
+from graph_rsi.backends.cpu import authoring as author
+from graph_rsi.memory import cpu_bank as bank
 
 
 WORK = b"# CPU workload"

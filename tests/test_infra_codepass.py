@@ -7,7 +7,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from graph_rsi.infra.codepass import code_pass, transform
+from graph_rsi.tools.graph.codepass import code_pass, transform
 
 try:
     import torch

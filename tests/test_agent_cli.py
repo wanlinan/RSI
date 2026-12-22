@@ -7,12 +7,12 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi.__main__ import cli
-from graph_rsi.agent.context import previous_experience
-from graph_rsi.agent.proposal import resolve
-from graph_rsi.demo import Demo
-from graph_rsi.loop import load, save, source_hashes
-from graph_rsi.policy import baseline
+from graph_rsi.main import cli
+from graph_rsi.backends.simulation.context import previous_experience
+from graph_rsi.backends.simulation.proposal import resolve
+from graph_rsi.backends.simulation.demo import Demo
+from graph_rsi.experiment.records import load, save, source_hashes
+from graph_rsi.experiment.contract import baseline
 
 
 class AgentCliTest(TestCase):
@@ -191,8 +191,8 @@ class AgentCliTest(TestCase):
         self.reject({"aclgraph_mode": "static", "fsdp_bucketing": True,
                      "fsdp_overlap_grad_reduce": True, "fsdp_allgather_prefetch": True,
                      "rules": ctx["suggested_rules"][:1]})
-        self.assertIn("generated_passes/inverse_transpose.py", source_hashes())
-        with patch("graph_rsi.agent.controller.source_hashes", return_value={}):
+        self.assertIn("legacy/generated_passes/inverse_transpose.py", source_hashes())
+        with patch("graph_rsi.backends.simulation.protocol.source_hashes", return_value={}):
             self.reject({"fsdp_overlap_grad_reduce": True})
         save(self.out / "context.json", dict(ctx, remaining_rounds=99))
         self.reject({"fsdp_overlap_grad_reduce": True})
@@ -204,7 +204,7 @@ class AgentCliTest(TestCase):
         def current_source():
             return {} if (self.out / "round-0002/03-screen/rank-0.json").exists() else actual
 
-        with patch("graph_rsi.agent.controller.source_hashes", current_source), self.assertRaises(RuntimeError):
+        with patch("graph_rsi.backends.simulation.protocol.source_hashes", current_source), self.assertRaises(RuntimeError):
             self.submit({"fsdp_overlap_grad_reduce": True})
         self.assertEqual(load(self.out / "round-0002/decision.json")["status"], "aborted")
         self.assertEqual(load(self.out / "state.json")["history"], [])
@@ -225,7 +225,7 @@ class AgentCliTest(TestCase):
                 else:
                     super().execute(path, spec, timeout)
 
-        with patch("graph_rsi.agent.controller.Ascend", FakeDevice):
+        with patch("graph_rsi.backends.simulation.protocol.Ascend", FakeDevice):
             self.command("agent-init", "--repo", ".")
             self.assertEqual(self.context()["profile"]["target"], "baseline")
             for flag in ("fsdp_overlap_grad_reduce", "fsdp_bucketing"):

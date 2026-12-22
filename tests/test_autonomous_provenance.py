@@ -3,8 +3,8 @@ import re
 from pathlib import Path
 from unittest import TestCase
 
-from graph_rsi.multi import research
-from graph_rsi.npu_chain import pack
+from graph_rsi.tools import research
+from graph_rsi.tools.graph.chain import pack
 
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples/hyperinfrarsi/dsv41"
@@ -36,8 +36,24 @@ class AutonomousProvenanceTest(TestCase):
             with self.subTest(original=text == source), self.assertRaisesRegex(ValueError, "RSI"):
                 research.check_layer(text.encode())
 
+    def test_busy_devices_retry_without_losing_review_and_stop_before_budget(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from graph_rsi.controller import Controller
+
+        loop = SimpleNamespace(autonomous=True, spec=dict(candidate_analysis=True, device={},
+                                                         wait_devices_s=90, deadline=360))
+        with patch("graph_rsi.controller.time.time", return_value=100), \
+                patch("graph_rsi.backends.npu.transport.wait_idle", side_effect=[False, True]) as poll:
+            self.assertTrue(Controller.wait_for_slot(loop))
+            self.assertEqual(poll.call_count, 2)
+        with patch("graph_rsi.controller.time.time", return_value=160), \
+                patch("graph_rsi.backends.npu.transport.wait_idle", return_value=False) as poll:
+            self.assertFalse(Controller.wait_for_slot(loop))
+            self.assertEqual(poll.call_count, 1)
+
     def test_model_contract_includes_the_validator_module_allowlists(self):
-        from graph_rsi import npu_review
+        from graph_rsi.tools.graph import review as npu_review
         rules = npu_review.python_api()
         self.assertIn("getitem", rules["modules"]["operator"])
         self.assertNotIn("getitem", rules["members"])

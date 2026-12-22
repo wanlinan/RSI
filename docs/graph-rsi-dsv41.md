@@ -4,7 +4,7 @@
 
 在 HyperParallel 的四层 DSV4.1 图训练示例上，**两组独立复测的吞吐分别提高 8.70% 和 8.51%**。同一张卡相对本组对照的峰值显存最大增量为 **0.78 MiB**，预留显存没有增加。
 
-[优化代码](../examples/hyperinfrarsi/dsv41/spread_zero.py) · [两组八次测量的脱敏结果](../examples/hyperinfrarsi/dsv41/results.json) · [验收程序](../examples/hyperinfrarsi/dsv41/verify.py) · [设备 Skill](../.agents/skills/graph-rsi/references/device.md) · [离线 Codex 会话](graph-rsi-lead.md)
+[优化代码](../examples/hyperinfrarsi/dsv41/spread_zero.py) · [两组八次测量的脱敏结果](../examples/hyperinfrarsi/dsv41/results.json) · [验收程序](../graph_rsi/backends/npu/verify.py) · [设备 Skill](../.agents/skills/graph-rsi/references/device.md) · [离线 Codex 会话](graph-rsi-lead.md)
 
 ## 实际跑了什么
 
@@ -71,7 +71,7 @@ A 是对照，B 是冻结的同一个 Pass。每个字母都是一次新进程�
 3. 从 RSI 仓库根目录运行。`HP_ROOT`、`CONFIG`、`OUT` 分别指向 HP 工作区、修改后的 YAML 和训练源码树外的新目录。按实际分配设置 `ASCEND_RT_VISIBLE_DEVICES`。每次调用前检查设备是否仍归自己使用。`--trust-python` 会以当前权限运行审阅过的 Pass，使用可信、隔离的作业。
 
 ```bash
-runner=(python -m examples.hyperinfrarsi.dsv41.experiment --hp "$HP_ROOT" --config "$CONFIG" --out "$OUT")
+runner=(python -m graph_rsi.backends.npu.experiment --hp "$HP_ROOT" --config "$CONFIG" --out "$OUT")
 "${runner[@]}" --stage baseline
 "${runner[@]}" --stage profile
 python -m graph_rsi inspect --prof "$OUT/profile/sampling/profile/rank_0" --out "$OUT/inspection"
@@ -84,7 +84,7 @@ pass=examples/hyperinfrarsi/dsv41/spread_zero.py
 检查每个阶段结果再决定是否继续。将最后一行的 `A1` 依次替换为 `B1 B2 A2 A3 B3 B4 A4`。保持同一份源码。每次只启动一个阶段，已有目录不会覆盖。初筛其他 Python 候选可换 `--pass-py`，按摘要分目录。FSDP 预取使用独立的编译选项对照。正式复测不混入该选项。
 
 ```bash
-python -m examples.hyperinfrarsi.dsv41.verify --root "$OUT" --pass-py "$pass" > "$OUT/verification.json"
+python -m graph_rsi.backends.npu.verify --root "$OUT" --pass-py "$pass" > "$OUT/verification.json"
 "${runner[@]}" --stage profile-pass --pass-py "$pass" --trust-python
 ```
 

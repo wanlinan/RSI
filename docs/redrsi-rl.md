@@ -245,13 +245,13 @@ flowchart TD
 }
 ```
 
-第 2 轮没有通过，所以第 3 轮仍从 `baseline` 出发。第 3 轮通过后，第 4 轮才可以选择 `best`。[完整提案](../graph_rsi/agent/proposal.py#L27-L63)还必须包含当前上下文编号、证据和假设。
+第 2 轮没有通过，所以第 3 轮仍从 `baseline` 出发。第 3 轮通过后，第 4 轮才可以选择 `best`。[完整提案](../graph_rsi/backends/simulation/proposal.py)还必须包含当前上下文编号、证据和假设。
 
 ### 真正接入 Agent 的位置在哪里？
 
-[`graph-rsi/SKILL.md`](../.agents/skills/graph-rsi/SKILL.md)告诉 Codex 每轮读什么、如何提案、遇到显存超限该查什么、何时停止。[Python 控制器](../graph_rsi/agent/controller.py#L29-L74)一次只做一轮，写完本轮 `feedback.json` 和新的 `context.json` 就返回。[记录函数](../graph_rsi/agent/context.py#L77-L104)保存失败原因和复测收益。[新上下文](../graph_rsi/agent/context.py#L17-L34)带着最近 12 条记录、当前最佳方案和剩余轮数，供下一轮读取。**反复读取反馈、决定是否再发起一次 `agent-step` 的是外层 Codex。** 单独执行 `agent-init` 只完成初始化，`demo` 和 `run` 使用内置搜索策略。
+[`graph-rsi/SKILL.md`](../.agents/skills/graph-rsi/SKILL.md)告诉 Codex 每轮读什么、如何提案、遇到显存超限该查什么、何时停止。[Python 控制器](../graph_rsi/backends/simulation/protocol.py)一次只做一轮，写完本轮 `feedback.json` 和新的 `context.json` 就返回。[记录函数](../graph_rsi/backends/simulation/context.py)保存失败原因和复测收益。[新上下文](../graph_rsi/backends/simulation/context.py)带着最近 12 条记录、当前最佳方案和剩余轮数，供下一轮读取。**反复读取反馈、决定是否再发起一次 `agent-step` 的是外层 Codex。** 单独执行 `agent-init` 只完成初始化，`demo` 和 `run` 使用内置搜索策略。
 
-下一步可以借鉴 RedRSI-RL 的第二条回路。比如连续两轮图改写都没有命中，就先拿实际图结构做匹配检查，确认命中后再安排多卡实验。还可以把“哪类图、哪张卡、怎样失败、后来怎样修复”做成可检索的经验。当前 [`--experience`](../graph_rsi/agent/context.py#L34-L49) 能带入同模式旧实验的部分观察。自动调整分工和跨任务检索服务仍属于改进建议。
+下一步可以借鉴 RedRSI-RL 的第二条回路。比如连续两轮图改写都没有命中，就先拿实际图结构做匹配检查，确认命中后再安排多卡实验。还可以把“哪类图、哪张卡、怎样失败、后来怎样修复”做成可检索的经验。当前 [`--experience`](../graph_rsi/backends/simulation/context.py) 能带入同模式旧实验的部分观察。自动调整分工和跨任务检索服务仍属于改进建议。
 
 <a id="hp-prompt"></a>
 

@@ -25,7 +25,7 @@
 
 ## 另一个例子能否跳出已有规则
 
-[离线生成器](../graph_rsi/multi/synthesis.py)只会处理重复纯运算和嵌套拼接。另一个负载先把列顺序翻转，再为了对齐读出层把它翻回来。两个反转并非输入相同的重复运算。Profiler 发现 `flip` 占算子自耗时的 54.68%。Graph 写出[成对反转消除 Pass](../examples/hyperinfrarsi/python/astra/cancel_paired_column_flips.py.txt)，检查维度、布局及前反向消费者后，将消费者接回原输入。候选首次通过，初筛 1.400×，复测 1.426×，每步少分配 4 MiB。这个例子说明 API 路径能提交规则库之外的 Python 程序。
+[离线生成器](../graph_rsi/backends/simulation/synthesis.py)只会处理重复纯运算和嵌套拼接。另一个负载先把列顺序翻转，再为了对齐读出层把它翻回来。两个反转并非输入相同的重复运算。Profiler 发现 `flip` 占算子自耗时的 54.68%。Graph 写出[成对反转消除 Pass](../examples/hyperinfrarsi/python/astra/cancel_paired_column_flips.py.txt)，检查维度、布局及前反向消费者后，将消费者接回原输入。候选首次通过，初筛 1.400×，复测 1.426×，每步少分配 4 MiB。这个例子说明 API 路径能提交规则库之外的 Python 程序。
 
 ## 如何看数字
 

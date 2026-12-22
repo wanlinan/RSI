@@ -4,10 +4,10 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import save
-from graph_rsi.multi import window_index
-from graph_rsi.multi.device import _DeviceLoop
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import save
+from graph_rsi.tools.graph import window_index
+from graph_rsi.controller import Controller
 
 
 class WindowIndexTest(TestCase):
@@ -87,7 +87,7 @@ class WindowIndexTest(TestCase):
         for goal, limit in ((False, 3), (True, 12)):
             log = {"rejections": []}
             defaults = dict(memory_slack=.03, memory_mib=1024, atol=1e-5, rtol=1e-4)
-            loop = _DeviceLoop(None, SimpleNamespace(call=None), log, defaults)
+            loop = Controller(None, SimpleNamespace(call=None), log, defaults)
             loop.measured_goal = goal
             for _ in range(limit - 1):
                 self.assertIsNone(loop.reject("refused"))

@@ -27,10 +27,10 @@ flowchart TD
 
 | 位置 | 具体工作 |
 | --- | --- |
-| [启动器](../graph_rsi/lead.py) | 固定负载、可选旧 Pass、经验目录、总时间与试验次数。调用一次 `codex exec`，把 [Skill](../.agents/skills/graph-rsi/SKILL.md) 和[操作流程](../.agents/skills/graph-rsi/references/lead.md)原文交给它。一次任务内使用同一会话，续跑会新开会话。 |
-| [MCP 工具](../graph_rsi/instrument.py) | 提供图中的五个动作。图可以分页查看。每次 `trial` 接收 Agent 写的完整 `rewrite(gm)`、热点、图节点、机制与可检验预期。没有固定算子链菜单。 |
-| [实验控制](../graph_rsi/infra/campaign.py) | 沿用 [HyperInfraRSI 的预算、判分和台账](graph-rsi-hyperinfra.md)。旧上下文、过期预算、改过的文件或不合时机的动作会被拒绝。Agent 不能把失败自行改判成成功。 |
-| [经验回写](../graph_rsi/infra/learning.py) | Agent 提交实验 ID、触发条件、原因、适用范围和反例。工具核对证据摘要、分类和去重，交给上游学习模块。下次使用相同 `--memory` 即可回读。 |
+| [启动器](../graph_rsi/agents/lead.py) | 固定负载、可选旧 Pass、经验目录、总时间与试验次数。调用一次 `codex exec`，把 [Skill](../.agents/skills/graph-rsi/SKILL.md) 和[操作流程](../.agents/skills/graph-rsi/references/lead.md)原文交给它。一次任务内使用同一会话，续跑会新开会话。 |
+| [MCP 工具](../graph_rsi/tools/instrument.py) | 提供图中的五个动作。图可以分页查看。每次 `trial` 接收 Agent 写的完整 `rewrite(gm)`、热点、图节点、机制与可检验预期。没有固定算子链菜单。 |
+| [实验控制](../graph_rsi/backends/cpu/campaign.py) | 沿用 [HyperInfraRSI 的预算、判分和台账](graph-rsi-hyperinfra.md)。旧上下文、过期预算、改过的文件或不合时机的动作会被拒绝。Agent 不能把失败自行改判成成功。 |
+| [经验回写](../graph_rsi/backends/cpu/learning.py) | Agent 提交实验 ID、触发条件、原因、适用范围和反例。工具核对证据摘要、分类和去重，交给上游学习模块。下次使用相同 `--memory` 即可回读。 |
 
 `lead` 是新的入口。旧的 `infra run --codex` 仍由 Python 按轮次请求模型写代码，方便复现旧实验。直接在交互式 Codex 中也可以调用 `$graph-rsi`，让当前会话使用分步工具。
 

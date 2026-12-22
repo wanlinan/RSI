@@ -76,7 +76,7 @@ python -m graph_rsi api-multi --backend offline --write-pass --trust-python --in
 
 ## Profiler 实际能干什么
 
-[Profiler 调查 Skill](../graph_rsi/multi/skills/profiler-investigation/SKILL.md) 描述角色权限、字段和脚本语法。每个操作沿用 `read_profiler → submit_profiler` 这对 MCP 工具。模型提交 `action` 和 `payload`，控制器执行白名单操作，下一步的 `trace` 包含上一步的真实结果。下面是操作名，协议没有额外开放 shell。
+[Profiler 调查 Skill](../graph_rsi/agents/skills/profiler-investigation/SKILL.md) 描述角色权限、字段和脚本语法。每个操作沿用 `read_profiler → submit_profiler` 这对 MCP 工具。模型提交 `action` 和 `payload`，控制器执行白名单操作，下一步的 `trace` 包含上一步的真实结果。下面是操作名，协议没有额外开放 shell。
 
 | 操作 | 返回或者改变什么 |
 | --- | --- |
@@ -143,7 +143,7 @@ def score(row, events):
 
 ### 代码入口与测试
 
-- [调查控制器](../graph_rsi/multi/analysis/__init__.py) 按需反复调用 Profiler，传入上次实验的真实反馈。[数据层](../graph_rsi/multi/analysis/data.py) 对齐 CPU、CSV 和 FX。
-- [受限解释器](../graph_rsi/multi/analysis/worker.py) 计算分数。[校验逻辑](../graph_rsi/multi/analysis/validate.py) 检查反例与独立训练结果。[方法库](../graph_rsi/multi/analysis/library.py) 生成和复核 Skill。
-- [图实验入口](../graph_rsi/multi/author.py) 约束优化目标并回传实验凭据。[离线策略](../graph_rsi/multi/analysis/fixture.py) 可重复演示脚本修改与复用，在线模型使用现有角色后端。
+- [调查控制器](../graph_rsi/agents/analysis/__init__.py) 按需反复调用 Profiler，传入上次实验的真实反馈。[数据层](../graph_rsi/agents/analysis/data.py) 对齐 CPU、CSV 和 FX。
+- [受限解释器](../graph_rsi/agents/analysis/worker.py) 计算分数。[校验逻辑](../graph_rsi/agents/analysis/validate.py) 检查反例与独立训练结果。[方法库](../graph_rsi/agents/analysis/library.py) 生成和复核 Skill。
+- [图实验入口](../graph_rsi/backends/cpu/authoring.py) 约束优化目标并回传实验凭据。[离线策略](../graph_rsi/agents/analysis/fixture.py) 可重复演示脚本修改与复用，在线模型使用现有角色后端。
 - [新增测试](../tests/test_multi_investigation.py) 包括模拟 API 自写脚本与纠错、来源隔离、越权拒绝、反例、跨任务复用、低排名热点、失败后禁止入库及文件损坏处理。运行 `python -m unittest discover -s tests -p test_multi_investigation.py` 即可单独验证，不需要 API Key 或 NPU。

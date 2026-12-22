@@ -25,7 +25,7 @@ flowchart TD
     M -->|预算耗尽| N[归档结果和经验]
 ```
 
-角色用隔离会话工作。Python 从 [NPU 角色说明](../graph_rsi/multi/skills/npu) 加载每个角色的指令，通过只读工具返回证据并校验提交。通信、图、显存三个开发角色由 Planner 按轮选择一个。开发者可以发起最多三轮取证，每轮至多六个请求，包括列目录、搜索、按行读取和查询图节点。模型不能通过这个通道执行命令、访问别的仓库或随意读取训练机文件。
+角色用隔离会话工作。Python 从 [NPU 角色说明](../graph_rsi/agents/skills/npu) 加载每个角色的指令，通过只读工具返回证据并校验提交。通信、图、显存三个开发角色由 Planner 按轮选择一个。开发角色的指令由[角色职责与公共要求](../graph_rsi/agents/team.py)合并，通用约束见 [developer.md](../graph_rsi/agents/skills/npu/developer.md)。开发者可以发起最多三轮取证，每轮至多六个请求，包括列目录、搜索、按行读取和查询图节点。模型不能通过这个通道执行命令、访问别的仓库或随意读取训练机文件。
 
 自主模式不向角色发送 RSI 内置变换菜单、旧方案排序或起步源码。候选分析会回到下一轮，允许根据反证修改本任务已提交的候选。失败层不能直接叠加到已接受的版本。跨任务测量摘要只取匹配训练环境和父版、且能核对原始回执的记录。要从原图开始并隔离所有旧代码，使用全新经验库，省略 `--inherit-run`。要延续本次自主实验，后续任务可复用这份独立库。
 
@@ -48,10 +48,10 @@ python -m graph_rsi api-multi --backend codex --model gpt-6.3-astra `
   --recipe $recipe --write-pass --trust-python --autonomous-pass `
   --memory "$run-bank" --profile-memory --profile-candidates `
   --budget-s 7200 --max-rounds 6 --measured-trials 3 --min-gain 0.005 `
-  --target-speedup 1.03 --patience 6 --direction-limit 6 --wait-devices-s 90
+  --target-speedup 1.03 --patience 6 --direction-limit 6 --wait-devices-s 600
 ```
 
-每次首次启动使用新目录。续跑使用原来的 `$run`，控制器从任务记录恢复设置和剩余时间。
+首次启动使用新目录。若提交前设备繁忙，控制器在剩余时间足够时分段等待，保留已审方案，不占卡、不重复向模型提案。进程退出后需重新规划尚未提交的提案。续跑使用原来的 `$run`，控制器从任务记录恢复设置和剩余时间。
 
 ```powershell
 python -m graph_rsi api-multi --backend codex --model gpt-6.3-astra `
@@ -63,7 +63,7 @@ python -m graph_rsi api-multi --backend codex --model gpt-6.3-astra `
 1. 看 `mission.json` 中的 `autonomous`、`continuous.inherited` 和设备版本。继承为空表示原图起跑。看 `api-*/sessions/*/session.json` 的模型名和实际响应次数。启用某个角色不等于它参与了本轮。
 2. 看 `authorship-*.json` 里记录的两个角色文件、引用行号和来源。开发记录的 `view.research_history` 是它主动查询到的源码和图，`result.source` 是未经改写的提交文本。`t*.py` 保留实际提交的完整链。审查拒绝记录在 `api-*/rejections.json`。
 3. 看 `candidate-evidence-*.json` 中同卡同步的 `cross_rank` 和 `timed`。掩盖率用共同卡步的重叠时间之和除以通信时间之和。还要看未掩盖的绝对时间、慢卡和各步方向。采样有扰动，单次变化只提供线索。
-4. 看 `overlap-report.md` 和 `summary.json`。控制器按训练收益、逐卡显存和数值复验保留最优版本。判断是否同时改善通算掩盖，另查同父版的成对采样。缺少采样时不能声称掩盖率提高。可用 `python -m graph_rsi.multi.overlap_report $run` 重新核对并生成报告。
+4. 看 `overlap-report.md` 和 `summary.json`。控制器按训练收益、逐卡显存和数值复验保留最优版本。判断是否同时改善通算掩盖，另查同父版的成对采样。缺少采样时不能声称掩盖率提高。可用 `python -m graph_rsi.experiment.overlap_report $run` 重新核对并生成报告。
 
 每次计时跑 30 步，取后 22 步逐步最慢卡耗时的中位数，吞吐按整个稳态区间计算。分配和预留显存分别逐卡检查，增幅必须同时满足 3% 和 1024 MiB 两个上限。候选通过初筛后做两组 A、B、B、A 交替测试，A 为父版，B 为候选。两组稳态收益都须超过最低增益与对照波动的较大者，并且全程耗时都要缩短。另检查相对原图的累计收益和显存。
 

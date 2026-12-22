@@ -11,11 +11,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from graph_rsi import grad_overlap
-from graph_rsi.comm_pass import inspect_windows
-from graph_rsi.infra.codepass import _graph, transform
-from graph_rsi.npu_review import review
-from graph_rsi.prof_replay import replay
+from graph_rsi.legacy import grad_overlap
+from graph_rsi.legacy.comm_pass import inspect_windows
+from graph_rsi.tools.graph.codepass import _graph, transform
+from graph_rsi.tools.graph.review import review
+from graph_rsi.tools.profiler.replay import replay
 
 try:
     import torch

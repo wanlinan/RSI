@@ -8,7 +8,7 @@ from types import ModuleType
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from graph_rsi.infra import upstream_guard as guard
+from graph_rsi.tools.graph import upstream_guard as guard
 
 
 class UpstreamGuardTest(TestCase):
@@ -72,7 +72,7 @@ class UpstreamGuardTest(TestCase):
         a = dict(target="_c10d_functional.fixture.default", comm_group="g", state_idx=0)
         b = dict(target="_c10d_functional.fixture", args=[None, "g"], state_idx=1)
         wait = dict(target="_c10d_functional.wait_tensor.default", comm_group="g")
-        with patch("graph_rsi.infra.codepass._graph", side_effect=lambda rows: rows):
+        with patch("graph_rsi.tools.graph.codepass._graph", side_effect=lambda rows: rows):
             report = guard._local([a, b], self.dist)
             self.assertEqual(report["g"]["members"], (0, 1))
             self.assertEqual(report, guard._local([a, wait, dict(target="aten.fixture"), b], self.dist))

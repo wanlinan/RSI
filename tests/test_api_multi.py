@@ -9,10 +9,10 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
-from graph_rsi.__main__ import cli
-from graph_rsi.loop import load
-from graph_rsi.multi import client, offline
-from graph_rsi.multi.server import ROLES
+from graph_rsi.main import cli
+from graph_rsi.experiment.records import load
+from graph_rsi.agents import client, offline
+from graph_rsi.agents.server import ROLES
 
 
 class MultiAgentTest(TestCase):

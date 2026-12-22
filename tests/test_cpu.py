@@ -5,7 +5,7 @@ from statistics import median
 import tempfile
 import unittest
 
-from graph_rsi.cpu import benchmark
+from graph_rsi.legacy.cpu import benchmark
 
 try:
     import torch

@@ -6,7 +6,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from graph_rsi import prof_upstream
+from graph_rsi.tools.profiler import upstream as prof_upstream
 
 
 class UpstreamTest(TestCase):
@@ -140,7 +140,7 @@ class UpstreamTest(TestCase):
 
     def test_bucket_export_retains_physical_sizes_without_device_or_objects(self):
         from types import SimpleNamespace
-        from graph_rsi.infra.codepass import _metadata
+        from graph_rsi.tools.graph.codepass import _metadata
         spec = dict(input_shape=(4, 5), output_shape=(16, 5), dtype="torch.bfloat16", device=object())
         node = SimpleNamespace(meta={"fsdp_bucket_spec": spec})
         self.assertEqual(_metadata(node)["fsdp_bucket_spec"],

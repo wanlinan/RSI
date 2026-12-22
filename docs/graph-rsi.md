@@ -2,7 +2,7 @@
 
 使用 Codex 逐轮提出假设、编写新 Pass 并复盘时，先看 [Agent 实践指南](graph-rsi-agent.md)。本文介绍共用环境、验收标准和内置自动搜索命令。
 
-[项目首页](../README.md) · [改写实现](../graph_rsi/passes.py) · [搜索策略](../graph_rsi/policy.py) · [独立验收](../graph_rsi/judge.py) · [测试](../tests)
+[项目首页](../README.md) · [改写实现](../graph_rsi/tools/graph/passes.py) · [搜索策略](../graph_rsi/legacy/policy.py) · [独立验收](../graph_rsi/experiment/judge.py) · [测试](../tests)
 
 给定一套固定训练任务，让系统从 prof 找热点，检查当前图上真的能改哪里，生成一个候选 pass，跑完看步时和峰值显存，再决定下一次改什么。最终目标是**缩短训练一步的时间，同时让每卡显存增幅足够小，数值保持对齐**。
 
@@ -59,7 +59,7 @@ flowchart TD
 
 ### 自定义 pass 能改什么
 
-[ProfilePass](../graph_rsi/passes.py) 位于[上游流水线](https://github.com/mindspore-ai/hyper-parallel/blob/1cf468691e80dee6249afee2f3851b59c071d8ac/hyper_parallel/compile/passes/pipeline.py)的分片、分桶和通信调度之后，ACLGraph 录制之前。即使关闭 ACLGraph，这些改写也会在联合图上执行。
+[ProfilePass](../graph_rsi/tools/graph/passes.py) 位于[上游流水线](https://github.com/mindspore-ai/hyper-parallel/blob/1cf468691e80dee6249afee2f3851b59c071d8ac/hyper_parallel/compile/passes/pipeline.py)的分片、分桶和通信调度之后，ACLGraph 录制之前。即使关闭 ACLGraph，这些改写也会在联合图上执行。
 
 | prof 暴露的开销 | 在图上找什么 | 生成的改动 | 哪些情况跳过 |
 | --- | --- | --- | --- |
@@ -81,11 +81,11 @@ flowchart TD
 
 `span` 是初始搜索范围。这个例子假设相关计算核占比约 29%，初值取 `ceil(64 × 0.29)`。重复计算用节点距离，等待移动用可跨过的节点数，交换用最多改写的位置数。不同输入即便在一次测试中数值相同，也不会据此合并。每条规则都要在各卡上实际命中，才能保留这个实验。命中数量、前后图摘要和前 128 条编辑记录写进 `rank-*.json` 的 `audit`。
 
-内置策略可以在当前图中发现此前没有列举的重复计算链。遇到新的热点，Codex 可以按 [扩展开发流程](../.agents/skills/graph-rsi/references/pass-design.md) 实现新模块并注册到 [generated_passes](../graph_rsi/generated_passes/)。已有的 `inverse_transpose` 扩展演示了如何消除相邻的互逆转置。提案只选择已注册的变换，实际执行前要审阅和测试扩展源码。
+内置策略可以在当前图中发现此前没有列举的重复计算链。遇到新的热点，Codex 可以按 [扩展开发流程](../.agents/skills/graph-rsi/references/pass-design.md) 实现新模块并注册到 [generated_passes](../graph_rsi/legacy/generated_passes/)。已有的 `inverse_transpose` 扩展演示了如何消除相邻的互逆转置。提案只选择已注册的变换，实际执行前要审阅和测试扩展源码。
 
 ### 怎样根据结果改进下一轮
 
-- [策略](../graph_rsi/policy.py)同时探索新 pass 和原生 FSDP 预取、梯度归约重叠、通信分桶、可选 ACLGraph 回放。预取预算限制提前取回的参数量，实际显存仍以每卡峰值为准。
+- [策略](../graph_rsi/legacy/policy.py)同时探索新 pass 和原生 FSDP 预取、梯度归约重叠、通信分桶、可选 ACLGraph 回放。预取预算限制提前取回的参数量，实际显存仍以每卡峰值为准。
 - 每次初筛后更新候选成绩，估算带相同改动的方案是否值得尝试。既试单项，也在最快合格图上叠加新规则。图改写后再扫描，下一次可以用到新出现的组合。
 - 没有实际命中会尝试放宽匹配距离。显存超限会偏向更小的预取预算和更近的复用位置。复测失败会覆盖之前的高分。新旧合格记录各占一半，评分时将单次降幅限制到正负 20%，原始计时不截断。
 - 新一轮重新跑基线，并优先复查上轮的冠军。工具按运行目录保存经验，不跨设备、数据和代码版本盲用旧成绩。这里更新的是搜索策略和图变换方案，模型权重仍由原训练任务按相同方式更新。

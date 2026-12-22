@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from graph_rsi import ascend
+from graph_rsi.backends.npu import ascend
 
 
 CONTRACT = dict(world_size=8, tp_size=2, steps=30, warmup=8)
@@ -65,7 +65,7 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(timeout, 110)
         self.assertEqual(json.loads((self.trial / "argv.json").read_text(encoding="utf-8")), args)
         self.assertEqual(args[3:10], ["torch.distributed.run", "--standalone", "--nproc_per_node=8",
-                                      "--max_restarts=0", "--module", "graph_rsi.worker", str(self.config)])
+                                      "--max_restarts=0", "--module", "graph_rsi.backends.npu.worker", str(self.config)])
         self.assertIn('--compile.aclgraph_mode="off"', args)
         self.assertIn("--compile.fsdp_allgather_prefetch=true", args)
         self.assertIn("--compile.fsdp_overlap_grad_reduce=false", args)

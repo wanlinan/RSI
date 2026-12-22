@@ -6,10 +6,11 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import TestCase
 
-from graph_rsi.__main__ import DEFAULT, cli
-from graph_rsi.demo import Demo, example_profile
-from graph_rsi.loop import Campaign, load, lock
-from graph_rsi.policy import baseline, designs, key, learn, propose
+from graph_rsi.main import DEFAULT, cli
+from graph_rsi.backends.simulation.demo import Demo, example_profile
+from graph_rsi.legacy.campaign import Campaign
+from graph_rsi.experiment.records import load, lock
+from graph_rsi.legacy.policy import baseline, designs, key, learn, propose
 
 
 class LoopTest(TestCase):
@@ -152,14 +153,14 @@ class LoopTest(TestCase):
         self.assertFalse(list(target.rglob("*screen")))
 
     def test_invalid_persisted_suggestions(self):
-        from graph_rsi.policy import validate_spec
+        from graph_rsi.legacy.policy import validate_spec
         for spec in (dict(baseline(), training_steps=2), dict(baseline(), aclgraph_mode="dynamic"),
                      dict(baseline(), rules=[dict(kind="unknown", op="ignore", span=4)])):
             with self.assertRaises(ValueError):
                 validate_spec(spec)
 
     def test_strict_recheck_limits(self):
-        from graph_rsi.__main__ import recheck_config
+        from graph_rsi.legacy.cli import recheck_config
         original = dict(memory_slack=.01, memory_mib=2048., min_gain=.04)
         cfg = recheck_config({"limits": original})
         self.assertEqual((cfg["memory_slack"], cfg["memory_mib"], cfg["min_gain"]), (.01, 1024., .04))

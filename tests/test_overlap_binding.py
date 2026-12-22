@@ -2,7 +2,9 @@
 from copy import deepcopy
 from unittest import TestCase
 
-from graph_rsi.multi import candidate_review, device, overlap
+from graph_rsi.experiment import candidate_review
+from graph_rsi.agents import server
+from graph_rsi.tools.graph import overlap
 
 
 def report(value, sites=None):
@@ -21,7 +23,7 @@ class OverlapTests(TestCase):
         return overlap.compare(before or report(.784914), after, self.plan, [9, 10])
 
     def test_probe_or_improve_only_with_new_evidence(self):
-        old, new = (device.catalog("planner", v)[-1]["inputSchema"] for v in
+        old, new = (server.catalog("planner", dict(v, mode="npu"))[-1]["inputSchema"] for v in
                     ({}, dict(overlap_goal=dict(required_ms=7.64))))
         self.assertNotIn("purpose", old["properties"])
         self.assertIn("purpose", new["required"])

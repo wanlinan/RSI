@@ -2,9 +2,10 @@
 import json
 from unittest import TestCase
 
-from graph_rsi import npu_lead, npu_transport, prof_lead
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import load, save
+from graph_rsi.experiment import session as npu_lead, profiling as prof_lead
+from graph_rsi.backends.npu import transport as npu_transport
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import load, save
 
 if __package__:
     from . import test_candidate_views as fixture, test_multi_device as device
@@ -56,7 +57,7 @@ class CandidateReviewTest(TestCase):
                          **dict(RESULT, **updates))
 
     def test_report_rechecks_pair_offline_and_keeps_gates_separate(self):
-        from graph_rsi.multi import overlap_report
+        from graph_rsi.experiment import overlap_report
         self.pending()
         self.evidence()
         self.submit()
@@ -81,14 +82,14 @@ class CandidateReviewTest(TestCase):
         self.evidence()
         self.submit()
         self.reflect()
-        with patch("graph_rsi.multi.overlap_report.write", side_effect=PermissionError("locked")), \
+        with patch("graph_rsi.experiment.overlap_report.write", side_effect=PermissionError("locked")), \
                 patch("sys.stderr") as stderr:
             self.finish("measured_trials")
             self.assertTrue(stderr.write.called)
         self.assertTrue(load(self.out / "campaign.json")["closed"])
 
     def test_veto_reports_actual_parent_memory(self):
-        from graph_rsi.multi.overlap_report import _memory
+        from graph_rsi.experiment.overlap_report import _memory
         m = dict(memory=dict(allocated_growth=.001, reserved_growth=.001), pressure=dict(by_rank=[
             dict(rank=7, vs_parent=dict(allocated_delta_mib=11, reserved_delta_mib=704)),
             dict(rank=1, vs_parent=dict(allocated_delta_mib=12, reserved_delta_mib=650))]))
@@ -97,7 +98,7 @@ class CandidateReviewTest(TestCase):
         self.assertIn("+0.10%", _memory(m, False))
 
     def test_report_missing_sample_is_not_zero(self):
-        from graph_rsi.multi import overlap_report
+        from graph_rsi.experiment import overlap_report
         self.no_sample = True
         self.pending()
         self.evidence()
@@ -107,7 +108,7 @@ class CandidateReviewTest(TestCase):
         self.assertIn("| — | — | — |", report)
 
     def test_joint_report_requires_verification_and_paired_measurements(self):
-        from graph_rsi.multi.overlap_report import _joint
+        from graph_rsi.experiment.overlap_report import _joint
         check = {"decision": "accepted"}
         cross = dict(available=True, complete=True, delta={"overlap_pp": 1},
                      by_step=[{"delta": {"overlap_pp": v}} for v in (-.1, 2.1)])

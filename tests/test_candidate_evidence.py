@@ -3,9 +3,9 @@ import json
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import load, save
-from graph_rsi.multi import candidate_evidence as evidence
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import load, save
+from graph_rsi.experiment import candidate_evidence as evidence
 
 if __package__:
     from . import test_candidate_views as fixture

@@ -7,12 +7,13 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, skipIf
 from unittest.mock import patch
 
-from examples.hyperinfrarsi.dsv41 import compare_worker, experiment, pass_worker, verify
-from graph_rsi import npu_chain, passes, worker
-from graph_rsi.infra.source import sha
-from graph_rsi.judge import MIB
-from graph_rsi.loop import load, save
-from graph_rsi.policy import baseline
+from graph_rsi.backends.npu import compare_worker, experiment, pass_worker, verify
+from graph_rsi.tools.graph import chain as npu_chain, passes
+from graph_rsi.backends.npu import worker
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.judge import MIB
+from graph_rsi.experiment.records import load, save
+from graph_rsi.experiment.contract import baseline
 
 try:
     import torch

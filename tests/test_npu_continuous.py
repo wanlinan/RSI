@@ -6,11 +6,14 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from examples.hyperinfrarsi.dsv41.verify import WINDOWS
-from graph_rsi import lead, npu_bank, npu_lead, npu_transport
-from graph_rsi.infra.source import sha
-from graph_rsi.loop import load
-from graph_rsi.npu_chain import pack, unpack
+from graph_rsi.backends.npu.verify import WINDOWS
+from graph_rsi.agents import lead
+from graph_rsi.memory import best as npu_bank
+from graph_rsi.experiment import session as npu_lead
+from graph_rsi.backends.npu import transport as npu_transport
+from graph_rsi.experiment.source import sha
+from graph_rsi.experiment.records import load
+from graph_rsi.tools.graph.chain import pack, unpack
 
 
 CONFIG = "c" * 64

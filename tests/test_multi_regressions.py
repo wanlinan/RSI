@@ -8,10 +8,14 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from graph_rsi import npu_memory, npu_transport
-from graph_rsi.infra import source
-from graph_rsi.loop import load, save
-from graph_rsi.multi import author, bank, client, codex_backend, runner, synthesis
+from graph_rsi.memory import experience as npu_memory
+from graph_rsi.backends.npu import transport as npu_transport
+from graph_rsi.experiment import source
+from graph_rsi.experiment.records import load, save
+from graph_rsi.backends.cpu import authoring as author
+from graph_rsi.memory import cpu_bank as bank
+from graph_rsi.agents import client, codex_backend, team as runner
+from graph_rsi.backends.simulation import synthesis
 
 if __package__:
     from .test_multi_author import cat_view, context
@@ -140,7 +144,7 @@ class Boundaries(TestCase):
     def _fixture(self):
         args = SimpleNamespace(workload_py=None, trust_python=True, backend="openai", max_rounds=1,
                                prof=None, target_speedup=None, hp=self.root / "hp")
-        workload = Path(author.__file__).resolve().parents[2] / "examples/hyperinfrarsi/python/workload.py"
+        workload = Path(__file__).resolve().parents[1] / "examples/hyperinfrarsi/python/workload.py"
         ctx = dict(context(), workload_sha256=source.sha(source.read(workload)), target_confirmed=False,
                    history=[dict(profile=None, decision="baseline")], stop_reason=None)
         ctl = Mock()

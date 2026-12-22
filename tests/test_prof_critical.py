@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi import prof_critical, prof_query
+from graph_rsi.tools.profiler import critical as prof_critical, query as prof_query
 
 
 class PathTest(TestCase):

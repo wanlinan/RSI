@@ -4,7 +4,7 @@ from itertools import product
 import json
 import unittest
 
-from graph_rsi.infra import fx
+from graph_rsi.backends.cpu import fx
 
 try:
     import torch

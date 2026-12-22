@@ -5,9 +5,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from graph_rsi.demo import Demo, example_profile, transpose_profile
-from graph_rsi.loop import NoEffect
-from graph_rsi.policy import baseline, designs
+from graph_rsi.backends.simulation.demo import Demo, example_profile, transpose_profile
+from graph_rsi.legacy.campaign import NoEffect
+from graph_rsi.legacy.policy import baseline, designs
 
 try:
     import torch
@@ -73,7 +73,7 @@ class TransposeDemoTest(unittest.TestCase):
         def broken(x):
             return x.relu().square().mean(), torch.zeros_like(x)
 
-        with patch("graph_rsi.passes.ProfilePass.run", return_value=broken):
+        with patch("graph_rsi.tools.graph.passes.ProfilePass.run", return_value=broken):
             with self.assertRaisesRegex(ValueError, "grad"):
                 self.trial(baseline())
         self.assertFalse(list(self.path.glob("rank-*.json")))
