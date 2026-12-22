@@ -132,6 +132,8 @@ AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一�
 
 ## Graph RSI 多 Agent 如何改进训练图
 
+**已经在 Linux 训练容器里？** 按[容器内启动指南](docs/graph-rsi-autonomous.md#启动与续跑)拉取代码、登录 Codex，指定 DSV4.1 配方与八张已分配的 NPU。用 `--backend codex --executor local` 让一个 Python 控制器在容器里调度多个角色和训练任务。控制器无需 SSH 或 Docker 命令，调用在线模型仍需联网。
+
 **想读源码，可以沿着一轮实验往下看。** 从[主循环](graph_rsi/controller.py)进入[角色会话](graph_rsi/agents/team.py)，再看[实验调度](graph_rsi/experiment/scheduler.py)和[经验库](graph_rsi/memory/experience.py)。[源码导读](docs/graph-rsi-code-map.md)用一轮未能晋级的八卡实验串起这几步。
 
 一次真实的 CPU 实验中，Graph Agent 发现三个张量拼接可以合并。第一版代码算出的输入梯度与参考值有微小差异，Python 拒绝了它。下一轮，Graph Agent 收到失败记录，保留了一条分支，只合并另一条。第二版的损失、梯度和参数更新都与参考值一致，**性能复测仍有波动**。这是理解这个项目的好起点。
@@ -231,7 +233,7 @@ Pass 是一段在编译阶段改写计算图的程序。性能采样（prof）�
 
 **正确性通过，性能未确认。** 两个随机种子的四项数值检查全部通过，每步 CPU 分配量减少约 3 MiB。两次复测的加速比相对初筛偏差都超过 5%，达到复测上限后停止，记录为 `target_confirmed=false`。可查阅[精简实验记录和源码摘要](examples/hyperinfrarsi/python/offline/evidence.json)。CPU 分配量无法说明 NPU 峰值显存，这两组数据也不能用于推断八卡加速比。
 
-### 如何运行源码模式
+### 如何运行 CPU 源码模式
 
 准备 [HyperParallel 指定版本](https://github.com/mindspore-ai/hyper-parallel/tree/6c7d5462017fa1d025bc54aec34869229924100e) 的干净检出，在本地设置 `HP_ROOT` 或传入 `--hp`，安装 CPU PyTorch 和训练依赖。请在可信隔离环境运行，`--trust-python` 会以当前用户权限执行负载和生成的代码。源码检查与 MCP 权限无法替代系统沙箱。
 

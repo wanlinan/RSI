@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from argparse import Namespace
 from pathlib import Path
+import socket
+import sys
 import time
 from uuid import uuid4
 
@@ -18,7 +20,11 @@ _OPTIONS = dict(container=str, devices=str, recipe=str, inherit_run=Path, profil
 
 
 def arguments(cmd):
-    group = cmd.add_argument_group("DSV4.1 持续优化，显式 --npu 才会使用远端")
+    group = cmd.add_argument_group("DSV4.1 八卡持续优化")
+    group.add_argument("--executor", choices=("local", "ssh"),
+                       help="训练容器内直接执行选 local，远端执行选 ssh 或沿用 --npu")
+    group.add_argument("--scope-host", help="本地模式复用旧经验库时的主机标识，默认取本机名")
+    group.add_argument("--scope-container", help="本地模式复用旧经验库时的容器标识，默认 local")
     group.add_argument("--npu", metavar="SSH_ALIAS", help="指定已获授权的 SSH 主机和八卡环境")
     group.add_argument("--resume", action="store_true", help="继续原目录的 NPU 任务，保留原截止时间")
     group.add_argument("--autonomous-pass", dest="autonomous", action="store_true", default=None,
@@ -32,14 +38,40 @@ def arguments(cmd):
 
 
 def requested(args):
-    return any((args.npu, args.resume, args.profile_memory, getattr(args, "autonomous", None),
+    return any((args.executor, args.npu, args.resume, args.profile_memory, getattr(args, "autonomous", None),
                 getattr(args, "profile_candidates", None))) or any(
-        getattr(args, k) is not None for k in _OPTIONS)
+        getattr(args, k) is not None for k in (*_OPTIONS, "scope_host", "scope_container"))
+
+
+def _execution_mode(args):
+    """Keep the transport separate from the host/container identity used by the bank."""
+    local = args.executor == "local"
+    scoped = args.scope_host is not None or args.scope_container is not None
+    if not local:
+        if scoped:
+            raise ValueError("--scope-host 和 --scope-container 仅适用于 --executor local")
+        if not args.npu:
+            raise ValueError("需要 --executor local 或 --npu SSH_ALIAS")
+        return
+    if not sys.platform.startswith("linux"):
+        raise ValueError("--executor local 需要在 Linux NPU 训练环境内启动")
+    if args.npu is not None or args.container is not None:
+        raise ValueError("本地执行不接受 SSH 参数 --npu 或 --container")
+    if args.resume:
+        if scoped:
+            raise ValueError("续跑沿用原任务的经验库标识")
+        return
+    if scoped and not (args.scope_host and args.scope_container):
+        raise ValueError("复用旧经验库时请同时指定 --scope-host 和 --scope-container")
+    # prepare() and the versioned mission use these two names for both modes.
+    args.npu = args.scope_host or socket.gethostname()
+    args.container = args.scope_container or "local"
 
 
 def _check(args):
-    if not args.npu or not args.write_pass or not args.trust_python or args.backend not in ("openai", "codex"):
-        raise ValueError("设备模式须显式指定 --npu、--write-pass、--trust-python 与 openai 或 codex 后端")
+    _execution_mode(args)
+    if not args.write_pass or not args.trust_python or args.backend not in ("openai", "codex"):
+        raise ValueError("设备模式须显式指定 --write-pass、--trust-python 与 openai 或 codex 后端")
     if args.hp or args.workload_py or args.prof or args.scenario != "normal":
         raise ValueError("设备模式使用固定 DSV4.1 负载，不接受 CPU 或模拟参数")
     if getattr(args, "autonomous", False):
@@ -51,8 +83,10 @@ def _check(args):
         if args.max_rounds != 4 or any(getattr(args, k) is not None for k in frozen):
             raise ValueError("续跑只使用原任务的设备、预算与经验库")
         return
-    if not (args.container and args.devices and args.recipe) or not 1 <= args.max_rounds <= 100:
-        raise ValueError("需要 --container、--devices、--recipe，且最大候选数为 1 至 100")
+    if not args.container:
+        raise ValueError("SSH 模式需要 --container")
+    if not (args.devices and args.recipe) or not 1 <= args.max_rounds <= 100:
+        raise ValueError("需要 --devices、--recipe，且最大候选数为 1 至 100")
     memory = args.memory or args.out.resolve().parent / "device-memory"
     if memory.is_symlink() or (memory.exists() and not memory.is_dir()):
         raise ValueError("--memory 需要可信的 NPU 经验库目录")
@@ -93,8 +127,11 @@ def execute(args, defaults):
     out = args.out.resolve()
     if args.resume:
         _, spec = lead.prepare(Namespace(out=out, resume=True, trust_python=True))
+        device = spec.get("device", {})
+        if device.get("executor", "ssh") != (args.executor or "ssh"):
+            raise ValueError("续跑必须使用原任务的执行方式")
         if (not spec.get("continuous") or not spec.get("analyze_prof")
-                or spec.get("device", {}).get("host") != args.npu):
+                or (args.executor != "local" and device.get("host") != args.npu)):
             raise ValueError("需要相同主机上的持续采样任务")
         args.budget_s = max(1, spec["deadline"] - time.time())
     else:

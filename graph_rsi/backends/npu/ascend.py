@@ -86,7 +86,7 @@ from pathlib import Path
 import torch, torch_npu, hyper_parallel
 from hyper_parallel.trainer.text_trainer import TextTrainer
 from hyper_parallel.compile.compiler import GraphCompiler
-from graph_rsi import worker
+from graph_rsi.backends.npu import worker
 if not Path(hyper_parallel.__file__).resolve().is_relative_to(Path.cwd()):
     raise RuntimeError("HyperParallel loaded from a different checkout")
 if torch.npu.device_count() != 8:

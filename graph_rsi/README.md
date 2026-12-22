@@ -9,11 +9,30 @@
 | 怎么定位瓶颈并编写 Pass | [采样分析](tools/profiler) → [图依赖](tools/graph) → [查源码和核对来源](tools/research.py) |
 | 何时送测、晋级或回退 | [实验状态](experiment/session.py) → [持续优化调度](experiment/scheduler.py) → [八卡复验](backends/npu/verify.py) |
 | 失败经验和最优版本在哪里 | [经验库](memory/experience.py)、[历史最优](memory/best.py)、[候选修订](memory/refinement.py) |
-| 如何在本地走一遍 | [本地控制器](agents/local.py) 分派[模拟](backends/simulation)和 [CPU 训练](backends/cpu) |
+| 如何不占用 NPU 试跑 | [模拟和 CPU 入口](agents/local.py) 分派[模拟](backends/simulation)和 [CPU 训练](backends/cpu) |
 
-## 先跑一次
+## 在 Linux 训练容器中直接启动
 
-**[自主 NPU 实验](../docs/graph-rsi-autonomous.md)**　使用 `api-multi --autonomous-pass`，由 Agent 查 Prof、读训练版本的 HyperParallel 源码，自主选择调用上游 Pass 或编写 FX 变换。该模式禁止复用 RSI 仓库的 Pass，逐轮保留来源和复验证据。
+在已准备好 [DSV4.1 八卡环境](../docs/graph-rsi-autonomous.md#启动与续跑)的容器里，用运行控制器的账号登录 Codex CLI。容器里的 Python 进程会调度多个独立角色并直接启动训练任务，无需 SSH、Docker 客户端或另一台电脑。模型推理仍需联网。
+
+以下命令会执行生成的 Python，并向模型发送选定的源码片段、图与采样摘要。仅在可信隔离的作业中使用。先进入仓库根目录，将示例路径和卡号换成实际分配的值。
+
+```bash
+codex login status
+DSV41_RECIPE=/path/to/dsv41/recipe
+NPU_DEVICES=0,1,2,3,4,5,6,7
+RUN="runs/dsv41-$(date +%Y%m%d-%H%M%S)"
+echo "$RUN"
+python3 -m graph_rsi api-multi --backend codex --executor local \
+  --devices "$NPU_DEVICES" --recipe "$DSV41_RECIPE" \
+  --write-pass --trust-python --autonomous-pass --profile-memory \
+  --memory runs/device-memory --out "$RUN" \
+  --max-rounds 6 --measured-trials 3 --budget-s 7200 --wait-devices-s 90
+```
+
+`--backend codex` 选择决策模型的调用方式，`--executor local` 选择训练位置。`--autonomous-pass` 让 Agent 自行读 Prof、查 HyperParallel 源码、调用已核实的上游 Pass 或独立编写新 Pass。禁止复用 RSI 自带的 Pass。上例最多提交 6 个候选，以取得 3 个有效计时为目标。下次新实验复用同一个 `--memory`、换一个 `--out`，匹配的最优版本会先重测。第一次登录、续跑和排错见[启动指南](../docs/graph-rsi-autonomous.md#启动与续跑)。
+
+## 离线模拟和 CPU 训练
 
 从仓库根目录运行下面的命令，无需模型密钥或加速卡。模拟实验展示一次显存超限怎样改变下一轮提案。
 
@@ -51,7 +70,7 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 | `api-multi` 配置模拟 | 七个角色，开发者从已有选项选一项 | [本地循环](agents/local.py) |
 | `--write-pass` 本地 CPU | Profiler、Planner、Graph、Reviewer、Reflection，只有 Graph 提交图代码 | [CPU 源码循环](backends/cpu/authoring.py) |
 | CPU 再加 `--investigate-prof` | 同五个角色，Profiler 可查询数据、写受限分析脚本 | [分析控制器](agents/analysis/__init__.py) |
-| `--npu` 八卡训练 | 七个角色，Planner 每轮选 Comm、Graph、Memory 中的一个开发者 | [控制器](controller.py) |
+| `--executor local` 容器内八卡训练，或用 `--npu` 连接远端 | 七个角色，Planner 每轮选 Comm、Graph、Memory 中的一个开发者 | [控制器](controller.py) |
 
 可选的 [Accuracy 诊断](agents/accuracy)通过 `--investigate-accuracy` 启用，帮助定位数值失败。诊断结果不能更改验收结论。
 
@@ -61,9 +80,9 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 
 [API 后端](agents/client.py)将角色文本放入 `instructions`，通过 `read_<角色>` 读取本轮证据，再用 `submit_<角色>` 提交结构化结果。[Codex 后端](agents/codex_backend.py)由本地代理完成读写，把同一角色文本、证据与输出格式传给临时会话。[离线后端](agents/offline.py)使用确定性的 Python 决策程序，不调用大模型。离线模式能验证工具调用和反馈路径，无法证明模型遵守提示词。
 
-下表以八卡模式为例。点击角色名查看角色指令。三个开发角色还会加载同一份[源码调查和提交要求](agents/skills/npu/developer.md)。最后一列是本地模式的指令。
+下表以八卡模式为例。点击角色名查看角色指令。三个开发角色还会加载同一份[源码调查和提交要求](agents/skills/npu/developer.md)。最后一列是模拟和 CPU 模式的指令。
 
-| 角色和 NPU 提示词 | 这次需要回答什么 | 要交给控制器的结果 | 本地提示词 |
+| 角色和 NPU 提示词 | 这次需要回答什么 | 要交给控制器的结果 | 模拟和 CPU 提示词 |
 |---|---|---|---|
 | [Profiler](agents/skills/npu/profiler.md) | 每一步谁最慢？关键等待发生在哪？新候选把开销转移到哪里了？ | 父版的发现、机会、风险、否证条件，或候选的瓶颈变化、反证与下一次实验建议 | [摘要](agents/skills/profiler/SKILL.md) · [多轮调查](agents/skills/profiler-investigation/SKILL.md) |
 | [Planner](agents/skills/npu/planner.md) | 上次的预测成立吗？剩余预算下哪个假设值得测试？ | 一个开发者、真实 FX 节点名和选择依据。允许时选择修订 `refine` 或换方案 `new` | [规划](agents/skills/planner/SKILL.md) |
@@ -118,7 +137,7 @@ flowchart TD
 
 只有候选和复测都满足数值、分配量、步时等条件，目标算子调用次数减少且复现，框架才生成 `SKILL.md`、`scripts/score.py` 和 `receipt.json`。下一次任务共享该目录即可重新评估方法。基础角色指令保持固定。八卡模式使用候选诊断及 `--memory` 经验库，当前没有自动写入这一类分析 Skill。
 
-[两次 CPU 复现命令与脚本原文](../docs/graph-rsi-profiler-loop.md) · [API 与 Codex 配置](../docs/graph-rsi-api-multi.md) · [八卡启动和实验设计](../docs/graph-rsi-overlap-design.md) · [CPU 在线模型实验记录](../docs/graph-rsi-multi-validation.md)
+[两次 CPU 复现命令与脚本原文](../docs/graph-rsi-profiler-loop.md) · [API 与 Codex 配置](../docs/graph-rsi-api-multi.md) · [容器内八卡启动](../docs/graph-rsi-autonomous.md#启动与续跑) · [原 SSH 实验设计](../docs/graph-rsi-overlap-design.md) · [CPU 在线模型实验记录](../docs/graph-rsi-multi-validation.md)
 
 ### 如何追踪一次改稿
 

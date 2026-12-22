@@ -39,8 +39,10 @@ def prepare(args, out):
         if not 1 <= args.measured_trials <= trials:
             raise ValueError("实测目标须在 1 和最大提交次数之间")
         config["measured_trials"] = args.measured_trials
-    device = npu_transport.bind(args.recipe, args.devices, args.npu, args.container,
-                                defer_idle=bool(wait or args.profile_run))
+    binding = dict(defer_idle=bool(wait or args.profile_run))
+    if getattr(args, "executor", None) == "local":
+        binding["executor"] = "local"
+    device = npu_transport.bind(args.recipe, args.devices, args.npu, args.container, **binding)
     memory = args.memory.resolve() if args.memory else out.parent / "device-memory"
     npu_memory.history(memory, device["scope"])
     spec = dict(device=device, deadline=int(time.time()) + budget, trials=trials, target=goal,

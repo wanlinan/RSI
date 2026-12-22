@@ -1,4 +1,4 @@
-"""Bind an experiment to one configured SSH host, existing container and trusted recipe."""
+"""One sealed experiment protocol for an in-container controller or SSH."""
 import io
 import json
 import os
@@ -10,6 +10,7 @@ import tarfile
 import time
 from uuid import uuid4
 
+from graph_rsi.backends.npu import local
 from graph_rsi.experiment.source import sha
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -17,6 +18,8 @@ ALIAS = r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}"
 
 
 def _validate(spec):
+    if spec.get("executor", "ssh") not in ("local", "ssh"):
+        raise ValueError("未知 NPU 执行方式")
     base = spec["recipe"]
     devices = spec["devices"]
     if (not re.fullmatch(ALIAS, spec["host"]) or not re.fullmatch(ALIAS, spec["container"])
@@ -29,11 +32,13 @@ def _validate(spec):
 
 
 class Disconnected(RuntimeError):
-    """SSH disconnected. Retry only a read with no device side effects."""
+    """RPC interrupted. Retry only a read with no device side effects."""
 
 
 def _ssh(script, payload, *, spec, timeout=55):
     _validate(spec)
+    if spec.get("executor") == "local":
+        raise ValueError("本机实验不能使用 SSH")
     command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=12", spec["host"],
                "docker exec -i " + spec["container"] + " bash -c " + shlex.quote("set -e; umask 077; " + script)]
     try:
@@ -46,6 +51,14 @@ def _ssh(script, payload, *, spec, timeout=55):
         error = Disconnected if done.returncode == 255 else RuntimeError
         raise error(f"设备调用失败，退出码 {done.returncode}。请检查环境、设备占用或查询原任务")
     return done.stdout
+
+
+def _local(spec, payload, timeout, *, smi=False):
+    folder = Path(_validate(spec))
+    try:
+        return local.run(folder, spec["devices"], payload, timeout, smi=smi)
+    except subprocess.TimeoutExpired as exc:
+        raise Disconnected("本机设备调用超时，请查询原任务") from exc
 
 
 def wait_idle(spec, wait_s, deadline):
@@ -61,8 +74,9 @@ def wait_idle(spec, wait_s, deadline):
     since = None
     while time.time() < stop:
         try:
-            text = _ssh("npu-smi info", b"", spec=spec, timeout=35).decode(errors="replace")
-            free = available(text, devices)
+            raw = (_local(spec, b"", 35, smi=True) if spec.get("executor") == "local"
+                   else _ssh("npu-smi info", b"", spec=spec, timeout=35))
+            free = available(raw.decode(errors="replace"), devices)
         except Disconnected:
             free = False
         now = time.time()
@@ -85,7 +99,9 @@ def rpc(spec, action, **data):
     timeout = 180 if action in ("analyze", "window_index") else 55
     for attempt in range(3):
         try:
-            return json.loads(_ssh(script, payload, spec=spec, timeout=timeout))
+            raw = (_local(spec, payload, timeout) if spec.get("executor") == "local"
+                   else _ssh(script, payload, spec=spec, timeout=timeout))
+            return json.loads(raw)
         except Disconnected:
             if action not in ("poll", "inspect", "model", "analyze", "window_index", "hp_source") or attempt == 2:
                 raise
@@ -94,26 +110,34 @@ def rpc(spec, action, **data):
 
 def deploy(spec, *, defer_idle=False):
     remote = _validate(spec)
-    files = list((ROOT / "graph_rsi").rglob("*.py"))
-    sources = {}
+    files = {}
+    for path in (ROOT / "graph_rsi").rglob("*.py"):
+        if path.is_symlink():
+            raise ValueError("部署包包含符号链接")
+        files[path.relative_to(ROOT).as_posix()] = path.read_bytes()
+    if spec.get("executor") == "local":
+        local.deploy(Path(remote), files)
+    else:
+        _deploy_ssh(spec, remote, files)
+    sources = {name: sha(data) for name, data in files.items()}
+    return rpc(spec, "init", sources=sources, defer_idle=defer_idle)
+
+
+def _deploy_ssh(spec, remote, files):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as bundle:
-        for path in files:
-            if path.is_symlink():
-                raise ValueError("部署包包含符号链接")
-            rel = path.relative_to(ROOT).as_posix()
-            data = path.read_bytes()
-            sources[rel] = sha(data)
+        for rel, data in files.items():
             item = tarfile.TarInfo(rel)
             item.size = len(data)
             item.mode = 0o600
             bundle.addfile(item, io.BytesIO(data))
     _ssh(f"mkdir {remote}; cd {remote}; tar -xzf -", buffer.getvalue(), spec=spec)
-    return rpc(spec, "init", sources=sources, defer_idle=defer_idle)
 
 
-def bind(recipe, devices, host, container, *, defer_idle=False):
+def bind(recipe, devices, host, container, *, defer_idle=False, executor="ssh"):
     spec = dict(host=host, container=container, recipe=recipe.rstrip("/"), run=uuid4().hex, devices=devices)
+    if executor != "ssh":
+        spec["executor"] = executor
     _validate(spec)
     identity = deploy(spec, defer_idle=defer_idle)
     scope = sha(json.dumps([host, container, identity], sort_keys=True).encode())

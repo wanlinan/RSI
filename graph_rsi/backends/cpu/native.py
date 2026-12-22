@@ -74,7 +74,7 @@ def observe(hp, rules, prior, graph):
 
     for _ in range(2):
         run_step()
-    with torch.autograd.profiler.profile(use_cuda=False, use_kineto=False) as prof:
+    with torch.autograd.profiler.profile(use_device=None, use_kineto=False) as prof:
         for _ in range(2):
             run_step()
     rows = [dict(name=e.key.removeprefix("aten::"), us=float(e.self_cpu_time_total), count=e.count)

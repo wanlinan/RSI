@@ -114,7 +114,7 @@ def verify(hp: Path, graph, rules, prior=None):
                     or not torch.equal(edited.base.model.weight, eager.weight)):
                 raise ValueError("TextTrainer loss, gradients or parameters differ")
         # Collect a separate warmed trainer profile after parity, never while timing.
-        with torch.autograd.profiler.profile(use_cuda=False, use_kineto=False) as prof:
+        with torch.autograd.profiler.profile(use_device=None, use_kineto=False) as prof:
             for _ in range(2):
                 edited.train_step(cpu_batch(a, b))
     profile = cpu_profile(prof)

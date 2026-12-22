@@ -17,6 +17,7 @@ class Codex:
         if not self.executable:
             raise ValueError("未找到 Codex CLI，请先安装并登录")
         self.model = os.getenv(f"GRAPH_RSI_{role.upper()}_MODEL") or model or "codex-default"
+        self._isolation = ["--no-subagents"]
 
     def decide(self, instructions, history, content, tool, usage):
         prompt = (
@@ -32,7 +33,7 @@ class Codex:
             folder = Path(directory)
             schema, answer = folder / "schema.json", folder / "decision.json"
             schema.write_text(encode(tool["inputSchema"]), encoding="utf8")
-            cmd = [self.executable, "exec", "--ephemeral", "--ignore-user-config", "--no-subagents",
+            cmd = [self.executable, "exec", "--ephemeral", "--ignore-user-config",
                    "--skip-git-repo-check", "--sandbox", "read-only", "--json",
                    "--disable", "apps", "--disable", "plugins", "--disable", "shell_tool",
                    "--disable", "unified_exec", "-c", 'web_search="disabled"',
@@ -44,15 +45,27 @@ class Codex:
                    if k.upper() in {"SYSTEMROOT", "WINDIR", "TMP", "TEMP", "TMPDIR", "HOME", "USER", "PATH",
                                     "PATHEXT", "USERNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "COMSPEC",
                                     "LANG", "LC_ALL", "CODEX_HOME", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
-                                    "SSL_CERT_FILE", "SSL_CERT_DIR"}}
+                                    "ALL_PROXY", "CODEX_CA_CERTIFICATE", "SSL_CERT_FILE", "SSL_CERT_DIR"}}
+
+            def request():
+                return subprocess.run([*cmd, *self._isolation, "-"], input=prompt.encode(), capture_output=True,
+                                      env=env, cwd=folder, timeout=seconds_left(240))
+
             try:
-                done = subprocess.run([*cmd, "-"], input=prompt.encode(), capture_output=True, env=env,
-                                      cwd=folder, timeout=seconds_left(240))
+                done = request()
+                # Older Linux CLIs reject the flag before reading the prompt. Never
+                # repeat a started model turn or fall back to unrestricted execution.
+                if (done.returncode == 2 and not done.stdout and self._isolation == ["--no-subagents"]
+                        and b"unexpected argument '--no-subagents'" in done.stderr):
+                    self._isolation = ["--disable", "multi_agent"]
+                    done = request()
             except subprocess.TimeoutExpired:
                 seconds_left()
                 raise RuntimeError("Codex 角色请求超时") from None
             seconds_left()
             if done.returncode or not answer.is_file():
+                if b"workspace routing discovery failed" in done.stdout + done.stderr:
+                    raise RuntimeError("Codex 无法连接工作区，请在同一容器核对授权、代理和服务连通性")
                 raise RuntimeError(f"Codex 角色请求失败，退出码 {done.returncode}，请核对登录、模型和网络")
             completed = False
             for line in done.stdout.splitlines():

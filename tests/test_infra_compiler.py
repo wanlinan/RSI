@@ -49,7 +49,7 @@ class GraphCompilerTest(unittest.TestCase):
         for _ in range(2):
             native.zero_grad(set_to_none=True)
             baseline.forward_backward(**batch)
-        with torch.autograd.profiler.profile(use_cuda=False, use_kineto=False) as trace:
+        with torch.autograd.profiler.profile(use_device=None, use_kineto=False) as trace:
             for _ in range(2):
                 native.zero_grad(set_to_none=True)
                 baseline.forward_backward(**batch)

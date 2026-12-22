@@ -2,12 +2,11 @@
 from hashlib import sha256
 import json
 import math
-import os
 from pathlib import Path
 import subprocess
 import sys
 
-from graph_rsi.agents.client import seconds_left
+from graph_rsi.agents.client import python_env, seconds_left
 from graph_rsi.agents.analysis.data import kind
 
 
@@ -19,10 +18,9 @@ def run(source, samples, *, domain="profiler"):
     raw = json.dumps(dict(source=source, samples=samples, domain=domain), allow_nan=False).encode()
     if len(raw) > 32 * 1024 * 1024:
         raise ValueError("analysis input exceeds 32 MiB")
-    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "LANG") if k in os.environ}
     cmd = [sys.executable, "-I", "-B", "-S", str(Path(__file__).with_name("worker.py").resolve())]
     try:
-        result = subprocess.run(cmd, env=env, input=raw, capture_output=True, timeout=seconds_left(6))
+        result = subprocess.run(cmd, env=python_env(), input=raw, capture_output=True, timeout=seconds_left(6))
     except subprocess.TimeoutExpired:
         seconds_left()
         raise ValueError("analysis timed out") from None

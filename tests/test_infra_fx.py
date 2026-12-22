@@ -173,7 +173,7 @@ class CastSynthesisTests(unittest.TestCase):
 
         x = torch.tensor([-0., 0., -1., 2., 2.0**-24], dtype=torch.float16, requires_grad=True)
         gm = make_fx(joint)(x)
-        with torch.autograd.profiler.profile(use_cuda=False, use_kineto=False) as trace:
+        with torch.autograd.profiler.profile(use_device=None, use_kineto=False) as trace:
             gm(x)
         measured = {"ops": [dict(name=e.key, us=e.self_cpu_time_total) for e in trace.key_averages()]}
         rule, = fx.synthesize(gm, measured)

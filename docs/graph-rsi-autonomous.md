@@ -1,6 +1,6 @@
 # 让 Agent 自己读源码、选方案和验证
 
-这条路径用于 HyperParallel 的 DSV4.1 NPU 实验。在 Windows 上运行 `api-multi --autonomous-pass`，指定一份可重放的训练配方、预算和显存约束。Agent 自己判断哪段等待可能拖慢整个训练步，查当前训练版本的源码，决定是否调用 HyperParallel 上游 Pass 或独立实现。两种来源分别记录。禁止选用 RSI 仓库内置的变换和示例。
+**[在 Linux 训练容器里直接启动](#启动与续跑)**　用 `api-multi --backend codex --executor local --autonomous-pass` 在同一容器里运行控制器和 DSV4.1 八卡训练。Agent 自己判断哪段等待可能拖慢整个训练步，查当前训练版本的源码，决定是否调用 HyperParallel 上游 Pass 或独立实现。两种来源分别记录。禁止选用 RSI 仓库内置的变换和示例。
 
 ## 一轮实验怎样推动下一轮
 
@@ -38,33 +38,139 @@ flowchart TD
 
 ## 启动与续跑
 
-在 RSI 仓库根目录运行。先登录本地 Codex CLI，将 SSH 别名、容器名、逗号分隔的八张卡编号和训练机上的 DSV4.1 配方目录分别写入环境变量 NPU_HOST、NPU_CONTAINER、NPU_DEVICES 和 DSV41_RECIPE。角色单独设置的 `GRAPH_RSI_<角色>_MODEL` 优先于 `--model`，可在会话记录里逐一核对。以下命令会使用在线模型和真实 NPU。
+### 第一步，确认训练环境
 
-```powershell
-$run = "runs/dsv41-autonomous-" + (Get-Date -Format "yyyyMMdd-HHmmss")
-$recipe = $env:DSV41_RECIPE
-python -m graph_rsi api-multi --backend codex --model gpt-6.3-astra `
-  --out $run --npu $env:NPU_HOST --container $env:NPU_CONTAINER --devices $env:NPU_DEVICES `
-  --recipe $recipe --write-pass --trust-python --autonomous-pass `
-  --memory "$run-bank" --profile-memory --profile-candidates `
-  --budget-s 7200 --max-rounds 6 --measured-trials 3 --min-gain 0.005 `
-  --target-speedup 1.03 --patience 6 --direction-limit 6 --wait-devices-s 600
+以下命令在**同一个 Linux 训练容器**里用 Bash 执行。控制器启动一次，八个训练进程由框架拉起。不要用 `torchrun` 启动控制器。
+
+| 先确认 | 具体要求 |
+|---|---|
+| 资源 | 已分配八张空闲 Ascend NPU，能在容器内运行 `npu-smi info`。按实际分配填写八个不同的物理设备号（当前支持 0 至 15），保留顺序。框架检查占用并加锁，设备分配仍由作业平台负责。 |
+| 工具 | 容器里有 Bash、Git 和 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli)，具备访问在线模型的网络条件。控制器的 `python3` 和训练配方的 `python` 都需要 3.10 或更新版本，建议使用同一套 Python 环境。 |
+| 训练版本 | 准备一份独立的 [HyperParallel 检出](https://github.com/mindspore-ai/hyper-parallel/tree/07350f73d2a5c4b53262013b3c50b3f6af48f0d9)，提交固定为 `07350f73d2a5c4b53262013b3c50b3f6af48f0d9`，保持 Python 源码未修改。 |
+| 训练配方 | 在 HyperParallel 工作区外准备可信且可写的目录，保留足够空间给多轮训练和 Prof。目录里的 `config.yaml` 使用 [DSV4.1 四层八卡配方和资源路径](graph-rsi-dsv41.md#如何复现)。同目录的 `env.sh` 负责加载 CANN、导出 `HP_ROOT` 并使训练用的 `python`、PyYAML、PyTorch、torch-npu、transformers 和 torchdata 可用。 |
+
+配方目录用容器内的绝对路径，只含英文字母、数字、斜杠、点、下划线和短横线，不含 `..` 路径段。框架在每次实验的独立工作目录中通过非交互式 Bash 加载 `env.sh`。脚本内建议使用绝对路径，显式加载训练依赖，不能依赖 `.bashrc` 或交互式输入。切勿把登录凭据写进配方、Git 或日志。
+
+### 第二步，拉代码并登录 Codex
+
+在容器内用自己的独立账户执行。已有仓库可直接进入仓库根目录。已经登录的账户跳过 `codex login --device-auth`。
+
+```bash
+git clone https://github.com/wanlinan/RSI.git
+cd RSI
+python3 --version
+codex --version
+codex login --device-auth
+codex login status
+python3 -m graph_rsi api-multi --help
 ```
 
-首次启动使用新目录。若提交前设备繁忙，控制器在剩余时间足够时分段等待，保留已审方案，不占卡、不重复向模型提案。进程退出后需重新规划尚未提交的提案。续跑使用原来的 `$run`，控制器从任务记录恢复设置和剩余时间。
+按终端提示在自己的浏览器里完成授权。账号或工作区需允许[设备码登录](https://learn.chatgpt.com/docs/auth)，也可使用官方文档中的其他登录方式。`--backend codex` 使用该账户的 CLI 登录状态，无需另设 API Key。登录状态只能说明已配置凭据，模型访问还取决于网络、账号权限和可用额度。
 
-```powershell
-python -m graph_rsi api-multi --backend codex --model gpt-6.3-astra `
-  --out $run --npu $env:NPU_HOST --write-pass --trust-python --resume
+**首次部署建议先发一次真实请求。** 这一步使用少量模型额度，不占用 NPU，走与角色相同的 Codex 调用路径。预期输出 `{'status': 'OK'}`。如果失败，先排查容器网络和登录状态，避免采集完 Prof 才发现模型不可用。
+
+```bash
+python3 - <<'PY'
+from graph_rsi.agents.codex_backend import Codex
+
+schema = dict(type="object", properties={"status": {"type": "string", "enum": ["OK"]}},
+              required=["status"], additionalProperties=False)
+print(Codex("graph", None).decide(
+    "Return status OK", [], "{}", dict(description="OK", inputSchema=schema),
+    dict(input_tokens=0, output_tokens=0, responses=0)))
+PY
 ```
+
+以下检查只验证训练环境的关键依赖，不启动训练。替换示例路径和设备号，保留这两个 Shell 变量供下一步使用。
+
+```bash
+DSV41_RECIPE=/path/to/dsv41/recipe
+NPU_DEVICES=0,1,2,3,4,5,6,7
+(
+  set -e
+  test -w "$DSV41_RECIPE"
+  test -r "$DSV41_RECIPE/config.yaml"
+  source "$DSV41_RECIPE/env.sh"
+  git -C "$HP_ROOT" rev-parse HEAD
+  git -C "$HP_ROOT" status --porcelain -- 'hyper_parallel/*.py'
+  python -c 'from importlib.metadata import version; print({p: version(p) for p in ("PyYAML","torch","torch-npu","transformers","torchdata")})'
+  npu-smi info
+)
+```
+
+确认打印的提交与上表相同，源码状态检查没有输出，且所选设备均空闲。配方中的模型、数据、分词器和 Engram 资源还会在启动时检查。
+
+### 第三步，启动多 Agent 优化
+
+以下命令会消耗模型额度和八卡训练资源。角色会收到图和 Prof 摘要、选定的训练源码片段、候选源码及实测反馈。确认这些内容允许发送给模型。`--trust-python` 会以当前用户的权限运行审查后的代码。请使用可信隔离的作业环境。
+
+```bash
+RUN="runs/dsv41-$(date +%Y%m%d-%H%M%S)"
+echo "$RUN"
+python3 -m graph_rsi api-multi --backend codex --executor local \
+  --devices "$NPU_DEVICES" --recipe "$DSV41_RECIPE" \
+  --write-pass --trust-python --autonomous-pass --profile-memory \
+  --memory runs/device-memory --out "$RUN" \
+  --max-rounds 6 --measured-trials 3 --budget-s 7200 --wait-devices-s 90
+```
+
+- `--backend codex` 调用已登录的 Codex CLI。每次请求使用独立只读临时会话，传入 `--ignore-user-config`。模型按 `GRAPH_RSI_<角色>_MODEL`、`--model`、CLI 内置默认值的顺序选择。兼容 Codex CLI 0.162.1，遇到不识别 `--no-subagents` 的参数错误时，改用 `--disable multi_agent` 禁用子 Agent。
+- `--executor local` 在当前容器内直接运行，不需要 SSH、Docker 命令、`--npu` 或 `--container`。若训练在另一台机器上，保留[远端启动方式](graph-rsi-api-multi.md#接入已有的-npu-实验控制器)。
+- `--autonomous-pass` 自动开启候选采样，`--profile-memory` 增加独立采样时的显存跟踪。无采样训练决定验收结果。
+- 本例最多提交 6 个候选，目标是拿到 3 次有效计时，总预算 2 小时。设备忙时按 90 秒的等待窗口检查，时间不足、设备阻塞或连续失败都可能提前停止。控制器需要持续运行，断开交互终端前可由作业管理器或 `tmux` 托管进程。
+
+### 第四步，续跑或开启下一次实验
+
+**原任务中断**时，先确认原控制器已经退出。在相同容器和仓库目录下，将 `RUN` 设为上一步打印的原输出目录，再执行以下命令。
+
+```bash
+python3 -m graph_rsi api-multi --backend codex --executor local \
+  --write-pass --trust-python --out "$RUN" --resume
+```
+
+续跑沿用原截止时间、设备、配方、经验库和自主模式。不要重新传入这些参数。控制器先核对已有回执，若有 `pending` 会查询原任务。不要删除状态文件或重发同一候选。已关闭的任务不会追加新轮次。
+
+**新任务继承经验**时，重新执行第三步，让 `--out` 指向全新目录，保持 `--memory` 不变。控制器会先测原图，再对匹配的历史最优组合做重测。历史未达标的候选只提供线索。要从原图独立开始，换一个空的 NPU 经验目录。
+
+| 需要保留的目录 | 用途 |
+|---|---|
+| `$RUN` | 包含任务设置、实验回执、每轮诊断、角色记录和汇总。保留同一父目录下的已归档任务，便于跨任务核对同父版的测量摘要。 |
+| `runs/device-memory` | 跨任务使用的经验和最优 Pass 组合。与 CPU 经验库分开，使用可信的真实目录。 |
+| `$DSV41_RECIPE/lead-<任务标识>` | 存放执行代码快照、设备任务、训练日志和原始 Prof。续跑需保留该目录、配方和训练资源。 |
+
+**从旧 SSH 控制器迁移**时，在容器中准备好受信任的旧经验库及所需的归档记录。新建任务时将下面两个参数一起追加到第三步的命令，分别填写原任务 `mission.json` 中的 `device.host` 和 `device.container`。
+
+```text
+--scope-host "$OLD_HOST" --scope-container "$OLD_CONTAINER"
+```
+
+这两个标签只用于匹配实验身份，不发起 SSH 连接。默认标签是当前主机名和 `local`。容器重建后主机名可能变化，可在新任务中显式使用同一对标签。设备顺序、HyperParallel 版本、依赖以及配方和资源摘要仍须匹配。旧组合还要通过自主模式的来源检查。迁移后请新开任务，原 SSH 任务沿用原执行方式续跑。
 
 ## 如何读结果
 
-1. 看 `mission.json` 中的 `autonomous`、`continuous.inherited` 和设备版本。继承为空表示原图起跑。看 `api-*/sessions/*/session.json` 的模型名和实际响应次数。启用某个角色不等于它参与了本轮。
+1. 看 `mission.json` 中的 `autonomous`、`continuous.inherited` 和设备版本。继承为空表示原图起跑。看 `api-*/sessions/*/session.json` 的模型配置和实际响应次数。`codex-default` 表示模型由 CLI 选择，文件中没有记录具体型号。启用某个角色不等于它参与了本轮。
 2. 看 `authorship-*.json` 里记录的两个角色文件、引用行号和来源。开发记录的 `view.research_history` 是它主动查询到的源码和图，`result.source` 是未经改写的提交文本。`t*.py` 保留实际提交的完整链。审查拒绝记录在 `api-*/rejections.json`。
 3. 看 `candidate-evidence-*.json` 中同卡同步的 `cross_rank` 和 `timed`。掩盖率用共同卡步的重叠时间之和除以通信时间之和。还要看未掩盖的绝对时间、慢卡和各步方向。采样有扰动，单次变化只提供线索。
-4. 看 `overlap-report.md` 和 `summary.json`。控制器按训练收益、逐卡显存和数值复验保留最优版本。判断是否同时改善通算掩盖，另查同父版的成对采样。缺少采样时不能声称掩盖率提高。可用 `python -m graph_rsi.experiment.overlap_report $run` 重新核对并生成报告。
+4. 看 `overlap-report.md` 和 `summary.json`。控制器按训练收益、逐卡显存和数值复验保留最优版本。判断是否同时改善通算掩盖，另查同父版的成对采样。缺少采样时不能声称掩盖率提高。可用 `python3 -m graph_rsi.experiment.overlap_report "$RUN"` 重新核对并生成报告。
 
-每次计时跑 30 步，取后 22 步逐步最慢卡耗时的中位数，吞吐按整个稳态区间计算。分配和预留显存分别逐卡检查，增幅必须同时满足 3% 和 1024 MiB 两个上限。候选通过初筛后做两组 A、B、B、A 交替测试，A 为父版，B 为候选。两组稳态收益都须超过最低增益与对照波动的较大者，并且全程耗时都要缩短。另检查相对原图的累计收益和显存。
+**怎样判断一次优化是否成功？**
 
-示例预算最多提交 6 次，目标拿到 3 个有效计时候选，最长两小时。没有改变图、执行失败和提交前驳回要分开统计。可用时间不足、设备阻塞或连续拒绝也可能提前结束。1.03 倍是记录目标，不能用来代替复验。
+- **计时和显存**。每次计时跑 30 步，取后 22 步逐步最慢卡耗时的中位数，吞吐按整个稳态区间计算。分配和预留显存分别逐卡检查，增幅必须同时满足 3% 和 1024 MiB 两个上限。
+- **候选晋级**。通过初筛后做两组 A、B、B、A 交替测试，A 为父版，B 为候选。两组稳态收益都须严格超过最低增益（默认 0.5%）和两组对照波动三者中的最大值，全程耗时也都要缩短。另检查数值、相对原图的累计收益和显存。
+- **任务达标**。本次至少有一次晋级，且经复验的累计加速比达到目标（默认 1.02 倍），才会得到 `target_confirmed=true`。示例中的 3 次有效计时是停止条件。即使已测满 3 次，也可能没有候选晋级。剩余时间少于 150 秒不再提案，少于 1200 秒不再启动新的交替复验。
+
+## 常见问题
+
+| 现象 | 先查哪里 |
+|---|---|
+| 找不到 `codex` 或模型调用失败 | 在启动控制器的同一账户下检查 `codex --version`、`codex login status`、网络和模型权限。训练环境脚本只在设备进程中加载。若 CLI 报工作区连接或刷新授权失败，检查 Shell 和 Codex 配置目录中 `.env` 的代理设置。要独立运行，容器必须能直接访问服务或使用长期可用的代理。不要把账号凭据写入仓库。 |
+| 设备忙或被锁定 | 核实设备分配和 `npu-smi info`，检查是否已有实验在运行。不要强行删除锁。 |
+| 没有继承最优版本 | 查看 `mission.json` 的 `device.scope`、`memory` 与 `continuous.inherited`，对照两个任务的环境、资源和历史复验记录。 |
+| 任务提前停止 | 看 `campaign.json`、`api-*/summary.json` 和已归档任务的 `summary.json`。重点区分提交上限、有效计时目标、超时和设备阻塞。 |
+
+如需只测试本地执行与续跑逻辑，可在仓库根目录运行以下离线测试。
+
+```bash
+python3 -m unittest discover -s tests -p test_local_launch.py
+python3 -m unittest discover -s tests -p test_npu_local.py
+```

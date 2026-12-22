@@ -62,14 +62,14 @@ flowchart TD
 
 ## 按问题找脚本
 
-下列路径从 `graph_rsi/` 开始。命令入口是 [main.py](../graph_rsi/main.py)，`api-multi` 由 [agents/cli.py](../graph_rsi/agents/cli.py) 分流。
+下列路径从 `graph_rsi/` 开始。命令入口是 [main.py](../graph_rsi/main.py)，`api-multi` 由 [agents/cli.py](../graph_rsi/agents/cli.py) 分流。运行 `--backend codex --executor local` 时，[codex_backend.py](../graph_rsi/agents/codex_backend.py) 调用容器中已登录的 Codex CLI，[NPU 执行层](../graph_rsi/backends/npu)启动同一容器里的训练进程。`agents/local.py` 只处理配置模拟和 CPU 训练。
 
 | 想查什么 | 文件与职责 |
 |---|---|
 | 如何启动或恢复真机任务 | [experiment/launch.py](../graph_rsi/experiment/launch.py) 校验参数、创建会话并调用 `Controller.run`。共用的任务准备逻辑在 [agents/lead.py](../graph_rsi/agents/lead.py) 的 `prepare`。 |
 | 角色如何调用模型 | [agents/client.py](../graph_rsi/agents/client.py) 管理工具交互和 Responses 请求，[server.py](../graph_rsi/agents/server.py) 定义各角色可见的工具和提交字段，负责权限校验。[codex_backend.py](../graph_rsi/agents/codex_backend.py) 启动隔离的 Codex 会话。 |
 | Agent 能读什么，能提交什么 | [tools/hp_reader.py](../graph_rsi/tools/hp_reader.py) 只读训练版本的 HyperParallel 源码。[tools/graph/window_index.py](../graph_rsi/tools/graph/window_index.py) 定位图节点，[review.py](../graph_rsi/tools/graph/review.py) 审查提交接口，[chain.py](../graph_rsi/tools/graph/chain.py) 按顺序打包各层。自主模式允许独立实现或经核实的上游调用，禁止使用 RSI 自带 Pass 和示例。 |
-| 任务如何上卡 | [backends/npu/transport.py](../graph_rsi/backends/npu/transport.py) 通过 SSH 连接设备，[remote.py](../graph_rsi/backends/npu/remote.py) 和 [guard.py](../graph_rsi/backends/npu/guard.py) 核查环境、设备占用和锁。[job.py](../graph_rsi/backends/npu/job.py) 组织实验阶段，[experiment.py](../graph_rsi/backends/npu/experiment.py) 校验配方并启动训练。 |
+| 任务如何上卡 | [transport.py](../graph_rsi/backends/npu/transport.py) 选择执行方式。容器内模式调用 [backends/npu/local.py](../graph_rsi/backends/npu/local.py)，在配方目录下保存代码快照、加载 `env.sh` 并启动设备进程。两条路径共用设备入口。[remote.py](../graph_rsi/backends/npu/remote.py) 和 [guard.py](../graph_rsi/backends/npu/guard.py) 核查环境、设备占用和锁。[job.py](../graph_rsi/backends/npu/job.py) 组织实验阶段，[experiment.py](../graph_rsi/backends/npu/experiment.py) 校验配方并启动训练。 |
 | Pass 在哪里进入训练图 | 在 [worker.py](../graph_rsi/backends/npu/worker.py) 搜 `Probe.insert_pass` 和 `TextTrainer`。[pass_worker.py](../graph_rsi/backends/npu/pass_worker.py) 加载受审代码，[tools/graph/codepass.py](../graph_rsi/tools/graph/codepass.py) 的 `transform` 检查实际改图与幂等性。[upstream_guard.py](../graph_rsi/tools/graph/upstream_guard.py) 核验上游调用，[tools/profiler/replay.py](../graph_rsi/tools/profiler/replay.py) 预演纯调度。 |
 | 谁决定晋级 | [contract.py](../graph_rsi/experiment/contract.py) 定义默认参数与原图配置，[judge.py](../graph_rsi/experiment/judge.py) 计算无采样步时、吞吐、数值和逐卡显存。初筛 `keep` 后，[job.py](../graph_rsi/backends/npu/job.py) 按两组 ABBA 的顺序启动 [compare_worker.py](../graph_rsi/backends/npu/compare_worker.py)，分别跑父版 A 和候选 B，[verify.py](../graph_rsi/backends/npu/verify.py) 检查每组的稳态收益、对照波动、全程耗时、数值和显存。 |
 | 怎么比较两份 Prof | [experiment/profiling.py](../graph_rsi/experiment/profiling.py) 绑定采样版本，[candidate_evidence.py](../graph_rsi/experiment/candidate_evidence.py) 汇总提交时父版和候选的配对数据，[candidate_review.py](../graph_rsi/experiment/candidate_review.py) 校验诊断，[overlap_report.py](../graph_rsi/experiment/overlap_report.py) 从本地回执重建报告。 |
@@ -109,7 +109,7 @@ flowchart TD
 | 原位置 | 现在从哪里找 |
 |---|---|
 | `multi/device.py` | [启动和恢复](../graph_rsi/experiment/launch.py)、[Controller.run](../graph_rsi/controller.py) |
-| `multi/runner.py`、`multi/skills/` | [Team](../graph_rsi/agents/team.py)、[角色指令](../graph_rsi/agents/skills)、[本地流程](../graph_rsi/agents/local.py) |
+| `multi/runner.py`、`multi/skills/` | [Team](../graph_rsi/agents/team.py)、[角色指令](../graph_rsi/agents/skills)、[模拟和 CPU 流程](../graph_rsi/agents/local.py) |
 | `multi/server.py`、`multi/research.py` | [角色工具权限](../graph_rsi/agents/server.py)、[源码调查](../graph_rsi/tools/research.py) |
 | `prof_*.py`、`prof_lead.py` | [采样分析工具](../graph_rsi/tools/profiler)与[实验采样流程](../graph_rsi/experiment/profiling.py) |
 | `npu_lead.py`、`npu_continuous.py`、`judge.py` | [设备会话](../graph_rsi/experiment/session.py)、[调度](../graph_rsi/experiment/scheduler.py)、[验收](../graph_rsi/experiment/judge.py) |
@@ -118,7 +118,7 @@ flowchart TD
 | `python -m graph_rsi.multi.overlap_report` | `python -m graph_rsi.experiment.overlap_report <实验目录>` |
 | `python -m examples.hyperinfrarsi.dsv41.experiment` 和同目录的 `verify` | `python -m graph_rsi.backends.npu.experiment` 和 `python -m graph_rsi.backends.npu.verify` |
 
-仍在使用的旧策略放在 [legacy](../graph_rsi/legacy)。[历史 Pass 示例](../examples/hyperinfrarsi/dsv41)用于复现实验，也用于检查自主模式有没有照搬仓库已有实现。顶层的 `npu_remote.py` 保留远端调用入口，`prof_analysis.py` 保留独立分析命令，`comm_pass.py` 供已归档源码按原路径导入。它们都转到单一实现。
+仍在使用的旧策略放在 [legacy](../graph_rsi/legacy)。[历史 Pass 示例](../examples/hyperinfrarsi/dsv41)用于复现实验，也用于检查自主模式有没有照搬仓库已有实现。顶层的 `npu_remote.py` 保留容器内和远端共用的调用入口，`prof_analysis.py` 保留独立分析命令，`comm_pass.py` 供已归档源码按原路径导入。它们都转到单一实现。
 
 已经归档的 NPU 任务保留原始目录和回执。用 `--resume` 时沿用任务原有设置，遇到 `pending` 先查任务状态，避免重复提交。基于源文件清单校验的 CPU 和模拟实验在代码变更后需要新建目录，保留旧结果供对照。
 

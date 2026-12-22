@@ -393,7 +393,7 @@ def _cpu_profile(gm, graph):
     with torch.no_grad():
         for _ in range(2):
             gm(*args)
-        with torch.autograd.profiler.profile(use_cuda=False, use_kineto=False) as prof:
+        with torch.autograd.profiler.profile(use_device=None, use_kineto=False) as prof:
             for _ in range(2):
                 gm(*args)
     records = [dict(name=event.key.removeprefix("aten::"), us=float(event.self_cpu_time_total),

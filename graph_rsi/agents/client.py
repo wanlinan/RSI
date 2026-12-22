@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import sysconfig
 import time
 from urllib.parse import unquote, urlsplit
 from urllib.request import getproxies, proxy_bypass
@@ -70,12 +71,23 @@ def encode(data):
     return json.dumps(data, ensure_ascii=False, allow_nan=False)
 
 
+def python_env():
+    """Load this interpreter's libpython without passing through the caller's library path."""
+    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "LANG") if k in os.environ}
+    if sys.platform.startswith("linux"):
+        libdir = sysconfig.get_config_var("LIBDIR")
+        if libdir and os.path.isabs(libdir) and ":" not in libdir:
+            env["LD_LIBRARY_PATH"] = libdir
+    return env
+
+
 @contextmanager
 def channel(role, view):
     """Start a fresh stdio server. Neither API keys nor other views are inherited."""
     if role not in ALL_ROLES:
         raise ValueError("未知角色")
-    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "TEMP", "TMP", "LANG") if k in os.environ}
+    env = python_env()
+    env.update({k: os.environ[k] for k in ("TEMP", "TMP") if k in os.environ})
     cmd = [sys.executable, "-B", "-E", "-s", "-m", "graph_rsi.agents.server", role]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
                           cwd=Path(__file__).resolve().parents[2]) as proc:
@@ -92,7 +104,10 @@ def channel(role, view):
             proc.stdin.flush()
             if notify:
                 return
-            reply = json.loads(proc.stdout.readline())
+            line = proc.stdout.readline()
+            if not line:
+                raise RuntimeError(f"{role} MCP 子进程提前退出，请检查 Python 运行环境")
+            reply = json.loads(line)
             if reply.get("id") != counter or "result" not in reply:
                 raise RuntimeError(f"{role} MCP 请求失败")
             return reply["result"]

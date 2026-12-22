@@ -1,12 +1,12 @@
 # Graph RSI 的 API 多 Agent 实验
 
-**[DSV4.1 自主优化](graph-rsi-autonomous.md)**　需要允许使用 HyperParallel 上游 Pass、排除 RSI 示例和内置实现时，请使用 `--autonomous-pass` 和独立经验库。
+**[Linux 容器内启动 DSV4.1 自主优化](graph-rsi-autonomous.md#启动与续跑)**　训练容器内登录 Codex 后，使用 `--backend codex --executor local`。加 `--autonomous-pass` 和独立经验库，允许调用经核实的 HyperParallel 上游 Pass 或自主实现新 Pass，排除 RSI 示例和内置变换。
 
 **想让 Graph Agent 自己写新 Pass，可直接看 [从 prof 生成 Python Pass](graph-rsi-pass-author.md)。** 启用 `--write-pass` 后，Graph Agent 读取训练器采样和当前 FX 联合图，提交完整的 `rewrite(gm)` 源码。Reviewer 审查后，受信任的 CPU 训练进程验证代码。下面先介绍默认的配置模拟模式。
 
 用一轮显存超限的实验说明这套系统怎么工作。通信开发者想提前取回参数，初筛从 101 ms 降到 95.95 ms，但有一张卡多用了 1536 MiB。Python 拒绝该候选。复盘角色将“缩小预取预算”传给规划者，下一轮换成显存开发者。它把在途上限从 0.25 GiB 降到 0.0625 GiB，重新送审、测量和复测。
 
-以上数字来自本地模拟。默认模式共用原有 [Agent 实验控制器](../graph_rsi/backends/simulation/protocol.py)，源码模式复用 [HyperParallel 离线控制器](../graph_rsi/backends/cpu/campaign.py)。指定 `--npu` 后，使用与 `lead` 一致的设备实验控制器。可直接查看[真实 API 验证记录](graph-rsi-multi-validation.md)和[配置步骤](#在控制器上配置模型)。
+以上数字来自本地模拟。默认模式共用原有 [Agent 实验控制器](../graph_rsi/backends/simulation/protocol.py)，源码模式复用 [HyperParallel 离线控制器](../graph_rsi/backends/cpu/campaign.py)。指定 `--executor local` 或 `--npu` 后，使用设备实验控制器。可直接查看[真实 API 验证记录](graph-rsi-multi-validation.md)和[配置步骤](#在控制器上配置模型)。
 
 ## 先离线跑一次
 
@@ -100,7 +100,7 @@ python -m graph_rsi api-multi --scenario transpose --out runs/team-fx --max-roun
 
 ## 在控制器上配置模型
 
-谁执行 `python -m graph_rsi api-multi`，谁负责连接模型。Key 由这个进程读取。若 Windows 控制器通过 SSH 调用 Linux 的训练程序，只需在 Windows 配置。如果把控制器移到 Linux、容器或 CI 作业，就给对应进程注入环境变量。仅执行训练的机器无需模型 Key。
+运行 `api-multi` 的 Python 进程负责连接模型。在 Linux 训练容器里直接启动时，在同一容器内完成 [Codex CLI 登录](graph-rsi-autonomous.md#第二步拉代码并登录-codex)。用 SSH 控制训练时，登录控制器所在的机器即可。只有 `--backend openai` 需要额外配置 OpenAI API Key。
 
 下面按普通 CPU 一轮、五次角色决策估算。多轮分析、查源码、候选复盘与重试都会改变实际调用次数。
 
@@ -112,18 +112,9 @@ python -m graph_rsi api-multi --scenario transpose --out runs/team-fx --max-roun
 
 两种在线方式都会向模型发送角色证据，可能包含计算图、采样摘要、Pass 源码和实验反馈。API 单独计费，请确认数据允许发送。两种方式都不会在调用出错时切换到离线策略。可从 `sessions/<角色>/session.json` 查看模型和已收到的用量。网络异常时，本地记录可能不完整。
 
-Windows PowerShell 可在当前窗口隐藏输入，并让启动的 RSI 进程读取它。
+### 仅直连 Responses API 时配置 Key
 
-```powershell
-$key = Read-Host "OpenAI API Key" -AsSecureString
-$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new("", $key).Password
-$env:OPENAI_MODEL = "gpt-6.3-astra"
-[bool]$env:OPENAI_API_KEY
-```
-
-如果已经通过 Windows 用户环境变量保存 Key，旧窗口可运行 `$env:OPENAI_API_KEY = [Environment]::GetEnvironmentVariable("OPENAI_API_KEY", "User")` 重新加载。要持久化默认模型，可执行 `[Environment]::SetEnvironmentVariable("OPENAI_MODEL", "gpt-6.3-astra", "User")`。环境变量可被同一用户的其他进程读取，长期部署请优先使用密钥管理服务。不要把 Key 写入 Git、Skill、启动参数或日志。
-
-Linux Bash 可以给当前控制器设置相同的变量。
+使用 `--backend codex` 时跳过本节。Linux Bash 可在当前窗口隐藏输入，配置 `--backend openai` 需要的环境变量。
 
 ```bash
 read -rsp 'OpenAI API Key ' OPENAI_API_KEY
@@ -131,6 +122,10 @@ echo
 export OPENAI_API_KEY
 export OPENAI_MODEL=gpt-6.3-astra
 ```
+
+环境变量可被同一用户的其他进程读取，长期部署请优先使用密钥管理服务。不要把 Key 写入 Git、Skill、训练配方、启动参数或日志。
+
+### 模型选择顺序
 
 | 配置项 | 读取顺序，从左到右 |
 |---|---|
@@ -177,22 +172,29 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 
 [七份设备角色提示词和运行流程](../graph_rsi/README.md#各个-agent-怎么做决定) · [八卡三轮候选实测](graph-rsi-overlap-validation.md) · [CPU 调查和方法库](graph-rsi-profiler-loop.md)
 
-以下是**真机入口**，需具备授权、隔离环境和指定八卡。准备方式见[设备运行说明](graph-rsi-npu-lead.md)。仅验证本地逻辑时运行 `python -m unittest discover -s tests -p "test*multi*.py" -v`。设备测试用模拟模型和传输，不连接 SSH。
+| 训练位置 | 启动参数 | 连接方式 |
+|---|---|---|
+| 当前 Linux 训练容器 | `--executor local` | 直接启动设备进程。无需传 `--npu` 或 `--container`。 |
+| 已有远端训练容器 | `--npu "$NPU_HOST" --container "$NPU_CONTAINER"` | 控制器通过 SSH 在远端执行 Docker 命令。 |
+
+两条路径均需准备好 DSV4.1 训练配方和分配给任务的八张 NPU。两者沿用相同的验收标准、经验库和历史最优重测规则。模型选择独立于执行位置。容器内启动和迁移已有经验见[本机运行说明](graph-rsi-autonomous.md#启动与续跑)。下面保留 SSH 与直连 API 的例子，准备方式见[远端设备说明](graph-rsi-npu-lead.md)。
 
 ```sh
 python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pass --trust-python --npu "$NPU_HOST" --container "$NPU_CONTAINER" --devices "$NPU_DEVICES" --recipe "$NPU_RECIPE" --memory runs/device-bank --max-rounds 4 --out runs/device-01
 ```
 
-[通信计算重叠闭环和三轮实验命令](graph-rsi-overlap-design.md)介绍父版定位、梯度归约提前发起、同一目标复盘和自动生成的 `overlap-report.md`。
+准备直接在训练机运行时，使用[容器内八卡启动命令](graph-rsi-autonomous.md#启动与续跑)。[原 SSH 实验设计](graph-rsi-overlap-design.md)介绍父版定位、梯度归约提前发起、同一目标复盘和自动生成的 `overlap-report.md`。
 
 [启动器](../graph_rsi/experiment/launch.py)复用 `lead.prepare`、`DeviceTools`、设备经验库和最优链。[控制器](../graph_rsi/controller.py)决定何时采样、恢复、试验、复测和收尾。[设备角色说明](../graph_rsi/agents/skills/npu)要求 Profiler 分析采样与关键路径，Planner 在 Comm、Memory、Graph 中选择一个开发者。三者均可提交新源码。Reviewer 通过后才允许回放或试验。Reflection 记录适用条件、机制、结论及边界。候选失败时继续从已验收父版出发。
 
 - CPU 与 NPU 使用不同的经验目录和验收标准。持续任务从 `--memory` 读取设备经验和最佳链。`--inherit-run` 用于已关闭的旧版单轮任务，`--profile-run` 用于兼容的已关闭持续采样任务。
-- 设备任务默认预算为 43200 秒，可用 `--budget-s`、`--max-rounds`、`--measured-trials` 等控制。未设置有效测量目标时，连续 3 次提案被拒会暂停。指定 `--measured-trials` 且还没达到轮数时，允许连续尝试最多 12 次被拒的提案。此限制只用于阻止反复提交无效方案，规划者或开发者仍可提前停止。静态拒绝不计入实测轮数。中断后以同一 `--npu` 和 `--out` 加 `--resume`，保留原始预算，先检查在途任务，避免重复启动。
+- 设备任务默认预算为 43200 秒，可用 `--budget-s`、`--max-rounds`、`--measured-trials` 等控制。未设置有效测量目标时，连续 3 次提案被拒会暂停。指定 `--measured-trials` 且还没达到轮数时，允许连续尝试最多 12 次被拒的提案。此限制只用于阻止反复提交无效方案，规划者或开发者仍可提前停止。静态拒绝不计入实测轮数。中断后保持原执行方式和 `--out`，加 `--resume`。控制器保留原始预算，先检查在途任务，避免重复启动。
 - 设备控制器可以读取同一运行目录内预先生成的 `index-<采样编号>.json`，把 rank 0 上的通信窗口分组提供给规划者。按发起节点名查询时，开发者还会收到对应局部子图和输入。索引须匹配父版、采样编号及报告摘要，没有索引时使用常规 MCP 查询。候选可移动范围来自静态依赖，仍需回放和八卡实测。
 - 在首次启动时增加 `--profile-candidates`，会自动拉取本次父版的通信窗口索引，给合规候选增加独立八卡采样。复盘角色拿到实际父版与候选的差异，规划角色看到最近同一父版的诊断变化和反证。内存分析可同时用 `--profile-memory`，两侧开关保持一致。额外采样会增加时间与磁盘占用，未采样的显存和步时决定验收结果。断线续跑无需重传开关。详见[采样与决策](ascend-prof-analysis.md#候选采样与决策)。
 - 新建任务时可以加 `--autonomous-pass`。系统会启用候选采样，要求开发角色阅读当前设备版本的 HyperParallel 源码并提供可核对的引用。它可以直接调用满足条件的 HyperParallel 上游 Pass，或独立写一个新 Pass。使用独立的 `--memory` 目录，以免载入不符合自主模式要求的旧样例。不能同时传旧采样 `--profile-run`。续跑时沿用原任务设置，无需重新传该选项。源码片段会发给模型，使用前需确认外发权限。
 - 角色记录在 `api-<会话编号>/sessions`，最终判断以设备任务自身的实验回执为准。只有目标被确认且经验归档完成才能视为达标。
+
+上面的 SSH 示例可用以下命令继续。容器内任务改用[本机续跑命令](graph-rsi-autonomous.md#第四步续跑或开启下一次实验)。
 
 ```sh
 python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pass --trust-python --npu "$NPU_HOST" --out runs/device-01 --resume

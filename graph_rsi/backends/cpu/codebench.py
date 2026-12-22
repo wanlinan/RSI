@@ -218,7 +218,7 @@ def _profile(trainer, a, b):
     for _ in range(2):
         trainer.train_step(cpu_batch(a, b))
     batches = [cpu_batch(a, b) for _ in range(2)]
-    with torch.autograd.profiler.profile(use_cuda=False, use_kineto=False, profile_memory=True) as prof:
+    with torch.autograd.profiler.profile(use_device=None, use_kineto=False, profile_memory=True) as prof:
         for batch in batches:
             trainer.train_step(batch)
     # Per-step allocation traffic estimate from individual events. Nested
