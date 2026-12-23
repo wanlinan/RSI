@@ -68,15 +68,18 @@ def _parent(root, recipe, request, directory):
 def _ready(ticket, request, label):
     from graph_rsi.backends.npu.guard import check
     # Initial quiet period was checked by the controller. Recheck at every launch.
+    queued = False
     while time.time() < request["deadline"]:
         try:
             check()
         except RuntimeError:
+            queued = True
             save(ticket / "queue.json", dict(stage="waiting_for_devices", variant=label))
             time.sleep(min(15, max(0, request["deadline"] - time.time())))
         else:
             (ticket / "queue.json").unlink(missing_ok=True)
-            return
+            return queued
+    (ticket / "queue.json").unlink(missing_ok=True)
     raise TimeoutError("Device deadline")
 
 
@@ -87,24 +90,34 @@ def run_window(ticket, root, recipe, request, verify_binding, launch, control=_p
     parent = request["parent_sha256"]
     note = dict(diagnostic_only=True, parent_sha256=parent, candidate_sha256=request["sha256"],
                 available=False, stages={})
-    reserve = 1200 + request["timeout"]
+    # Never spend the confirmation allowance or the next launch on an auxiliary run.
+    auxiliary = dict(request, deadline=request["deadline"] - 1200)
+    latest_start = auxiliary["deadline"] - request["timeout"]
+    note["queued_before"] = []
+
     def announce(label):
         note["stages"][label] = dict(start=time.time())
         save(ticket / "window.json", note)
         save(root / "progress.json", dict(stage="contemporary_parent", variant=label))
 
     def arm(label):
-        if time.time() + reserve >= request["deadline"]:
+        if time.time() >= latest_start:
             note["reason"] = "insufficient_time"
             return None
-        ready(ticket, request, label)
+        try:
+            if ready(ticket, dict(request, deadline=latest_start), label):
+                note["queued_before"].append(label)
+        except TimeoutError:
+            note["queued_before"].append(label)
+            note["reason"] = label + "_queue_timeout"
+            return None
         verify_binding()
-        if time.time() + reserve >= request["deadline"]:
+        if time.time() >= latest_start:
             note["reason"] = "insufficient_time"
             return None
         announce(label)
         try:
-            value, history = control(root, recipe, request, ticket / label)
+            value, history = control(root, recipe, auxiliary, ticket / label)
         except (Exception, SystemExit) as exc:
             traceback.print_exc()
             note.update(reason=label + "_unavailable", error=type(exc).__name__)
@@ -115,7 +128,8 @@ def run_window(ticket, root, recipe, request, verify_binding, launch, control=_p
         return value, history
 
     first = arm("A1")
-    ready(ticket, request, "B")
+    if ready(ticket, request, "B"):
+        note["queued_before"].append("B")
     verify_binding()
     announce("B")
 
@@ -130,6 +144,14 @@ def run_window(ticket, root, recipe, request, verify_binding, launch, control=_p
                 if first[1] != last[1]:
                     raise ValueError("Historical control changed")
                 note.update(contrast(first[0], m["step_ms"], last[0], first[1], request["min_gain"]))
+                stages = note["stages"]
+                note["gaps_s"] = [stages[right]["start"] - stages[left]["end"]
+                                  for left, right in (("A1", "B"), ("B", "A2"))]
+                # A wait before A1 is outside the comparison. Never trust an
+                # interrupted bracket, even when the two parent medians agree.
+                if (set(note["queued_before"]) & {"B", "A2"}
+                        or any(not 0 <= gap < request["timeout"] for gap in note["gaps_s"])):
+                    note.update(uncertain=True, interrupted=True)
         verify_binding()
         m["contemporary_parent"] = note
         save(ticket / "window.json", note)

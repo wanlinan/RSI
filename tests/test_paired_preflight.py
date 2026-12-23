@@ -29,11 +29,12 @@ class PairedTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pair.contrast(value, 1, 1, 1, .003)
 
-    def simulate(self, fail=None, measured=True):
+    def simulate(self, fail=None, measured=True, ready=lambda *args: False):
         order = []
         ticket = self.root / "ticket"
         ticket.mkdir()
         def arm(root, recipe, req, path):
+            self.assertEqual(req["deadline"], self.request["deadline"] - 1200)
             order.append(path.name)
             if path.name == fail:
                 raise ValueError("Bad parent audit")
@@ -50,7 +51,7 @@ class PairedTest(unittest.TestCase):
                 order.append("capture")
             return result
 
-        res = pair.run_window(ticket, self.root, self.root, self.request, lambda: None, launch, arm, lambda *a: None)
+        res = pair.run_window(ticket, self.root, self.root, self.request, lambda: None, launch, arm, ready)
         self.assertEqual(res["decision"], "discard")
         self.assertEqual(res["metrics"]["reason"], "memory_limit")
         self.assertEqual(res["metrics"]["gain"], -.05)
@@ -70,6 +71,25 @@ class PairedTest(unittest.TestCase):
         self.assertFalse(record["available"])
         self.assertEqual(record["reason"], "A2_unavailable")
         self.assertEqual(order, ["A1", "B", "A2", "capture"])
+
+    def test_queue_between_measurements_marks_stable_parents_uncertain(self):
+        order, record = self.simulate(ready=lambda _, req, label: label == "B")
+        self.assertEqual(order, ["A1", "B", "A2", "capture"])
+        self.assertEqual(record["drift"], 0)
+        self.assertEqual(record["queued_before"], ["B"])
+        self.assertTrue(record["interrupted"] and record["uncertain"])
+        self.assertEqual(len(record["gaps_s"]), 2)
+
+    def test_a2_queue_timeout_reserves_confirmation_and_keeps_capture(self):
+        def ready(_, req, label):
+            reserve = 0 if label == "B" else 1200 + self.request["timeout"]
+            self.assertEqual(req["deadline"], self.request["deadline"] - reserve)
+            if label == "A2":
+                raise TimeoutError
+        order, record = self.simulate(ready=ready)
+        self.assertEqual(order, ["A1", "B", "capture"])
+        self.assertFalse(record["available"])
+        self.assertEqual(record["reason"], "A2_queue_timeout")
 
     def test_skip_auxiliary_run_near_deadline(self):
         self.request["deadline"] = time.time()+900
