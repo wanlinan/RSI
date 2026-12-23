@@ -287,3 +287,13 @@ python3 -m unittest discover -s tests
 | [`targets.py`](graph_rsi/tools/profiler/targets.py) | 在事件序列匹配时将 FSDP 通信关联到 FX 位置 | `build()` 生成目标通信的掩盖率和归因证据 |
 | [`replay.py`](graph_rsi/tools/profiler/replay.py) | 在 FX 依赖图上预演调度，检查命中和顺序变化 | `replay()` 在送测前执行结构检查，不产生训练计时 |
 | [`query.py`](graph_rsi/tools/profiler/query.py) | 按字段筛选、排序和比较性能摘要 | `run()` 查询单份摘要，`compare_profiles()` 合并单卡与跨卡对比 |
+
+## 从已验收版本继续研究
+
+性能优化 Agent 直接操作独立工作副本，可在一次源码提交中联合改动多个 HyperParallel 计算模块、前反向算法和编译 Pass。单独在工作区根目录保留 pass.py 时只提交该图或运行时 Pass。正式送测始终由控制器在已验收版本上重建，保留原有通信协议、数值、逐卡显存与双组交错对照校验。
+
+工作区 results.json 的 references 列出 [历史 RSI Pass](examples/dsv41/README.md)、当前 HyperParallel 编译 Pass 和相同父版下的候选。source 指向当轮增量代码，diff 是从固定提交与已验收层重建的可选源码补丁。在干净的对应父版副本上可用 git apply --check 检查兼容性。图 Pass 保留原代码。控制器不自动应用、推荐或禁止某个方向。旧方案的表现只适用于当时实测条件。
+
+bracket_saved_ms 是两次父版均值减候选，control_gap_ms 是两次父版之差的绝对值。abba_saved_ms 分别记录每组复验的父版步时减候选步时，正值表示节省。无完整对照时不填造数据。Lead 只看结果摘要并给出建议，Reviewer 独立检视代码。
+
+[首个七小时窗口的 40 个候选与最优补丁](experiments/dsv41-8npu/20261224-01/README.md)

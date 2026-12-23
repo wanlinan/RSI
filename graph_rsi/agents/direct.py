@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from uuid import uuid4
 
-from graph_rsi.agents import codex_backend as cb, worktree
+from graph_rsi.agents import codex_backend as cb, portfolio, worktree
 from graph_rsi.agents.client import seconds_left
 from graph_rsi.agents.observations import summarize
 from graph_rsi.backends.npu import transport
@@ -202,7 +202,7 @@ class Direct:
         session = self.loop.team.sessions["optimizer"]
         logs = self.loop.team.directory / "optimizer"
         prompt = (session["instructions"] + "\n" + json.dumps(view["brief"], ensure_ascii=False) +
-                  "\n在 hyper-parallel/hyper_parallel 内直接改计算源码。研究脚本放在包外。"
+                  "\n在 hyper-parallel/hyper_parallel 内可同时改多处计算源码、算法和编译 Pass。研究脚本放在包外。"
                   "也可单独在工作区根目录写 pass.py（rewrite(gm)，"
                   "通信调度 # launches: 全部发起节点名，以空格分隔，或写 targets 和 kernel）。"
                   "有 pass.py 时只送该文件。保留要送测的版本并直接回复，系统自动验证。"
@@ -236,6 +236,8 @@ class Direct:
         outcomes = same_parent_results(loop.out, status, current.get("performance_misses", []))
         if outcomes:
             current["same_parent_results"] = outcomes
+        refs = portfolio.references(self.workspace, loop.out, status, loop.revision, self.layers)
+        current["references"] = refs
         save(self.workspace / "results.json", current)
         brief = dict(objective=loop.current_objective, measured=status["measured"],
                      remaining=status.get("measured_left"), parent=status["analysis_parent"],
@@ -243,6 +245,8 @@ class Direct:
                      recent=status["history"][-2:], workspace=str(self.workspace), profile=str(self.job),
                      env=str(self.job.parent.parent / "env.sh"), devices=loop.spec["device"]["devices"],
                      records=str(loop.out / "rounds.json"), context="results.json", **self.profile_paths(status))
+        brief["references"] = {k: v for k, v in refs.items() if k != "same_parent"}
+        brief["references"]["history"] = "results.json → references.same_parent，含可选的增量源码和相对当前父版的标准补丁。"
         if outcomes:
             brief["same_parent_results"] = outcomes
         if status.get("until_deadline"):

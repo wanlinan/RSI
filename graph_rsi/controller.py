@@ -216,6 +216,9 @@ class Controller:
         last = self.last_proposal
         proposal = {k: last["proposal"][k] for k in ("direction", "observation", "mechanism", "falsifier")} if last else {}
         feedback = dict(validation=self.refusals[-2:], screens=self.log.get("screens", [])[-1:])
+        if getattr(getattr(self.team, "live", None), "workspace", None):
+            from graph_rsi.agents.portfolio import effects
+            feedback["same_parent_ms"] = effects(status)
         if self.pause_request:
             feedback["pause_request"] = self.pause_request
             feedback["question"] = ("是否有新证据或未探索的可行方向？若没有，说明阻碍，允许暂停。"
