@@ -1,12 +1,14 @@
 """Conservative preflight for trusted FX source. This is not a Python sandbox."""
 import ast
 import builtins
-from io import BytesIO
+import json
 import math
 import re
+import textwrap
+from io import BytesIO
 from tokenize import detect_encoding
 
-
+_MARKER = "# graph-rsi-chain-v1\n"
 _IMPORTS = {"torch", "math", "operator"}
 _FROM = {"torch._subclasses.fake_tensor": "FakeTensor",
          "torch.fx.passes.shape_prop": "_extract_tensor_metadata"}
@@ -145,7 +147,6 @@ def review(raw: bytes) -> None:
     """Reject unsupported source without importing torch or running the proposed code."""
     if not isinstance(raw, bytes) or not 0 < len(raw) <= 256 * 1024:
         raise ValueError("Pass 需要 256 KiB 以内的 UTF-8 源码字节")
-    from graph_rsi.tools.graph.chain import _MARKER, unpack
     if raw.startswith(_MARKER.encode()):
         unpack(raw)  # Validate each independent source and the exact generated wrapper.
         return
@@ -160,7 +161,7 @@ def review(raw: bytes) -> None:
 
     # A native communication layer must be a single literal, audited request.
     # Never grant the native import to arbitrary generated Python.
-    from graph_rsi.tools.graph.comm_pass import request
+    from graph_rsi.comm_pass import request
     if hp_request(tree) is not None or request(tree) is not None:
         return
 
@@ -294,7 +295,6 @@ def review_authored(raw: bytes) -> None:
     This static check requires reachable FX edits. Only replay or live preflight
     can establish a real effect, idempotence and safety on a particular graph.
     """
-    from graph_rsi.tools.graph.chain import _MARKER
     if isinstance(raw, bytes) and raw.startswith(_MARKER.encode()):
         raise ValueError("自主候选只接受一层独立源码")
     review(raw)
@@ -324,3 +324,39 @@ def review_authored(raw: bytes) -> None:
                 pending.extend(functions.get(n.func.id, ()))
     if not reads_graph or not writes_graph:
         raise ValueError("自主候选须由 rewrite 或其调用的本地函数实际编写 FX 图修改逻辑")
+
+
+def pack(chain: list[str]) -> bytes:
+    if not chain or not all(isinstance(s, str) for s in chain):
+        raise ValueError("Expected a nonempty Pass chain")
+    for text in chain:
+        if text.startswith(_MARKER):
+            raise ValueError("Submit a single layer, not a packed chain")
+        review(text.encode())
+    if len(chain) == 1:
+        return chain[0].encode()
+    # Keep each layer's imports/helpers local. The workers audit and execute
+    # the original bytes individually, including idempotence for every layer.
+    lines = [_MARKER + repr(json.dumps(chain, ensure_ascii=True)), "def rewrite(gm):"]
+    for i, text in enumerate(chain):
+        body = ast.unparse(ast.parse(text.removeprefix("\ufeff")))
+        lines.extend([f"    def _stage_{i}(_graph_arg):", textwrap.indent(body, "        "),
+                      "        rewrite(_graph_arg)", f"    _stage_{i}(gm)"])
+    raw = ("\n".join(lines) + "\n").encode()
+    if len(raw) > 256 * 1024:
+        raise ValueError("Combined Pass exceeds 256 KiB")
+    compile(raw, "<packed>", "exec", dont_inherit=True)
+    return raw
+
+
+def unpack(raw: bytes) -> list[bytes]:
+    if not raw.startswith(_MARKER.encode()):
+        review(raw)
+        return [raw]
+    if len(raw) > 256 * 1024:
+        raise ValueError("Combined Pass exceeds 256 KiB")
+    doc = ast.get_docstring(ast.parse(raw), clean=False)
+    parts = json.loads(doc or "null")
+    if not isinstance(parts, list) or pack(parts) != raw:
+        raise ValueError("Pass chain mismatch")
+    return [text.encode() for text in parts]

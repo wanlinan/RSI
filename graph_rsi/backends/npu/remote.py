@@ -1,19 +1,18 @@
 """Fixed operations in a private DSV4.1 job directory."""
-from contextlib import ExitStack
 import fcntl
-import hashlib
-from importlib import metadata
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
+from importlib import metadata
+from pathlib import Path
 
-from graph_rsi.experiment.records import load, save
+from graph_rsi.backends.npu.ascend import _digest, check
 from graph_rsi.backends.npu.evidence import evidence
-from graph_rsi.backends.npu.guard import check
+from graph_rsi.experiment.records import load, read_source, save, sha
 
 HERE = Path(__file__).resolve().parents[3]
 ROOT = HERE / "job"
@@ -21,9 +20,9 @@ RECIPE = HERE.parent
 
 
 def _identity():
-    from graph_rsi.backends.npu import experiment
-    from graph_rsi.backends.npu.ascend import _digest
     import yaml
+
+    from graph_rsi.backends.npu import experiment
     experiment.environment(Path(os.environ["HP_ROOT"]))
     cfg = RECIPE / "config.yaml"
     settings = yaml.safe_load(cfg.read_bytes())
@@ -40,8 +39,12 @@ def _identity():
 
 
 def _seal():
-    return {p.relative_to(HERE).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+    return {p.relative_to(HERE).as_posix(): sha(p.read_bytes())
             for p in (HERE / "graph_rsi").rglob("*.py")}
+
+
+def _matches(binding):
+    return binding["sources"] == _seal() and binding["identity"] == _identity()
 
 
 def _screen_only(binding):
@@ -97,13 +100,13 @@ def _execute(ticket):
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             state = load(HERE / "binding.json")
             screening = _screen_request(state, request)
-            if state["sources"] != _seal() or _identity() != state["identity"]:
+            if not _matches(state):
                 raise ValueError("changed experiment")
 
             def checkpoint(measured):
                 # Only a measurement made in the unchanged, locked environment
                 # may be recovered after an interrupted diagnostic capture.
-                if state["sources"] != _seal() or _identity() != state["identity"]:
+                if not _matches(state):
                     raise ValueError("changed experiment")
                 save(ticket / "measurement.json", measured)
 
@@ -122,8 +125,7 @@ def _execute(ticket):
             else:
                 from graph_rsi.backends.npu.job import run
                 result = run(ROOT, RECIPE, request, checkpoint=checkpoint)
-            if (state["sources"] != _seal() or _identity() != state["identity"]
-                    or state != load(HERE / "binding.json")):
+            if not _matches(state) or state != load(HERE / "binding.json"):
                 result = dict(decision="blocked", metrics=dict(reason="environment_changed"))
     except BlockingIOError:
         result = dict(decision="blocked", metrics=dict(reason="devices_locked"))
@@ -171,8 +173,7 @@ def rpc(data):
         if winner:
             if data["stage"] != "profile-pass" or not re.fullmatch(r"[0-9a-f]{64}", winner):
                 raise ValueError("Invalid profile digest")
-            from graph_rsi.experiment import source
-            source.read(root / "passes" / (winner + ".py"), winner)
+            read_source(root / "passes" / (winner + ".py"), winner)
             root = root / ("candidate-profiles" if diagnostic else "profiles") / winner
         elif data["stage"] == "profile-pass" and ("archive" in data or action != "inspect"):
             raise ValueError("Missing profile digest")
@@ -183,8 +184,9 @@ def rpc(data):
             from graph_rsi.tools.graph.window_index import build
             return build(folder, include_capabilities=False) if data.get("autonomous") else build(folder)
         if action == "replay":
-            from graph_rsi.tools.profiler.replay import replay
             from contextlib import redirect_stdout
+
+            from graph_rsi.tools.profiler.replay import replay
             with redirect_stdout(sys.stderr):
                 options = {"target": data["target_node"]} if data.get("target_node") else {}
                 return replay(folder, data["source"].encode("utf8"), **options)
@@ -239,12 +241,11 @@ def rpc(data):
             if checkpoint.is_file() and not checkpoint.is_symlink():
                 state, request = load(HERE / "binding.json"), load(ticket / "request.json")
                 if (not _screen_only(state) and request.get("profile_candidate") is True and request["stage"] == "preflight"
-                        and state["sources"] == _seal() and _identity() == state["identity"]):
-                    from graph_rsi.experiment import source
+                        and _matches(state)):
                     digest = request["sha256"]
                     if not re.fullmatch(r"[0-9a-f]{64}", digest):
                         raise ValueError("Invalid measured digest")
-                    source.read(ROOT / "passes" / (digest + ".py"), digest)
+                    read_source(ROOT / "passes" / (digest + ".py"), digest)
                     measured = load(checkpoint)
                     measured["metrics"]["candidate_profile"] = dict(
                         available=False, reason="profile_worker_exited", sha256=digest,

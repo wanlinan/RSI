@@ -4,9 +4,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from graph_rsi.experiment import candidates
 from graph_rsi.experiment import scheduler as npu_continuous
 from graph_rsi.experiment.records import load
-from graph_rsi.experiment import candidate_evidence, candidate_review
 
 
 def _num(value, scale=1, places=3, sign=""):
@@ -19,9 +19,9 @@ def _pair(tools, state, trial):
     key = trial["id"]
     if key not in state.get("candidate_reads", {}):
         return None
-    frozen = candidate_review._document(tools, state, trial)
+    frozen = candidates._document(tools, state, trial)
     # Recompute from the original rank-step captures, never from a later incumbent.
-    doc = candidate_evidence.build(tools, state, key, frozen)
+    doc = candidates.build(tools, state, key, frozen)
     for metric in ("before", "after", "delta", "steps", "ranks"):
         if doc.get("cross_rank", {}).get(metric) != frozen.get("cross_rank", {}).get(metric):
             raise ValueError("Archived rank-step comparison differs from its snapshots")

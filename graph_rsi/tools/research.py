@@ -1,14 +1,13 @@
 """Controller-mediated evidence queries. No generated code runs in the broker."""
 from __future__ import annotations
 
-from collections import Counter
 import ast
 import json
-from pathlib import PurePosixPath
 import re
+from collections import Counter
+from pathlib import PurePosixPath
 
-from graph_rsi.experiment.source import sha
-from graph_rsi.experiment.records import load, save
+from graph_rsi.experiment.records import load, save, sha
 
 MAX_ROUNDS = 3
 
@@ -76,7 +75,7 @@ def check_layer(raw):
 
 
 def check_parent(raw):
-    from graph_rsi.tools.graph.chain import unpack
+    from graph_rsi.tools.graph.review import unpack
     for stage in unpack(raw):
         check_layer(stage)
 
@@ -199,7 +198,7 @@ def outcomes(out, scope, parent, lessons):
                 if (ident not in active or e.get("parent") != parent or e["stage"] != "preflight"
                         or e["sha256"] != active[ident]["pass_sha256"]):
                     continue
-                from graph_rsi.memory.experience import _digest
+                from graph_rsi.memory.bank import _digest
                 if _digest(e) != active[ident]["evidence_sha256"]:
                     continue
                 k = e["metrics"]

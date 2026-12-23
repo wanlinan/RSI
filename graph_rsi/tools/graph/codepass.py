@@ -211,7 +211,8 @@ def transform(gm, sources):
     edits = []
     for source in sources:
         import ast
-        from graph_rsi.tools.graph.comm_pass import request
+
+        from graph_rsi.comm_pass import request
         from graph_rsi.tools.graph.review import hp_request
         upstream = hp_request(ast.parse(source)) if b"hyper_parallel" in source and b"PassConfig" in source else None
         native = request(ast.parse(source)) if b"optimize_communication" in source else None

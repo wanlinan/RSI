@@ -4,18 +4,18 @@ Executed as a script in the original deployment. All training, signatures, check
 the B verdict and the subsequent diagnostic capture use its sealed Python package.
 One durable ticket per B, even across a controller restart. Only A roots are new.
 """
-from contextlib import ExitStack
 import json
 import os
-from pathlib import Path
 import re
-from statistics import median
 import subprocess
 import sys
 import time
 import traceback
+from contextlib import ExitStack
+from pathlib import Path
+from statistics import median
 
-from graph_rsi.experiment import source
+from graph_rsi.experiment import records
 from graph_rsi.experiment.records import load, save
 
 
@@ -43,7 +43,9 @@ def _parent(root, recipe, request, directory):
     from graph_rsi.backends.npu import experiment, job, verify
     from graph_rsi.experiment.judge import evaluate
     digest, config = request["parent_sha256"], request["config_sha256"]
-    raw = source.read(root / "passes" / (digest + ".py"), digest)
+    # A resumed job may still load the previous sealed package.
+    read_source = records.read_source if hasattr(records, "read_source") else experiment.source.read
+    raw = read_source(root / "passes" / (digest + ".py"), digest)
     prior = experiment.records(root / "preflight" / digest, config)
     experiment.check_pass(prior, digest)
     directory.mkdir()
@@ -66,7 +68,7 @@ def _parent(root, recipe, request, directory):
 
 
 def _ready(ticket, request, label):
-    from graph_rsi.backends.npu.guard import check
+    from graph_rsi.backends.npu.remote import check
     # Initial quiet period was checked by the controller. Recheck at every launch.
     queued = False
     while time.time() < request["deadline"]:
@@ -168,7 +170,8 @@ def run_window(ticket, root, recipe, request, verify_binding, launch, control=_p
 
 def execute(ticket):
     import fcntl
-    from graph_rsi.backends.npu import remote, job
+
+    from graph_rsi.backends.npu import job, remote
     try:
         request = load(ticket / "request.json")
         state = load(remote.HERE / "binding.json")

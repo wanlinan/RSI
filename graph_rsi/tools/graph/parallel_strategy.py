@@ -5,7 +5,7 @@ import ast
 import re
 from collections import Counter, defaultdict
 
-from graph_rsi.tools.graph import ep_strategy, fsdp_strategy, opportunities
+from graph_rsi.tools.graph import ep_strategy, fsdp_strategy, window_index
 
 
 def _families(index):
@@ -22,7 +22,7 @@ def _families(index):
             start, end, move = b + 1, s["latest_wait"] + 1, "delay"
         else:
             continue
-        kind = opportunities.kind(s)
+        kind = window_index.site_kind(s)
         if "all_to_all" in kind or not 0 <= start < end <= len(rows):
             continue  # EP needs routing, split and inverse evidence.
         window = rows[start:end]
@@ -267,7 +267,7 @@ def _group(index, key, query, members, option, ep):
 
 
 def check_source(group, author):
-    from graph_rsi.tools.graph.comm_pass import request
+    from graph_rsi.comm_pass import request
     if author["kind"] != group["kind"]:
         raise ValueError("Candidate kind and selected strategy disagree")
     native = request(ast.parse(author["source"].removeprefix("\ufeff")))

@@ -1,13 +1,12 @@
 """Bind read-only profiling views and Agent decisions to a particular parent."""
-from pathlib import Path
 import re
+from pathlib import Path
 
 from graph_rsi.experiment import scheduler as cont
-from graph_rsi.tools.profiler import query as prof_query
-from graph_rsi.experiment import source
+from graph_rsi.experiment.records import load, read_source, save, sha
+from graph_rsi.tools.graph.review import pack, unpack
 from graph_rsi.tools.instrument import CONTEXT, STR, tool
-from graph_rsi.experiment.records import load, save
-from graph_rsi.tools.graph.chain import pack, unpack
+from graph_rsi.tools.profiler import query as prof_query
 
 VIEWS = dict(target_overlap="Per-family FSDP exposure, sites, wait and transfer in ms. Check sequence confidence",
              step_breakdown="Step trace timings, microseconds",
@@ -101,8 +100,8 @@ def status(tools, state, result):
     if tools.spec.get("profile_candidates"):
         result["profile_candidates"] = True
     if tools.spec.get("candidate_analysis"):
-        from graph_rsi.experiment import candidate_review
-        candidate_review.status(state, result)
+        from graph_rsi.experiment import candidates
+        candidates.status(state, result)
     if key in state.get("window_sha256", {}):
         result["window_sha256"] = state["window_sha256"][key]
     if result["next_action"] in ("baseline", "trial", "inspect_graph"):
@@ -134,7 +133,7 @@ def inspect(tools, state, args):
     if view == "source":
         if key != "archive":
             return None
-        raw = source.read(tools.out / "inherited.py", event["sha256"]) if event["sha256"] else None
+        raw = read_source(tools.out / "inherited.py", event["sha256"]) if event["sha256"] else None
         return dict(layers=[x.decode() for x in unpack(raw)] if raw else [])
     result = tools._rpc("inspect", **_target(entries[-1]), view=view,
                         query=args.get("query", ""), offset=args.get("offset", 0))
@@ -156,9 +155,9 @@ def _report(tools, state, entry):
         if data["metrics"] != event["metrics"] or set(data["report"]) not in (set(VIEWS), set(VIEWS) - {"target_overlap"}):
             raise ValueError("Profile and receipt differ")
         save(path, data["report"])
-        hashes[key] = source.sha(path.read_bytes())
+        hashes[key] = sha(path.read_bytes())
         save(tools.path, state)
-    if source.sha(path.read_bytes()) != hashes[key]:
+    if sha(path.read_bytes()) != hashes[key]:
         raise ValueError("Profile summary changed")
     return load(path)
 
@@ -166,20 +165,20 @@ def _report(tools, state, entry):
 def verify_decisions(tools, state):
     """Recheck the frozen evidence behind every decision before training or sealing."""
     if tools.spec.get("candidate_analysis"):
-        from graph_rsi.experiment import candidate_review
-        candidate_review.verify(tools, state)
+        from graph_rsi.experiment import candidates
+        candidates.verify(tools, state)
     entries = {item[0]: item for item in _profiles(tools.spec, state)}
     if "draft" in state:
-        source.read(tools.out / "draft.py", state["draft"]["sha256"])
+        read_source(tools.out / "draft.py", state["draft"]["sha256"])
     for key, digest in state.get("window_sha256", {}).items():
         path = tools.out / ("index-" + key + ".json")
-        if key not in entries or path.is_symlink() or source.sha(path.read_bytes()) != digest:
+        if key not in entries or path.is_symlink() or sha(path.read_bytes()) != digest:
             raise ValueError("Changed window index")
     for event in state["events"]:
         label = "candidate-" + event["id"]
         if label in state.get("report_sha256", {}):
             path = tools.out / ("prof-" + label + ".json")
-            if path.is_symlink() or source.sha(path.read_bytes()) != state["report_sha256"][label]:
+            if path.is_symlink() or sha(path.read_bytes()) != state["report_sha256"][label]:
                 raise ValueError("Changed candidate profile")
     for key, note in state.get("diagnoses", {}).items():
         if (key not in entries or note["parent"] != entries[key][1]["sha256"]
@@ -251,7 +250,7 @@ def _windows(tools, state, entry, report, query):
                 data["rows"][x["launch"]]["name"] != x["name"] for x in fx.get("examples", []))):
             raise ValueError("Window index and current FX dump differ")
         save(path, dict(**data, profile=key, parent=entry[1]["sha256"], report=digest))
-        hashes[key] = source.sha(path.read_bytes())
+        hashes[key] = sha(path.read_bytes())
         save(tools.path, state)
     index = window_index.fetch(tools.out, dict(analysis_id=key, analysis_parent=entry[1]["sha256"],
                                                diagnosis=dict(report_sha256=digest), window_sha256=hashes[key]))
@@ -262,10 +261,9 @@ def _windows(tools, state, entry, report, query):
                   groups=index["summary"][:64], total_groups=len(index["summary"]),
                   collective_windows=window_index.collective_windows(index),
                   capabilities=index["capabilities"])
-    from graph_rsi.tools.graph import opportunities
     from graph_rsi.tools import research
     free = tools.spec.get("autonomous", False)
-    result["overlap_opportunities"] = research.overview(index) if free else opportunities.build(index)
+    result["overlap_opportunities"] = research.overview(index) if free else window_index.opportunities(index)
     if query:
         result["window"] = (window_index.neighborhood(index, query, any_node=free)
                             or window_index.operator_window(index, query))
@@ -280,12 +278,12 @@ def _validate(args, keys):
 def call(tools, state, name, args, current):
     if not state["pending"] and name in ("inspect_candidate_evidence", "diagnose_candidate",
                                          "inspect_candidate_diagnosis") and tools.spec.get("candidate_analysis"):
-        from graph_rsi.experiment import candidate_review
-        return candidate_review.call(tools, state, name, args, current)
+        from graph_rsi.experiment import candidates
+        return candidates.call(tools, state, name, args, current)
     if not state["pending"] and name == "compare_candidate_profiles":
         return compare_candidate(tools, state, args["trial_id"])
     if not state["pending"] and name == "inspect_experience":
-        from graph_rsi.memory.experience import search
+        from graph_rsi.memory.bank import search
         return search(tools.memory, tools.scope, args.get("query", ""), args.get("offset", 0))
     if not state["pending"] and name == "inspect_trial_pressure":
         event = next((e for e in state["events"] if e["id"] == args["trial_id"]), None)
@@ -305,7 +303,7 @@ def call(tools, state, name, args, current):
         plan = state.get("draft")
         if not plan:
             raise ValueError("No draft yet")
-        return dict(**plan, source=source.read(tools.out / "draft.py", plan["sha256"]).decode())
+        return dict(**plan, source=read_source(tools.out / "draft.py", plan["sha256"]).decode())
     report = _report(tools, state, entry)
     if name == "inspect_wait_causes":
         from graph_rsi.tools.profiler.cause import explain
@@ -327,10 +325,7 @@ def call(tools, state, name, args, current):
     if name == "compare_profiles":
         if len(entries) < 2:
             return dict(available=False, reason="no_reference")
-        from graph_rsi.tools.profiler.cause import compare
-        reference = _report(tools, state, entries[-2])
-        result = dict(prof_query.compare(report, reference), cross_rank=compare(reference, report))
-        result["available"] = result["available"] or result["cross_rank"]["available"]
+        result = prof_query.compare_profiles(report, _report(tools, state, entries[-2]))
         if not state["closed"]:
             _read(tools, state, key, "compare")
         return dict(current_id=key, reference_id=entries[-2][0], **result)
@@ -362,7 +357,7 @@ def call(tools, state, name, args, current):
                 or replay.get("valid") is not True):
             return dict(next_action=action, replay=replay, context_id=current["context_id"])
         (tools.out / "draft.py").write_bytes(raw)
-        state["draft"] = dict(sha256=source.sha(raw), replay=replay,
+        state["draft"] = dict(sha256=sha(raw), replay=replay,
                               **{k: args[k] for k in PLAN if k != "source"})
     save(tools.path, state)
     return tools._status(state)

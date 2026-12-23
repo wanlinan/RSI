@@ -8,13 +8,13 @@ from __future__ import annotations
 import hashlib
 import json
 import operator
-from pathlib import Path
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
-from graph_rsi.tools.profiler import fx as prof_fx, liveness as prof_liveness
 from graph_rsi.tools.graph.review import review
-
+from graph_rsi.tools.profiler import fx as prof_fx
+from graph_rsi.tools.profiler import liveness as prof_liveness
 
 _OP = re.compile(r"(aten|prims|_c10d_functional)\.((?!__)[a-zA-Z_]\w*)(?:\.([a-zA-Z]\w*))?", re.ASCII)
 _LIMITS = ("Rank-zero FX dependency replay only. No tensor values or generated forward. "
@@ -150,15 +150,16 @@ def replay(folder: Path, raw: bytes, *, target=None) -> dict:
     reason = "invalid_fx_dump"
     try:
         gm, originals = _project(torch, json.loads(path.read_bytes()))
-        from graph_rsi.tools.graph.comm_pass import request
         import ast
+
+        from graph_rsi.comm_pass import request
         native = request(ast.parse(raw.decode("utf-8-sig")))
         if native is not None:
             if native["mode"] == "grad_ready":
-                from graph_rsi.tools.graph.grad_overlap import plan
                 # Read-only planning with the same implementation as the live rewrite.
                 # The all-rank wire-plan check is deliberately not simulated here.
-                from graph_rsi.tools.graph.comm_pass import _existing_grad_windows
+                from graph_rsi.comm_pass import _existing_grad_windows
+                from graph_rsi.tools.graph.grad_overlap import plan
                 rows = list(originals.values())
                 if _existing_grad_windows(rows):
                     return dict(result, available=True, valid=False, reason="existing_gradient_windows")

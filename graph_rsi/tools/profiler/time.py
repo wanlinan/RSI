@@ -1,16 +1,16 @@
 """Bounded Ascend evidence for a single capture. Keep raw records on the host."""
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
-from collections import Counter, defaultdict
 import csv
-from decimal import Decimal, InvalidOperation
 import json
 import math
-from pathlib import Path
 import re
+from bisect import bisect_left, bisect_right
+from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
-from graph_rsi.tools.profiler import operators, profile
+from graph_rsi.tools.profiler import profile
 
 _TRACE = dict(stage_us="Stage", compute_us="Computing", comm_us="Communication",
               exposed_us="Communication(Not Overlapped)", overlap_us="Overlapped",
@@ -380,7 +380,7 @@ def build(folder: Path) -> dict:
     devices = {rank: set() for rank in exports}
     traces = {rank: _trace(p, devices[rank]) for rank, p in exports.items()}
     trace = traces[0]
-    signals = operators.Signals(traces)
+    signals = profile.Signals(traces)
     events, stats, skipped = _kernels(root, devices[0], trace, signals=signals)
     for rank, path in sorted(exports.items()):
         if rank and not signals.reason:

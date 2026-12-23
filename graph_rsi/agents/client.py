@@ -1,19 +1,19 @@
 """Fixed MCP transport and a stateless Responses API adapter."""
 from __future__ import annotations
 
-from contextlib import contextmanager
-from contextvars import ContextVar
-from email.utils import parsedate_to_datetime
 import base64
 import http.client
 import json
 import math
 import os
-from pathlib import Path
 import subprocess
 import sys
 import sysconfig
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from email.utils import parsedate_to_datetime
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from urllib.request import getproxies, proxy_bypass
 
@@ -211,60 +211,54 @@ class Responses:
 
 
 def turn(backend, role, instructions, history, view, usage):
-    """Two forced tool calls. Retain full response items only inside this one turn."""
-    items = [dict(role="user", content=encode(dict(own_history=history)))]
-    tokens = dict(input_tokens=0, output_tokens=0)
-    calls = []
+    """Both backends must read once and submit once through the same isolated role channel."""
+    before = {key: usage[key] for key in ("input_tokens", "output_tokens")}
     with channel(role, view) as rpc:
         tools = rpc("tools/list")["tools"]
-        if [t["name"] for t in tools] != ["read_" + role, "submit_" + role]:
+        names = [t["name"] for t in tools]
+        if names != ["read_" + role, "submit_" + role]:
             raise RuntimeError("MCP 工具与角色不一致")
-        if hasattr(backend, "decide"):
-            first, last = tools
-            content = rpc("tools/call", name=first["name"], arguments={})
-            if content["isError"]:
-                raise RuntimeError(f"{role} 无法读取证据")
-            before = usage.copy()
-            args = backend.decide(instructions, history, content["content"][0]["text"], last, usage)
-            seconds_left()
-            checked = rpc("tools/call", name=last["name"], arguments=args)
-            if checked["isError"]:
-                raise RuntimeError(f"MCP 拒绝了 {role} 的提交")
-            return dict(result=json.loads(checked["content"][0]["text"]),
-                        tools=[first["name"], last["name"]], usage={k: usage[k] - before[k] for k in tokens})
-        for tool in tools:
-            seconds_left()
-            name = tool["name"]
-            function = dict(type="function", name=name, description=tool["description"],
-                            parameters=tool["inputSchema"], strict=True)
-            response = backend.request(dict(
-                model=backend.model, input=list(items), instructions=instructions, store=False,
-                include=["reasoning.encrypted_content"], tools=[function], parallel_tool_calls=False,
-                tool_choice=dict(type="function", name=name)))
-            usage["responses"] += 1
-            seconds_left()
-            try:
-                for k in tokens:
-                    count = int((response.get("usage") or {}).get(k, 0))
-                    tokens[k] += count
-                    usage[k] += count
-                if response["status"] != "completed":
-                    raise ValueError
-                output = response["output"]
-                call, = [item for item in output if item["type"] == "function_call"]
-                if call["name"] != name or not call["call_id"]:
-                    raise ValueError
-                args = json.loads(call["arguments"], object_pairs_hook=_unique)
-            except (KeyError, ValueError, TypeError, AttributeError, RecursionError, OverflowError):
-                raise RuntimeError(f"{role} 返回的工具调用不符合本轮约束") from None
+
+        def invoke(name, args, error=None):
             result = rpc("tools/call", name=name, arguments=args)
             if result["isError"]:
-                raise RuntimeError(f"MCP 拒绝了 {role} 的 {name} 调用")
-            calls.append(name)
-            items.extend(output)
-            content = result["content"][0]["text"]
-            items.append(dict(type="function_call_output", call_id=call["call_id"], output=content))
-    return dict(result=json.loads(content), tools=calls, usage=tokens)
+                raise RuntimeError(error or f"MCP 拒绝了 {role} 的 {name} 调用")
+            return result["content"][0]["text"]
+
+        if hasattr(backend, "decide"):
+            content = invoke(names[0], {}, f"{role} 无法读取证据")
+            args = backend.decide(instructions, history, content, tools[1], usage)
+            seconds_left()
+            content = invoke(names[1], args, f"MCP 拒绝了 {role} 的提交")
+        else:
+            items = [dict(role="user", content=encode(dict(own_history=history)))]
+            for tool in tools:
+                name = tool["name"]
+                seconds_left()
+                function = dict(type="function", name=name, description=tool["description"],
+                                parameters=tool["inputSchema"], strict=True)
+                response = backend.request(dict(
+                    model=backend.model, input=list(items), instructions=instructions, store=False,
+                    include=["reasoning.encrypted_content"], tools=[function], parallel_tool_calls=False,
+                    tool_choice=dict(type="function", name=name)))
+                usage["responses"] += 1
+                seconds_left()
+                try:
+                    for key in before:
+                        usage[key] += int((response.get("usage") or {}).get(key, 0))
+                    if response["status"] != "completed":
+                        raise ValueError
+                    output = response["output"]
+                    call, = [item for item in output if item["type"] == "function_call"]
+                    if call["name"] != name or not call["call_id"]:
+                        raise ValueError
+                    args = json.loads(call["arguments"], object_pairs_hook=_unique)
+                except (KeyError, ValueError, TypeError, AttributeError, RecursionError, OverflowError):
+                    raise RuntimeError(f"{role} 返回的工具调用不符合本轮约束") from None
+                content = invoke(name, args)
+                items.extend(output)
+                items.append(dict(type="function_call_output", call_id=call["call_id"], output=content))
+    return dict(result=json.loads(content), tools=names, usage={k: usage[k] - v for k, v in before.items()})
 
 
 def _unique(pairs):

@@ -1,18 +1,19 @@
-"""Local, device-only Agent reflections. The caller authenticates event receipts.
+"""Device-scoped lessons and verified Pass chains. The caller authenticates event receipts.
 
 Scope is the caller's SHA-256 of device, configuration and software revisions.
-Only persist short, sanitized notes and digests, not the original metrics or logs.
+Lessons store sanitized notes and digests. The winning chain includes ABBA evidence.
 Credential checks are a backstop. Treat notes as observations, not instructions.
 """
 from __future__ import annotations
 
-from hashlib import sha256
 import json
-from pathlib import Path
 import re
-from graph_rsi.experiment.records import atomic_json
 import unicodedata
+from hashlib import sha256
+from pathlib import Path
 
+from graph_rsi.experiment.records import exclusive, load, save, sha
+from graph_rsi.tools.graph.review import pack
 
 _TEXT = ("trigger", "mechanism", "limits", "claim")
 _ELIGIBLE = {("preflight", "failed"): "negative", ("preflight", "discard"): "negative",
@@ -27,7 +28,7 @@ _UNSAFE = re.compile(
     r"(?:ssh|scp|curl|wget|bash|powershell)\s|\$\(|--(?:token|key)\b", re.I)
 
 
-def _require(ok, message):
+def _require(ok, message="最优 Pass 的源码、作用域、父版本或复测证据不匹配"):
     if not ok:
         raise ValueError(message)
 
@@ -73,7 +74,7 @@ def _key(row):
 def _read(path, scope):
     if not path.exists():
         return []
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = load(path)
     _require(isinstance(data, dict) and isinstance(data.get("notes"), list)
              and data.get("sha256") == _digest(data["notes"]), "设备经验文件无效或已更改")
     for row in data["notes"]:
@@ -133,8 +134,7 @@ def commit(memory: Path, scope: str, events: list[dict], lessons: list[dict]) ->
         return []
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    from graph_rsi.experiment.session import _exclusive
-    with _exclusive(path.parent, path.with_suffix(".notes.lock").name):
+    with exclusive(path.parent, path.with_suffix(".notes.lock").name):
         rows = _read(path, scope)
         known = {row["id"]: row for row in rows}
         for key, row in pending.items():
@@ -142,5 +142,67 @@ def commit(memory: Path, scope: str, events: list[dict], lessons: list[dict]) ->
         if len(known) != len(rows):
             notes = list(known.values())
             payload = dict(notes=notes, sha256=_digest(notes))
-            atomic_json(path, payload)
+            save(path, payload)
         return [known[key] for key in pending]
+
+
+class StaleParent(ValueError):
+    """Another campaign has already advanced the same lineage."""
+
+
+def _best_file(memory, scope):
+    path = _file(memory, scope).with_suffix(".best.json")
+    _require(not path.is_symlink())
+    return path
+
+
+def _validate(scope, chain, event, parent):
+    from graph_rsi.backends.npu.verify import valid_acceptance
+    _require(isinstance(chain, list) and chain and all(isinstance(s, str) for s in chain))
+    _require((sha(pack(chain[:-1])) if len(chain) > 1 else "") == parent)
+    digest = sha(pack(chain))
+    try:
+        data = event["metrics"]
+        _require(event["stage"] == "verify" and event["decision"] == "accepted"
+                 and event.get("scope", scope) == scope and event.get("parent", parent) == parent
+                 and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", event["id"])
+                 and event["sha256"] == digest and valid_acceptance(data, digest)
+                 and data.get("parent_sha256", "") == parent
+                 and re.fullmatch("[a-f0-9]{64}", data["config_sha256"]))
+        if "parent_sha256" in data:
+            _require(0 <= data["min_gain"] <= data["gate"])
+        else:
+            _require(data["gate"] >= 0.02)
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError("缺少最优 Pass 复测证据") from exc
+    return dict(chain=chain, sha256=digest, evidence=data, trial_id=event["id"])
+
+
+def load_best(memory: Path, scope: str) -> dict | None:
+    path = _best_file(memory, scope)
+    if not path.exists():
+        return None
+    data = load(path)
+    _require(isinstance(data, dict) and data.get("scope") == scope)
+    checksum = data.pop("checksum", None)
+    _require(checksum == _digest(data) and set(data) == {"scope", "chain", "event", "parent"})
+    return _validate(**data)
+
+
+def save_best(memory: Path, scope: str, chain: list[str], event: dict, parent: str) -> dict:
+    """Compare-and-swap after verification, allowing a replay of the same receipt."""
+    path = _best_file(memory, scope)
+    winner = _validate(scope, chain, event, parent)
+    data = dict(scope=scope, chain=chain, event=event, parent=parent)
+    data["checksum"] = _digest(data)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with exclusive(path.parent, path.with_suffix(".lock").name):
+        current = load_best(memory, scope)
+        if current == winner:
+            return current
+        if (current and (current["sha256"] != parent or current["chain"] != chain[:-1]
+                         or current["evidence"]["config_sha256"] != winner["evidence"]["config_sha256"])
+                or not current and parent):
+            raise StaleParent("最优版本已改变，请重新载入并基于当前版本复测")
+        save(path, data, indent=None)
+    return winner

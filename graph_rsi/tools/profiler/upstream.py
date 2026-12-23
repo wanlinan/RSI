@@ -1,17 +1,18 @@
 """Compare work before a collective across its own members on rank-local clocks."""
-from collections import defaultdict
-from contextlib import closing
 import hashlib
 import sqlite3
+from collections import defaultdict
 
-from graph_rsi.tools.profiler import collective as prof_collective, time as prof_time
-from graph_rsi.tools.profiler.stream import _intersect, _union, _length
+from graph_rsi.tools.profiler import collective as prof_collective
+from graph_rsi.tools.profiler import time as prof_time
+from graph_rsi.tools.profiler.profile import rank_db
+from graph_rsi.tools.profiler.stream import _intersect, _length, _union
 
 
 def _launches(db, wanted):
     """Unique CPU launch links only. Keep timestamps local, out of exported evidence."""
-    from collections import Counter
     import re
+    from collections import Counter
     # Ascend exports may store host nanoseconds as decimal TEXT, even when TASK uses INTEGER.
     # Parse without floating point conversion to preserve sub-microsecond differences.
     def ns(value):
@@ -148,8 +149,6 @@ def _leading_collective(calls, index, start, stop, compute, rank, group, step_bo
 
 def _measure(db, windows, rank, verified=None):
     """Compute bounds on this device, never by subtracting different ranks' timestamps."""
-    if list(db.execute("SELECT DISTINCT rankId FROM RANK_DEVICE_MAP")) != [(rank,)]:
-        raise ValueError("Wrong rank")
     calls, communication = {}, []
     origin = 'o.connectionId' if _column(db, 'COMMUNICATION_OP', 'connectionId') else 'NULL'
     for name, start, end, size, cid in db.execute(
@@ -284,10 +283,9 @@ def _pairs(exports, windows):
         files = list(exports[rank].glob("ascend_pytorch_profiler_*.db"))
         if len(files) != 1:
             continue
-        uri = files[0].resolve().as_uri() + "?mode=ro&immutable=1"
-        with closing(sqlite3.connect(uri, uri=True)) as db:
-            db.execute("PRAGMA trusted_schema=OFF")
-            db.execute("PRAGMA query_only=ON")
+        with rank_db(files[0], rank) as db:
+            if db is None:
+                raise ValueError("Wrong rank")
             for key, item in _measure(db, target, rank, verified):
                 idx = matches[key]["ranks"].index(rank)
                 item["transit_ms"] = matches[key]["transit_ms"][idx]

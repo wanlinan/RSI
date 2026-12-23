@@ -5,14 +5,16 @@ bottleneck, not a proven edge to a particular HCCL event or an FX node.
 """
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
-from collections import defaultdict
-from contextlib import closing
-from pathlib import Path
 import sqlite3
 import statistics
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
+from pathlib import Path
 
-from graph_rsi.tools.profiler import collective as prof_collective, time as prof_time, upstream as prof_upstream
+from graph_rsi.tools.profiler import collective as prof_collective
+from graph_rsi.tools.profiler import time as prof_time
+from graph_rsi.tools.profiler import upstream as prof_upstream
+from graph_rsi.tools.profiler.profile import rank_db
 from graph_rsi.tools.profiler.stream import _intersect, _length, _union
 
 
@@ -75,11 +77,8 @@ def _device(root, rank, wanted):
     files = list(root.glob("ascend_pytorch_profiler_*.db"))
     if len(files) != 1:
         raise ValueError("missing_or_ambiguous_device_db")
-    uri = files[0].resolve().as_uri() + "?mode=ro&immutable=1"
-    with closing(sqlite3.connect(uri, uri=True)) as db:
-        db.execute("PRAGMA trusted_schema=OFF")
-        db.execute("PRAGMA query_only=ON")
-        if list(db.execute("SELECT DISTINCT rankId FROM RANK_DEVICE_MAP")) != [(rank,)]:
+    with rank_db(files[0], rank) as db:
+        if db is None:
             raise ValueError("rank_mismatch")
         bounds = {}
         for step, a, b in db.execute("SELECT id,startNs,endNs FROM STEP_TIME"):

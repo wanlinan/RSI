@@ -1,16 +1,14 @@
 """Disposable three-layer screens. No writes to the training ledger, bank or original job."""
 from __future__ import annotations
 
-import json
 import math
-from pathlib import Path
 import time
+from pathlib import Path
 from uuid import uuid4
 
 from graph_rsi.backends.npu import transport
-from graph_rsi.experiment.records import load, save
-from graph_rsi.experiment.source import sha
-from graph_rsi.tools.graph.chain import pack
+from graph_rsi.experiment.records import json_sha, load, save, sha
+from graph_rsi.tools.graph.review import pack
 
 
 def _root(out):
@@ -45,8 +43,16 @@ def _device(out, spec):
     return device
 
 
-def _hash(obj):
-    return sha(json.dumps(obj, sort_keys=True, allow_nan=False).encode())
+def _check_ticket(device, record, result):
+    """New and cached screens must match the same sealed request and result."""
+    ticket = Path(transport._validate(device)) / "tickets" / record["token"]
+    request = load(ticket / "request.json")
+    if (record["run"] != device["run"] or json_sha(request) != record["request_sha256"]
+            or request["sha256"] != record["candidate"] or request["parent_sha256"] != record["parent"]
+            or request["members"] != record["members"]
+            or (result["decision"] != "blocked" and result != load(ticket / "result.json"))):
+        raise ValueError("Stale screening record")
+    return request
 
 
 def _finish(out, spec, device, record):
@@ -60,12 +66,8 @@ def _finish(out, spec, device, record):
         if not reply.get("pending") or time.time() > spec["deadline"] + 90:
             raise RuntimeError("Unresolved screen ticket")
         time.sleep(5)
-    path = Path(transport._validate(device)) / "tickets" / record["token"]
-    if (record["run"] != device["run"] or _hash(load(path / "request.json")) != record["request_sha256"]):
-        raise ValueError("Changed screen ticket")
     result = reply["result"]
-    if result["decision"] != "blocked" and result != load(path / "result.json"):
-        raise ValueError("Changed screen result")
+    _check_ticket(device, record, result)
     receipt = dict(record, result=result, finished=time.time())
     save(_root(out) / (record["token"] + ".json"), receipt)
     (_root(out) / "active.json").unlink()
@@ -92,20 +94,14 @@ def run(out, spec, parent, candidate, members, direction, *, cpu_map=None):
         raise ValueError("CPU diagnostics cannot introduce a new Pass")
     parent_id, digest = sha(parent), sha(candidate)
     history = recent(out, spec, parent_id)
-    for record in reversed(history):
-        if record["candidate"] == digest and record["mode"] == mode and record["members"] == members:
-            if record["result"]["decision"] != "blocked":
-                # A prior positive screen is reusable only with its original sealed receipt.
-                device = _device(out, spec)
-                ticket = Path(transport._validate(device)) / "tickets" / record["token"]
-                original = load(ticket / "request.json")
-                if (record["run"] != device["run"] or _hash(original) != record["request_sha256"]
-                        or original["sha256"] != digest or original["parent_sha256"] != parent_id
-                        or original["members"] != members or original.get("cpu_map") != cpu_map
-                        or record["result"] != load(ticket / "result.json")):
-                    raise ValueError("Stale screening record")
-                return record
     device = _device(out, spec)
+    for record in reversed(history):
+        if (record["candidate"] == digest and record["mode"] == mode and record["members"] == members
+                and record["result"]["decision"] != "blocked"):
+            request = _check_ticket(device, record, record["result"])
+            if request.get("cpu_map") != cpu_map:
+                raise ValueError("Stale screening CPU mapping")
+            return record
     token = uuid4().hex
     request = dict(stage="screen", deadline=spec["deadline"], wait_devices_s=spec.get("wait_devices_s", 0),
                    parent_sha256=parent_id, sha256=digest, parent_source=parent.decode(), source=candidate.decode(),
@@ -114,7 +110,7 @@ def run(out, spec, parent, candidate, members, direction, *, cpu_map=None):
         request.update(mode="affinity", cpu_map=cpu_map)
     row = dict(token=token, run=device["run"], mode=mode, parent=parent_id, candidate=digest,
                direction=direction, members=members, started=time.time(), formal_trial=False,
-               request_sha256=_hash(request))
+               request_sha256=json_sha(request))
     save(_root(out) / "active.json", row)
     try:
         transport.rpc(device, "start", token=token, request=request)

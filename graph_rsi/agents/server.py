@@ -6,9 +6,7 @@ import sys
 
 from graph_rsi.tools.instrument import STR, serve, tool
 
-
-NPU_ROLES = ("lead", "reviewer")
-ROLES = NPU_ROLES
+ROLES = ("lead", "reviewer")
 FOCUSES = ("comm", "memory", "graph")
 ACCURACY = ("inspect_mismatch", "query_trace", "run_locator", "save_accuracy_skill", "finish")
 VERSION = "2025-06-18"
@@ -23,7 +21,7 @@ def device_catalog(role, view):
     """Provision one decision, never the credentialed device tools themselves."""
     from graph_rsi.experiment import profiling as prof_lead
 
-    if role not in NPU_ROLES:
+    if role not in ROLES:
         raise ValueError("设备任务仅允许 lead 和 reviewer")
     task = view.get("task")
     if role == "reviewer":
@@ -33,9 +31,9 @@ def device_catalog(role, view):
         fields = dict.fromkeys(prof_lead.NOTES, STR)
         hint = "归档对父版的实测发现、可验证的优化机会、风险和否证条件。自行选择研究范围和取证方法。"
     elif task == "candidate":
-        from graph_rsi.experiment import candidate_review
-        fields = dict.fromkeys(candidate_review.FIELDS, STR)
-        fields["recommendation"] = _choice(candidate_review.options(view["evidence"]))
+        from graph_rsi.experiment import candidates
+        fields = dict.fromkeys(candidates.FIELDS, STR)
+        fields["recommendation"] = _choice(candidates.options(view["evidence"]))
         hint = "对照真实父版、无采样计时和共同卡步，指出反证、瓶颈转移与下一次验证。"
     elif task == "plan":
         fields = dict(developer=_choice(["lead", "stop"]), reason=STR, query=STR)
@@ -97,12 +95,36 @@ def catalog(role, view):
             tool("submit_lead", hint, fields, fields)]
 
 
+def _validate(view, fields, args):
+    """The persistent Lead and isolated clients submit the same typed fields."""
+    if not isinstance(args, dict) or set(args) != set(fields):
+        raise ValueError
+    for key, value in args.items():
+        if key == "requests" and view.get("task") == "research":
+            from graph_rsi.tools.research import query_batch
+            if args.get("action") == "ready":
+                if value != "[]":
+                    raise ValueError
+            else:
+                query_batch(value)
+            continue
+        if "source" in fields and args.get("action") == "stop" and key not in ("action", "observation"):
+            if value != "":
+                raise ValueError
+            continue
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError
+        if key == "source" or (key == "payload" and args.get("action") == "run_locator"):
+            if "\0" in value or len(value.encode()) > (SOURCE_BYTES if key == "source" else 4096):
+                raise ValueError
+        elif (len(value) > 600 or not value.isprintable()
+              or ("enum" in fields[key] and value not in fields[key]["enum"])):
+            raise ValueError
+
+
 def check_lead(view, answer):
-    """Use the same submission validator for an in-process Lead tool call."""
-    service = RoleServer("lead")
-    service.dispatch("initialize", {"protocolVersion": VERSION, "_meta": {"graph-rsi/view": view}})
-    service.call(dict(name="read_lead", arguments={}))
-    return service.call(dict(name="submit_lead", arguments=answer))
+    _validate(view, catalog("lead", view)[-1]["inputSchema"]["properties"], answer)
+    return answer
 
 
 class RoleServer:
@@ -142,34 +164,9 @@ class RoleServer:
         expected = self.tools[self.index]
         fields = expected["inputSchema"]["properties"]
         args = params["arguments"]
-        if (params["name"] != expected["name"] or not isinstance(args, dict) or set(args) != set(fields)):
+        if params["name"] != expected["name"]:
             raise ValueError
-        for key, value in args.items():
-            if key == "requests" and self.view.get("task") == "research":
-                from graph_rsi.tools.research import query_batch
-                if args.get("action") == "ready":
-                    if value != "[]":
-                        raise ValueError
-                else:
-                    query_batch(value)
-                continue
-            if key == "payload" and args.get("action") == "run_locator":
-                if not isinstance(value, str) or not value.strip() or "\0" in value or len(value.encode()) > 4096:
-                    raise ValueError
-                continue
-            if "source" in fields:
-                if args.get("action") == "stop" and key not in ("action", "observation"):
-                    if value != "":
-                        raise ValueError
-                    continue
-                if key == "source":
-                    if (not isinstance(value, str) or not value.strip() or "\x00" in value
-                            or len(value.encode("utf-8")) > SOURCE_BYTES):
-                        raise ValueError
-                    continue
-            if (not isinstance(value, str) or not value.strip() or len(value) > 600 or not value.isprintable()
-                    or ("enum" in fields[key] and value not in fields[key]["enum"])):
-                raise ValueError
+        _validate(self.view, fields, args)
         self.index += 1
         return self.view if self.index == 1 else args
 

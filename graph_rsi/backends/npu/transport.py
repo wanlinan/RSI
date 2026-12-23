@@ -2,18 +2,19 @@
 import io
 import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import shlex
 import subprocess
+import sys
 import tarfile
 import time
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from graph_rsi.backends.npu import local
-from graph_rsi.experiment.source import sha
+from graph_rsi.backends.npu import ascend
+from graph_rsi.backends.npu.ascend import ROOT
+from graph_rsi.experiment.records import json_sha, sha
 
-ROOT = Path(__file__).resolve().parents[3]
 ALIAS = r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}"
 
 
@@ -53,18 +54,70 @@ def _ssh(script, payload, *, spec, timeout=55):
     return done.stdout
 
 
+def _check_local(folder):
+    if not sys.platform.startswith("linux") or "LOCAL_RANK" in os.environ:
+        raise ValueError("请在 Linux 训练容器中直接运行控制器，不要通过 torchrun 启动")
+    if folder.is_symlink() or not all((folder.parent / name).is_file() for name in ("env.sh", "config.yaml")):
+        raise ValueError("本机实验需要独立工作目录以及可信配方中的 env.sh 和 config.yaml")
+
+
+def _deploy_local(folder, files):
+    """Freeze each source once. Never merge into an existing work directory."""
+    _check_local(folder)
+    folder.mkdir(mode=0o700)
+    for rel, data in files.items():
+        target = folder / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as out:
+            os.fchmod(out.fileno(), 0o600)
+            out.write(data)
+
+
+# Fixed commands only. The selected devices are an argument and the JSON request
+# stays on stdin, including when sourcing a recipe that reads from its own stdin.
+_SETUP = """
+set -e
+umask 077
+readonly _RSI_JOB="$PWD" _RSI_DEVICES="$1"
+source ../env.sh </dev/null >&2
+cd -- "$_RSI_JOB"
+export ASCEND_RT_VISIBLE_DEVICES="$_RSI_DEVICES"
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+"""
+
+
+def _run_local(folder, devices, payload, timeout, *, smi=False, paired=False):
+    _check_local(folder)
+    # The recipe supplies training dependencies. Never forward controller keys,
+    # model configuration, shell startup hooks or inherited distributed ranks.
+    keep = {"HOME", "USER", "PATH", "LANG", "LC_ALL", "TMPDIR", "LD_LIBRARY_PATH",
+            "CONDA_PREFIX", "VIRTUAL_ENV", "PYTHONPATH"}
+    env = {k: v for k, v in os.environ.items()
+           if k in keep or k.startswith(("ASCEND_", "CANN_", "HCCL_", "NPU_"))}
+    command = "exec npu-smi info" if smi else "exec python -B -m graph_rsi.backends.npu.remote"
+    extra = []
+    if paired:
+        # The trusted controller wrapper runs under the unchanged recipe. Import
+        # all graph_rsi modules from the original sealed deployment on PYTHONPATH.
+        command = 'exec python -B "$2"'
+        extra = [str(Path(__file__).resolve().with_name("paired_preflight.py"))]
+    done = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-c", _SETUP + command, "graph-rsi", devices, *extra],
+                          cwd=folder, env=env, input=payload, capture_output=True, timeout=timeout, close_fds=True)
+    if done.returncode:
+        raise RuntimeError(f"本机设备调用失败，退出码 {done.returncode}。请检查配方、训练依赖和设备占用")
+    return done.stdout
+
+
 def _local(spec, payload, timeout, *, smi=False, paired=False):
     folder = Path(_validate(spec))
     try:
-        return local.run(folder, spec["devices"], payload, timeout, smi=smi, **({"paired": True} if paired else {}))
+        return _run_local(folder, spec["devices"], payload, timeout, smi=smi, paired=paired)
     except subprocess.TimeoutExpired as exc:
         raise Disconnected("本机设备调用超时，请查询原任务") from exc
 
 
 def wait_idle(spec, wait_s, deadline):
     """Avoid spending candidate tickets on the short gaps between shared-host jobs."""
-    from graph_rsi.backends.npu.guard import available
-
     if not wait_s:
         return True
     stop = min(deadline, time.time() + wait_s)
@@ -76,7 +129,7 @@ def wait_idle(spec, wait_s, deadline):
         try:
             raw = (_local(spec, b"", 35, smi=True) if spec.get("executor") == "local"
                    else _ssh("npu-smi info", b"", spec=spec, timeout=35))
-            free = available(raw.decode(errors="replace"), devices)
+            free = ascend.available(raw.decode(errors="replace"), devices)
         except Disconnected:
             free = False
         now = time.time()
@@ -93,17 +146,16 @@ def wait_idle(spec, wait_s, deadline):
 
 def rpc(spec, action, **data):
     path = _validate(spec)
-    if action == "start" and spec.get("executor") == "local" and data.pop("paired", False):
-        payload = json.dumps(dict(action=action, **data), allow_nan=False).encode()
-        # Start exactly once. The ordinary poll and recovery paths own this token.
-        return json.loads(_local(spec, payload, 55, paired=True))
-    script = (f"cd {path}; source ../env.sh >&2; export ASCEND_RT_VISIBLE_DEVICES={spec['devices']}; "
-              'export PYTHONPATH="$PWD:$PYTHONPATH"; python -B -m graph_rsi.backends.npu.remote')
+    local = spec.get("executor") == "local"
+    paired = local and action == "start" and data.pop("paired", False)
     payload = json.dumps(dict(action=action, **data), allow_nan=False).encode()
+    if not local:
+        script = (f"cd {path}; source ../env.sh >&2; export ASCEND_RT_VISIBLE_DEVICES={spec['devices']}; "
+                  'export PYTHONPATH="$PWD:$PYTHONPATH"; python -B -m graph_rsi.backends.npu.remote')
     timeout = 180 if action in ("analyze", "window_index") else 55
     for attempt in range(3):
         try:
-            raw = (_local(spec, payload, timeout) if spec.get("executor") == "local"
+            raw = (_local(spec, payload, timeout, paired=paired) if local
                    else _ssh(script, payload, spec=spec, timeout=timeout))
             return json.loads(raw)
         except Disconnected:
@@ -120,7 +172,7 @@ def deploy(spec, *, defer_idle=False, screen_only=False):
             raise ValueError("部署包包含符号链接")
         files[path.relative_to(ROOT).as_posix()] = path.read_bytes()
     if spec.get("executor") == "local":
-        local.deploy(Path(remote), files)
+        _deploy_local(Path(remote), files)
     else:
         _deploy_ssh(spec, remote, files)
     sources = {name: sha(data) for name, data in files.items()}
@@ -147,5 +199,5 @@ def bind(recipe, devices, host, container, *, defer_idle=False, executor="ssh", 
         spec["executor"] = executor
     _validate(spec)
     identity = deploy(spec, defer_idle=defer_idle, **({"screen_only": True} if screen_only else {}))
-    scope = sha(json.dumps([host, container, identity], sort_keys=True).encode())
+    scope = json_sha([host, container, identity])
     return dict(spec, identity=identity, scope=scope)

@@ -5,18 +5,15 @@ import argparse
 import json
 import math
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-from graph_rsi.backends.npu.ascend import ROOT, _CHECK, _digest, _run
-from graph_rsi.experiment import source
-from graph_rsi.experiment.judge import evaluate, memory_check
-from graph_rsi.experiment.records import load, save
-from graph_rsi.experiment.contract import DSV41_PARALLELISM, baseline
+from graph_rsi.backends.npu.ascend import _CHECK, ROOT, _digest, _run
 from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS
-
+from graph_rsi.experiment.judge import DSV41_PARALLELISM, baseline, evaluate, memory_check
+from graph_rsi.experiment.records import load, read_source, save, sha
 
 REVISION = "07350f73d2a5c4b53262013b3c50b3f6af48f0d9"
 ORDER = sum(WINDOWS, ())
@@ -124,7 +121,7 @@ def plan(root, stage, config, digest, *, diagnostic=False):
         if parent:
             if parent == digest:
                 raise ValueError("Parent and candidate must differ")
-            source.read(Path(os.environ["GRAPH_RSI_PARENT"]), parent)
+            read_source(Path(os.environ["GRAPH_RSI_PARENT"]), parent)
             parent_rows = records(root / "preflight" / parent, config)
             check_pass(parent_rows, parent)
             compare(parent_rows, control)
@@ -147,6 +144,16 @@ def _remaining(deadline, limit):
     if not math.isfinite(left) or left <= 0:
         raise TimeoutError("Device experiment deadline expired")
     return min(left, limit)
+
+
+def launch(directory, hp, env, deadline, timeout, *, mode, module="worker"):
+    """Use the same device checks and one fresh eight-rank group for every training stage."""
+    env = dict(env, RSI_TRIAL_DIR=str(directory), RSI_WORKER_MODE=mode)
+    _run([sys.executable, "-c", _CHECK], hp, env, directory / "device.log",
+         _remaining(deadline, min(timeout, 150)))
+    _run([sys.executable, "-B", "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=8",
+          "--max_restarts=0", "--module", MODULE + module, str(directory / "config.yaml")],
+         directory, env, directory / "train.log", _remaining(deadline, timeout))
 
 
 def main(argv=None):
@@ -180,22 +187,19 @@ def main(argv=None):
     raw = config.read_bytes()
     cfg = yaml.safe_load(raw)
     recipe(cfg)
-    digest = source.sha(source.read(args.pass_py)) if needs_pass else None
+    digest = sha(read_source(args.pass_py)) if needs_pass else None
     if args.diagnostic_only and (not args.profile_all_ranks or root.parent.name != "candidate-profiles"
                                  or root.name != digest):
         parser.error("Expected a dedicated all-rank candidate directory")
-    if args.diagnostic_only:
-        directory, control = plan(root, stage, source.sha(raw), digest, diagnostic=True)
-    else:
-        directory, control = plan(root, stage, source.sha(raw), digest)
+    config_sha = sha(raw)
+    directory, control = plan(root, stage, config_sha, digest, diagnostic=args.diagnostic_only)
     directory.mkdir(parents=True, exist_ok=False)
-    env["RSI_TRIAL_DIR"] = str(directory)
-    module = "graph_rsi.backends.npu.worker"
+    mode = "baseline"
     if needs_pass:
         env.update(GRAPH_RSI_TRUST_PYTHON="1", GRAPH_RSI_PASS=str(args.pass_py.resolve()), GRAPH_RSI_SHA256=digest)
-        module = MODULE + "pass_worker"
+        mode = "pass"
         if stage in ORDER:
-            module = MODULE + "compare_worker"
+            mode = "compare"
             env["GRAPH_RSI_VARIANT"] = stage[0]
     if profiling:
         if args.profile_memory:
@@ -205,22 +209,19 @@ def main(argv=None):
         cfg["profiler"].update(enable=True, start_step=9, stop_step=10, output_path="./sampling", rank_ids=ranks,
                                level=1, analysis=dict(enable=True, async_mode=False))
         raw = yaml.safe_dump(cfg, sort_keys=False).encode()
+        config_sha = sha(raw)
     frozen = directory / "config.yaml"
     frozen.write_bytes(raw)
-    (directory / "config.sha256").write_text(f"{source.sha(raw)}  config.yaml\n")
+    (directory / "config.sha256").write_text(f"{config_sha}  config.yaml\n")
     save(directory / "request.json", dict(spec=baseline(), contract=CONTRACT, profile=profiling))
-    _run([sys.executable, "-c", _CHECK], hp, env, directory / "device.log",
-         _remaining(args.deadline, min(args.timeout, 150)))
-    _run([sys.executable, "-B", "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=8",
-          "--max_restarts=0", "--module", module, str(frozen)], directory, env, directory / "train.log",
-         _remaining(args.deadline, args.timeout))
-    if _digest(frozen) != source.sha(raw):
+    launch(directory, hp, env, args.deadline, args.timeout, mode=mode)
+    if _digest(frozen) != config_sha:
         raise ValueError("Configuration changed while running")
     (directory / "exit.code").write_text("0\n")
     if profiling:
         print(directory / "sampling")
         return
-    rows = records(directory, source.sha(raw))
+    rows = records(directory, config_sha)
     if stage == "preflight":
         check_pass(rows, digest)
     metrics = compare(rows, control)

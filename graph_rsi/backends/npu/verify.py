@@ -1,4 +1,4 @@
-"""Read-only check for two DSV4.1 ABBA windows recorded by compare_worker.
+"""Read-only check for two DSV4.1 ABBA windows recorded by the training worker.
 
 Run python -m graph_rsi.backends.npu.verify --root DIR --pass-py FILE --min-gain 0.003
 from the repository root. Exit 0 means accepted, 1 means measured but rejected,
@@ -10,22 +10,20 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from pathlib import Path
 import re
+from pathlib import Path
 from statistics import harmonic_mean, median
 
-from graph_rsi.experiment.contract import DEFAULT as CONTRACT, baseline
-from graph_rsi.experiment import source
-from graph_rsi.experiment.judge import MIB, MemoryViolation, evaluate, memory_check
-from graph_rsi.experiment.records import load, variation
-
+from graph_rsi.experiment.judge import DEFAULT as CONTRACT
+from graph_rsi.experiment.judge import MIB, MemoryViolation, baseline, evaluate, memory_check
+from graph_rsi.experiment.records import load, read_source, sha, variation
 
 WINDOWS = (("A1", "B1", "B2", "A2"), ("A3", "B3", "B4", "A4"))
 SHA = r"[0-9a-f]{64}"
 STEADY_METRIC = "steady_step_ms"
 
 
-def valid_timing(data):
+def _valid_timing(data):
     """Check the timing policy recorded by the verifier, including historical receipts."""
     continuous = "parent_sha256" in data
     steady = "performance_metric" in data
@@ -44,6 +42,21 @@ def valid_timing(data):
     return (0 < data["cumulative_gain"] == min(w["cumulative_gain"] for w in windows)
             and all(valid_total(w["cumulative_total_gain"]) for w in windows)
             and data["cumulative_total_gain"] == min(w["cumulative_total_gain"] for w in windows))
+
+
+def valid_acceptance(data, digest):
+    """Shared ABBA invariants for a device receipt and a persisted winner.
+
+    The caller still binds the parent, configuration and applicable gain threshold.
+    """
+    windows = data["windows"]
+    return (data["status"] == "accepted" and data["pass_sha256"] == digest
+            and len(windows) == len(WINDOWS)
+            and data["gain"] == min(w["gain"] for w in windows)
+            and all(tuple(w["runs"]) == names and w["accepted"] is True and not w["reasons"]
+                    and 0 <= data["gate"] < w["gain"] < 1
+                    for w, names in zip(windows, WINDOWS))
+            and _valid_timing(data))
 
 
 def _require(ok, reason):
@@ -159,7 +172,7 @@ def _controls(root, digest, parent, min_gain):
 
 def verify(root: Path, pass_py: Path, *, parent_sha256="", min_gain=None):
     """Return a shareable summary. No paths, tensor samples or graph text."""
-    digest = source.sha(source.read(pass_py))
+    digest = sha(read_source(pass_py))
     stats = {}
     try:
         config, reference, original, expected = _controls(root, digest, parent_sha256, min_gain)

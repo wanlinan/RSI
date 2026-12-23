@@ -3,7 +3,13 @@ import argparse
 import json
 from pathlib import Path
 
-from graph_rsi.tools.profiler import collective as prof_collective, critical as prof_critical, fx as prof_fx, liveness as prof_liveness, time as prof_time, query as prof_query, targets as prof_targets
+from graph_rsi.tools.profiler import collective as prof_collective
+from graph_rsi.tools.profiler import critical as prof_critical
+from graph_rsi.tools.profiler import fx as prof_fx
+from graph_rsi.tools.profiler import liveness as prof_liveness
+from graph_rsi.tools.profiler import query as prof_query
+from graph_rsi.tools.profiler import targets as prof_targets
+from graph_rsi.tools.profiler import time as prof_time
 
 
 def build(folder):
@@ -28,10 +34,7 @@ def main():
     if args.query is not None:
         report = prof_query.run(report, args.query)
     if args.compare is not None:
-        from graph_rsi.tools.profiler.cause import compare
-        reference = build(args.compare)
-        report = dict(prof_query.compare(report, reference), cross_rank=compare(reference, report))
-        report["available"] = report["available"] or report["cross_rank"]["available"]
+        report = prof_query.compare_profiles(report, build(args.compare))
     if args.causes:
         from graph_rsi.tools.profiler.cause import explain
         report = explain(report)

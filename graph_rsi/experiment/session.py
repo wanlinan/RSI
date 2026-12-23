@@ -1,20 +1,16 @@
 """Bind the DSV4.1 campaign to its device and persist each state transition."""
 from __future__ import annotations
 
-from contextlib import contextmanager
-import json
-import os
-from pathlib import Path
 import time
+from pathlib import Path
 from uuid import uuid4
 
-from graph_rsi.experiment import profiling as prof_lead, scheduler as cont
-from graph_rsi.memory import experience as npu_memory
-from graph_rsi.memory.best import StaleParent
 from graph_rsi.backends.npu import transport as npu_transport
-from graph_rsi.experiment import source
+from graph_rsi.experiment import profiling as prof_lead
+from graph_rsi.experiment import scheduler as cont
+from graph_rsi.experiment.records import exclusive, json_sha, load, read_source, save
+from graph_rsi.memory import bank
 from graph_rsi.tools.instrument import CONTEXT, STR, tool
-from graph_rsi.experiment.records import load, save
 
 
 def prepare(args, out):
@@ -38,7 +34,7 @@ def prepare(args, out):
         binding["executor"] = "local"
     device = npu_transport.bind(args.recipe, args.devices, args.npu, args.container, **binding)
     memory = args.memory.resolve() if args.memory else out.parent / "device-memory"
-    npu_memory.history(memory, device["scope"])
+    bank.history(memory, device["scope"])
     spec = dict(device=device, deadline=int(time.time()) + budget, trials=trials, target=goal,
                 memory=str(memory), continuous=config, analyze_prof=True)
     inherited = cont.bootstrap(spec, config)
@@ -90,29 +86,8 @@ def _continuous_tools():
     ]
 
 
-def _hash(data):
-    return source.sha(json.dumps(data, sort_keys=True, allow_nan=False).encode())
-
-
-@contextmanager
-def _exclusive(out, filename=".npu.lock"):
-    # Released by the OS even if the CLI dies in a long poll.
-    with (out / filename).open("a+b") as handle:
-        handle.seek(0)
-        try:
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as exc:
-            raise ValueError("Another process is handling this campaign") from exc
-        yield
-
-
 def _receipt(pending, result, config):
-    from graph_rsi.backends.npu.verify import WINDOWS, valid_timing
+    from graph_rsi.backends.npu.verify import valid_acceptance
     stage = pending["stage"]
     outcomes = {"baseline": {"ok"}, "profile": {"ok"}, "profile-pass": {"ok"},
                 "preflight": {"keep", "discard"}, "verify": {"accepted", "rejected", "discard"}}
@@ -123,18 +98,12 @@ def _receipt(pending, result, config):
     data = result["metrics"]
     if result["decision"] == "accepted":
         try:
-            windows = data["windows"]
-            valid = (data["status"] == "accepted" and data["config_sha256"] == config
-                     and data["pass_sha256"] == pending["sha256"] and data["gate"] >= pending.get("min_gain", 0.02)
-                     and ("parent" not in pending or (data["parent_sha256"] == pending["parent"]
-                         and data["min_gain"] == pending["min_gain"] and data["cumulative_gain"] > 0))
-                     and data["gain"] == min(w["gain"] for w in windows)
-                     and len(windows) == len(WINDOWS)
+            valid = (valid_acceptance(data, pending["sha256"])
+                     and data["config_sha256"] == config
+                     and data["gate"] >= pending.get("min_gain", 0.02)
                      and ("performance_metric" not in data or "parent" in pending)
-                     and valid_timing(data)
-                     and all(tuple(w["runs"]) == names and w["accepted"] is True and not w["reasons"]
-                             and data["gate"] < w["gain"] < 1
-                             for w, names in zip(windows, WINDOWS)))
+                     and ("parent" not in pending or (data["parent_sha256"] == pending["parent"]
+                         and data["min_gain"] == pending["min_gain"])))
         except (KeyError, ValueError, TypeError):
             valid = False
         if not valid:
@@ -180,8 +149,8 @@ class DeviceTools:
         self.catalog = _continuous_tools()
         extra = prof_lead.catalog()
         if self.spec.get("candidate_analysis"):
-            from graph_rsi.experiment import candidate_review
-            extra.extend(candidate_review.catalog())
+            from graph_rsi.experiment import candidates
+            extra.extend(candidates.catalog())
             trial = next(item for item in self.catalog if item["name"] == "trial")
             trial["inputSchema"]["properties"]["revision_of"] = STR
             if self.spec.get("autonomous"):
@@ -208,11 +177,11 @@ class DeviceTools:
                    state.get("diagnoses"), state.get("draft")]
         if self.spec.get("candidate_analysis"):
             context.append(state.get("candidate_diagnoses", {}))
-        result = dict(context_id=_hash(context), autonomous=bool(self.spec.get("autonomous")),
+        result = dict(context_id=json_sha(context), autonomous=bool(self.spec.get("autonomous")),
                       seconds_left=left, attempts_left=remaining, history=history,
                       pending=state["pending"]["stage"] if state["pending"] else None,
                       target_speedup=self.spec["target"], learning_complete=state["closed"],
-                      lessons=npu_memory.history(self.memory, self.scope))
+                      lessons=bank.history(self.memory, self.scope))
         cont.status(state, self.config, result)
         return prof_lead.status(self, state, result)
 
@@ -264,7 +233,7 @@ class DeviceTools:
                 event = _receipt(pending, data["result"], self.device["identity"]["resources"][0])
                 try:
                     cont.promote(self, state, event)
-                except StaleParent:
+                except bank.StaleParent:
                     # Preserve the measured result, but never re-submit a
                     # verification or overwrite a newer published lineage.
                     event["decision"] = "blocked"
@@ -296,7 +265,7 @@ class DeviceTools:
             raise ValueError("Only provide outstanding lessons")
         if not relevant <= {n.get("trial_id") for n in notes if isinstance(n, dict)}:
             raise ValueError("Include one lesson each for failed/discard preflights and accepted/rejected verify")
-        learned = npu_memory.commit(self.memory, self.scope, state["events"], notes)
+        learned = bank.commit(self.memory, self.scope, state["events"], notes)
         citations = [*reflected.values(), *(row["id"] for row in learned)]
         if notes:
             # Ordinary continuous turns checkpoint one reflection immediately.
@@ -312,7 +281,7 @@ class DeviceTools:
             if load(self.out / (event["id"] + ".json")) != event:
                 raise ValueError("Changed receipt")
             if event["stage"] == "preflight":
-                source.read(self.out / (event["id"] + ".py"), event["sha256"])
+                read_source(self.out / (event["id"] + ".py"), event["sha256"])
                 if self.spec.get("autonomous") and not event.get("restore"):
                     from graph_rsi.tools import research
                     hypothesis = event["hypothesis"]
@@ -334,7 +303,7 @@ class DeviceTools:
         if (not schema or not isinstance(args, dict) or set(args) - set(schema["properties"])
                 or not set(schema["required"]) <= set(args)):
             raise ValueError("Unknown device operation or invalid arguments")
-        with _exclusive(self.out):
+        with exclusive(self.out):
             state = load(self.path)
             if name == "inspect":
                 return self._inspect(state, args)

@@ -7,17 +7,15 @@ import threading
 import time
 from uuid import uuid4
 
-from graph_rsi.agents import lead_prof, lead_raw, lead_transport, server
+from graph_rsi.agents import codex_backend, lead_mcp, lead_prof, server
 from graph_rsi.agents.client import encode, seconds_left
+from graph_rsi.experiment import critical_path, profiling
 from graph_rsi.tools import research
 from graph_rsi.tools.graph import parallel_strategy, window_index
 from graph_rsi.tools.graph.review import python_api
-from graph_rsi.experiment import profiling, critical_path
 from graph_rsi.tools.instrument import STR, tool
 
 RECORD = {"diagnose": "parent", "candidate": "candidate", "reflect": "lesson", "accuracy": "accuracy"}
-
-
 DIRECTION = r"^[a-z][a-z0-9_]{1,47}$"
 
 
@@ -93,44 +91,26 @@ def catalog(local, autonomous):
                   "with source lines count. Do not reuse RSI passes. For a native upstream Pass use rewrite, "
                   "read the definition and full run method, and cite a line inside the class."
                   if autonomous else "Optional research. No source citation is required for review.")
-        items.append(tool("hp_source", "Read-only HyperParallel Python at the bound training revision, or parent FX. "
-                          "requests is a JSON array string of 1..6 objects. Each has operation (tree/search/read/fx), "
-                          "path (hyper_parallel or a subpath, omit for fx), query ('' for tree/read, "
-                          "2..100 literal characters for search, node or target for fx), zero-based offset, "
-                          "limit (1..120, up to 30 for fx). " + policy,
-                          dict(requests=STR), ["requests"]))
+        items.append(lead_mcp.source_tool(policy))
     if local:
-        from graph_rsi.agents.prof_python import descriptor
-        items.extend(lead_raw.descriptors(["parent", "candidate"]))
-        items.append(tool("prof_files", "List bound CSV and trace/communication JSON files and sizes for prof_python.",
-                          dict(sample=dict(type="string", enum=["parent", "candidate"]),
-                               rank=dict(type="integer", minimum=0, maximum=7)), ["sample", "rank"]))
-        items.append(descriptor())
+        items.extend(lead_prof.local_tools())
         items.append(tool("critical_path", "Bound whole-step candidate minus parent. Compare rank/step deltas, "
                           "resource pressure, slow ranks and possible cross-group wait links. Read-only. "
                           "Use a diagnosed preflight ID or the one under analysis. Start at offset=0.",
                           dict(trial_id=STR, offset=dict(type="integer", minimum=0)), ["trial_id", "offset"]))
-        items.append(tool("wait_chain", "Trace possible waiting peers and prior collectives on different "
-                          "groups in the same step. query='' uses the largest local wait gap or specify an "
-                          "exact HCCL name, optionally with @group. Hypotheses only, no clock alignment.",
-                          dict(sample=dict(type="string", enum=["parent", "candidate"]),
-                               step=dict(type="integer", minimum=0), rank=dict(type="integer", minimum=0, maximum=7),
-                               query=dict(type="string", maxLength=128), depth=dict(type="integer", minimum=1, maximum=6)),
-                          ["sample", "step", "rank", "query", "depth"]))
     return items
 
 
 def _contract(view):
-    if view.get("task") == "submit_pass":
-        item = _pass_tool(view.get("three_layer_screen", False))
-        schema = item["inputSchema"]
-        schema["properties"]["kind"]["enum"] = view["kinds"]
-        if not view.get("refinement"):
-            schema["properties"]["strategy"]["enum"] = ["new"]
-        return dict(hint=item["description"], fields=schema["properties"], required=schema["required"])
-    item = server.catalog("lead", view)[-1]
+    submitting = view.get("task") == "submit_pass"
+    item = _pass_tool(view.get("three_layer_screen", False)) if submitting else server.catalog("lead", view)[-1]
     schema = item["inputSchema"]
-    return dict(hint=item["description"], fields=schema["properties"], required=schema["required"])
+    fields = schema["properties"]
+    if submitting:
+        fields["kind"]["enum"] = view["kinds"]
+        if not view.get("refinement"):
+            fields["strategy"]["enum"] = ["new"]
+    return dict(hint=item["description"], fields=fields, required=schema["required"])
 
 
 def _proposal(view, args):
@@ -318,10 +298,11 @@ class Research:
             remaining = 14000
             result.update(evidence={}, paged_fields={})
             focus = {"recent_outcomes", "critical_path", "contemporary_parent"}
-            for key, data in sorted(view.items(), key=lambda item: (item[0] not in focus, len(encode(item[1])))):
-                size = len(encode(data))
+            sizes = {key: len(encode(data)) for key, data in view.items()}
+            for key in sorted(view, key=lambda k: (k not in focus, sizes[k])):
+                size = sizes[key]
                 if size <= remaining:
-                    result["evidence"][key] = data
+                    result["evidence"][key] = view[key]
                     remaining -= size
                 else:
                     result["paged_fields"][key] = size
@@ -358,21 +339,13 @@ class Research:
         if name == "experience":
             return self.loop.call("inspect_experience", args)
         if name == "wait_chain":
-            return lead_raw.wait_chain(self.out, trial, args)
+            return lead_prof.wait_chain(self.out, trial, args)
         if name == "prof_files":
-            rank = args["rank"]
-            capture = lead_raw._captures(self.out, trial).get(args["sample"])
-            if not capture or type(rank) is not int or not 0 <= rank <= 7:
-                raise ValueError("Unavailable sample or rank")
-            files = lead_raw._files(capture[1], rank, include_json=True)
-            return dict(profile_id=capture[0], files={k: p.stat().st_size for k, p in files.items()})
+            return lead_prof.list_exports(self.out, trial, args)
         if name == "prof_python":
-            from graph_rsi.agents.prof_python import analyze
-            return analyze(self.out, self.folder, args, trial_id=trial)
-        if name.startswith("prof_csv_"):
-            return lead_raw.query(self.out, name, args, trial_id=trial)
+            return lead_prof.analyze(self.out, self.folder, args, trial_id=trial)
         if name.startswith("prof_"):
-            return lead_prof.query(self.loop.call, name, args, trial_id=trial)
+            return lead_prof.query(self.loop.call, name, args, trial_id=trial, out=self.out)
         status = self.loop.call("inspect", {})
         if name == "hp_source":
             requests = research.query_batch(args["requests"])
@@ -442,7 +415,7 @@ class Research:
             if name == "record" and task in RECORD and args["record"] == RECORD[task]:
                 answer = server.check_lead(view, json.loads(args["answer"]))
                 if task == "reflect":
-                    from graph_rsi.memory.experience import _check
+                    from graph_rsi.memory.bank import _check
                     _check(dict(trial_id=view["receipt"]["id"], **answer))
             elif name == "review_pass" and task == "submit_pass":
                 answer = _proposal(view, args)
@@ -461,9 +434,9 @@ class Research:
             return dict(received=True, instruction="Call observe for the outcome; do not resubmit.")
 
     def start(self):
-        self.transport = lead_transport.serve(self)
+        self.transport = lead_mcp.loopback(self)
         url, token = self.transport.__enter__()
-        self.process = lead_transport.start(self, url, token)
+        self.process = codex_backend.start(self, url, token)
 
     def close(self, status):
         if self.transport is None:
@@ -475,7 +448,7 @@ class Research:
                                  ("stop_reason", "measured", "promotions", "best_sha256", "target_confirmed")})
                 self.condition.notify_all()
             if self.process:
-                lead_transport.stop(self)
+                codex_backend.stop(self)
         finally:
             self.transport.__exit__(None, None, None)
 

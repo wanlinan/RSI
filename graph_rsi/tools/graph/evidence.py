@@ -1,9 +1,13 @@
 """Bounded, data-only FX evidence for proposing rewrites outside the current rules."""
 from __future__ import annotations
 
-from collections import Counter
+import os
 import re
+from collections import Counter
+from pathlib import Path
 
+from graph_rsi.experiment.records import save
+from graph_rsi.tools.graph.codepass import _fingerprint, _graph
 
 _TRANSPOSE = "aten.transpose.int"
 _PUBLIC_OP = re.compile(r"(?:aten|prims|_c10d_functional)\.[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)?")
@@ -91,3 +95,25 @@ def graph_summary(gm):
                 operators=[dict(op=op, count=n) for op, n in ops.most_common(12)],
                 edges=[dict(producer=a, consumer=b, count=edges[a, b], adjacent=adjacent[a, b])
                        for a, b in popular], samples=samples)
+
+
+class ProfilePass:
+    """Record the original audit and export only the graph that actually runs."""
+
+    name = "profile_guided_rewrite"
+
+    def __init__(self, rules, audit, *, apply_pass=None):
+        if rules:
+            raise ValueError("Only the reviewed Python Pass may modify the joint graph")
+        self.audit, self.apply_pass = audit, apply_pass
+
+    def run(self, graph_module, pass_config, **kwargs):
+        keys = ("fsdp_prefetch", "fsdp_grad_overlap", "fsdp_ag_bucketing", "fsdp_rs_bucketing")
+        digest = _fingerprint(graph_module)
+        self.audit.update(before=digest, after=digest, graph=graph_summary(graph_module),
+                          native={k: graph_module.meta[k] for k in keys if k in graph_module.meta})
+        rows = self.apply_pass(graph_module, self.audit) if self.apply_pass else None
+        if os.getenv("GRAPH_RSI_RECORD_FX") == "1" and os.getenv("RANK") == "0":
+            save(Path(os.environ["RSI_TRIAL_DIR"]) / "rank-0-graph.json",
+                 _graph(graph_module) if rows is None else rows)
+        return graph_module

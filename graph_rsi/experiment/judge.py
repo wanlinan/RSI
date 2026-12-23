@@ -5,6 +5,24 @@ import math
 import re
 from statistics import median
 
+# Preserve the serialized training contract of existing measurements. The
+# promotion threshold is always supplied separately by the campaign.
+DEFAULT = dict(world_size=8, tp_size=2, steps=30, warmup=8, atol=1e-5, rtol=1e-4,
+               memory_slack=.03, memory_mib=1024., min_gain=.02)
+
+
+DSV41_PARALLELISM = {
+    "accelerator": {"tp_size": DEFAULT["tp_size"], "ep_size": 2, "pp_size": 1, "cp_size": 1,
+                    "sequence_parallel": True},
+    "fsdp_config": {"dp_shard_size": 4, "edp_shard_size": 4},
+}
+
+
+def baseline():
+    return dict(fsdp_allgather_prefetch=False, fsdp_overlap_grad_reduce=False,
+                max_in_flight_gb=0.25, fsdp_bucketing=False,
+                aclgraph_mode="off", aclgraph_min_capture_nodes=0, rules=[])
+
 
 MIB = 1 << 20
 
@@ -96,6 +114,14 @@ def _accuracy_trace(ranks, reference, atol, rtol):
     return trace
 
 
+def _check_step(row, index, tag):
+    _require(isinstance(row, dict) and type(row.get("step")) is int and row["step"] == index,
+             f"{tag} 步号不符")
+    _require(_finite(row.get("ms")) and row["ms"] > 0, f"{tag} 训练耗时无效")
+    _require(all(type(row.get(k)) is int for k in ("peak_bytes", "reserved_bytes"))
+             and 0 < row["peak_bytes"] <= row["reserved_bytes"] < 2**63, f"{tag} 显存记录无效")
+
+
 def evaluate(ranks, spec, contract, reference=None):
     """Validate every update, including warmup. Only steady updates count for throughput.
 
@@ -139,12 +165,8 @@ def evaluate(ranks, spec, contract, reference=None):
         peak, cache = 0, 0
         for i, row in enumerate(rows):
             tag = f"{label} step {i + 1}"
-            _require(isinstance(row, dict) and type(row.get("step")) is int and row["step"] == i + 1,
-                     f"{tag} 步号不符")
-            _require(_finite(row.get("ms")) and row["ms"] > 0, f"{tag} 训练耗时无效")
+            _check_step(row, i + 1, tag)
             times[i] = max(times[i], float(row["ms"]))
-            _require(all(type(row.get(k)) is int for k in ("peak_bytes", "reserved_bytes"))
-                     and 0 < row["peak_bytes"] <= row["reserved_bytes"] < 2**63, f"{tag} 显存记录无效")
             peak = max(peak, row["peak_bytes"])
             cache = max(cache, row["reserved_bytes"])
             _require(all(type(row.get(k)) is int and row[k] >= 0 for k in ("captures", "replays")),
@@ -212,3 +234,79 @@ def memory_check(metrics, baselines, contract):
             dict(result, violations=violations),
         )
     return result
+
+
+def _series(rows):
+    """Use only rank, step, duration and the two per-step device peak counters."""
+    world, count = DEFAULT["world_size"], DEFAULT["steps"]
+    if not isinstance(rows, list) or len(rows) != world:
+        raise ValueError("Incomplete ranks")
+    result = []
+    for rank, row in enumerate(rows):
+        steps = row["steps"]
+        if (type(row["rank"]) is not int or row["rank"] != rank or row.get("world_size", world) != world
+                or not isinstance(steps, list) or len(steps) != count):
+            raise ValueError("Incomplete rank or step sequence")
+        for index, item in enumerate(steps, 1):
+            _check_step(item, index, f"rank {rank} step {index}")
+            _require(item["ms"] < 1e15, "Invalid step")
+        allocated = [s["peak_bytes"] for s in steps]
+        reserved = [s["reserved_bytes"] for s in steps]
+        times = [s["ms"] for s in steps[DEFAULT["warmup"]:]]
+        result.append(dict(allocated=allocated, reserved=reserved, times=times, slowest=0))
+    for update in zip(*(r["times"] for r in result)):
+        slow = max(update)
+        for rank, ms in enumerate(update):
+            result[rank]["slowest"] += int(ms == slow)
+    return result
+
+
+def _delta(actual, ref):
+    """Do not confuse first differing step, first increase, and peak-to-peak change."""
+    values, baseline = actual["reserved"], ref["reserved"]
+    extra = [a - b for a, b in zip(values, baseline)]
+    peak = max(baseline)
+    delta = max(values) - peak
+    return dict(allocated_delta_mib=(max(actual["allocated"]) - max(ref["allocated"])) / MIB,
+                reserved_delta_mib=delta / MIB,
+                reserved_growth_pct=round(100 * delta / peak, 6),
+                first_reserved_change_step=next((i for i, d in enumerate(extra, 1) if d), None),
+                first_reserved_increase_step=next((i for i, d in enumerate(extra, 1) if d > 0), None),
+                first_above_ref_peak_step=next((i for i, v in enumerate(values, 1) if v > peak), None),
+                above_ref_peak_steps=sum(v > peak for v in values),
+                slowest_steps_delta=actual["slowest"] - ref["slowest"])
+
+
+def pressure(rows, original, parent):
+    """Summarize complete measured preflight records, including memory vetoes.
+
+    The caller authenticates the runs and checks inputs/numerics. Neither the
+    presence nor the absence of this optional evidence should affect the gate.
+    """
+    try:
+        current, base = _series(rows), _series(original)
+        previous = _series(parent) if parent is not None else None
+    except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
+        return dict(available=False, reason="missing_or_invalid_rank_steps")
+    ranks = []
+    for rank, data in enumerate(current):
+        peak = max(data["reserved"])
+        ranks.append(dict(rank=rank, allocated_mib=max(data["allocated"]) / MIB,
+                          reserved_mib=peak / MIB, reserved_peak_step=data["reserved"].index(peak) + 1,
+                          slowest_steps=data["slowest"], median_ms=round(median(data["times"]), 4),
+                          vs_original=_delta(data, base[rank]),
+                          vs_parent=_delta(data, previous[rank]) if previous else None))
+    def timing(records):
+        durations = [max(step["ms"] for step in tick) for tick in
+                     zip(*(r["steps"] for r in records), strict=True)]
+        warm = DEFAULT["warmup"]
+        return dict(first_step_ms=durations[0], warmup_ms=sum(durations[:warm]),
+                    steady_total_ms=sum(durations[warm:]), total_ms=sum(durations))
+
+    return dict(available=True, steps=DEFAULT["steps"], warmup=DEFAULT["warmup"],
+                timing=dict(candidate=timing(rows), original=timing(original),
+                            parent=timing(parent) if previous else None),
+                parent_available=previous is not None, by_rank=ranks,
+                basis="Same-rank all-step peaks in MiB. Change/increase use matching 1-based steps. "
+                      "Above-ref count uses the reference run peak. Median and slowest counts exclude warmup, "
+                      "including all tied ranks. No inference of allocation sites or waits.")

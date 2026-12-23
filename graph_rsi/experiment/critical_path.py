@@ -5,7 +5,7 @@ import math
 from statistics import fmean
 from types import SimpleNamespace
 
-from graph_rsi.experiment import candidate_evidence, candidate_review, profiling
+from graph_rsi.experiment import candidates, profiling
 from graph_rsi.experiment.records import load
 from graph_rsi.tools.profiler import cause
 
@@ -32,11 +32,11 @@ def _totals(rows, duration):
 
 def _split(capture, rank, steps, rows, totals):
     """Recover per-step HCCL only where local exports agree with the bound aggregates."""
-    from graph_rsi.agents import lead_raw
+    from graph_rsi.agents import lead_prof
     if not capture or not totals:
         return
     try:
-        path = lead_raw._files(capture, rank, include_json=True)["communication.json"]
+        path = lead_prof._files(capture, rank, include_json=True)["communication.json"]
         if path.stat().st_size > 64 << 20:
             return
         data = load(path)
@@ -158,7 +158,7 @@ def _read(out, trial_id, detail):
                                       if k not in ("stages", "parent_sha256", "candidate_sha256")}
     if key not in state.get("candidate_reads", {}):
         return dict(ids, available=False, reason="no_recorded_evidence")
-    doc = candidate_review._document(tools, state, trial)
+    doc = candidates._document(tools, state, trial)
     if not doc["available"]:
         return dict(ids, available=False, reason=doc.get("reason", "missing_capture"))
     ref, label = doc["reference_id"], doc["current_id"]
@@ -167,11 +167,11 @@ def _read(out, trial_id, detail):
                        and e["sha256"] == trial["parent"] and e["decision"] == "ok"
                        for e in state["events"][:state["events"].index(trial)])):
         raise ValueError("Wrong critical path parent or candidate")
-    reports = [candidate_evidence._archive(tools, state, name) for name in (ref, label)]
+    reports = [candidates._archive(tools, state, name) for name in (ref, label)]
     captures = None
     if detail:
-        from graph_rsi.agents import lead_raw
-        folders = lead_raw._captures(out, key)
+        from graph_rsi.agents import lead_prof
+        folders = lead_prof._captures(out, key)
         captures = [v[1] if (v := folders.get(side)) and v[0] == name else None
                     for side, name in (("parent", ref), ("candidate", label))]
     return dict(ids, **_compare(doc, reports, captures))

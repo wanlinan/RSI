@@ -1,16 +1,19 @@
 """One torchrun rank for the pinned HyperParallel DSV4.1 TextTrainer recipe."""
 from __future__ import annotations
 
-from contextlib import contextmanager
 import hashlib
-import json
 import os
-from pathlib import Path
 import time
+from contextlib import contextmanager
+from functools import partial
+from pathlib import Path
 from unittest.mock import patch
 
 from graph_rsi.backends.npu.ascend import _COMPILE
-
+from graph_rsi.experiment.records import load, read_source, save, sha
+from graph_rsi.tools.graph.codepass import _fingerprint, _interface, transform
+from graph_rsi.tools.graph.evidence import ProfilePass
+from graph_rsi.tools.graph.review import unpack
 
 _FIELDS = ("input_ids", "position_ids", "labels", "shift_labels", "loss_mask", "token_count")
 
@@ -122,10 +125,7 @@ class Probe:
     def save(self, directory):
         if not self.data["steps"]:
             raise RuntimeError("没有完整的训练步")
-        path = Path(directory) / f"rank-{self.data['rank']}.json"
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(self.data, allow_nan=False), encoding="utf-8")
-        tmp.replace(path)
+        save(Path(directory) / f"rank-{self.data['rank']}.json", self.data, indent=None)
 
 
 @contextmanager
@@ -185,9 +185,9 @@ def observe(probe, trainer, compiler, pipeline, acl_pass, wrapper, profile_pass,
         yield
 
 
-def main():
+def main(profile_pass=ProfilePass):
     directory = Path(os.environ["RSI_TRIAL_DIR"]).resolve(strict=True)
-    request = json.loads((directory / "request.json").read_text(encoding="utf-8"))
+    request = load(directory / "request.json")
     probe = Probe(int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"]), request["spec"],
                   profiling=request.get("profile", False))
     if probe.data["world_size"] != request["contract"]["world_size"]:
@@ -201,15 +201,77 @@ def main():
     from hyper_parallel.compile.passes.pipeline import PassPipeline
     from hyper_parallel.trainer.config.parser import parse_training_args
     from hyper_parallel.trainer.text_trainer import TextTrainer
-    from graph_rsi.tools.graph.passes import ProfilePass
 
     with observe(probe, TextTrainer, GraphCompiler, PassPipeline, ACLGraphPass,
-                 ACLGraphWrapper, ProfilePass, torch_npu.npu, dist):
+                 ACLGraphWrapper, profile_pass, torch_npu.npu, dist):
         # The native CLI also launches a code-export sidecar. Benchmark only
         # the trainer, without publishing generated artifacts in the checkout.
         TextTrainer(parse_training_args()).train()
     probe.save(directory)
 
 
+def _audit(gm, layers, digest, windows):
+    report = transform(gm, layers)
+    rows = report.pop("graph")
+    if windows is not None:
+        report["screen_windows"] = windows(rows)
+    if len(layers) > 1:
+        # One immutable proposal with independently auditable layer effects.
+        report["layers"], report["layer_hits"] = report["edits"], report["hits"]
+        report["hits"] = [sum(report["layer_hits"])]
+        report["edits"] = [dict(sha256=digest, before=report["before"], after=report["after"])]
+    print(f"Verified FX edits {report['hits']} using {digest}", flush=True)
+    return report, rows
+
+
+def _compare(gm, layers, comparison, before):
+    # Full metadata and idempotence checks belong to preflight, outside both ABBA legs.
+    interface = _interface(gm)
+    for layer in layers:
+        namespace = {"__name__": "graph_pass_" + sha(layer)}
+        exec(compile(layer, "frozen_pass.py", "exec", dont_inherit=True), namespace)
+        namespace["rewrite"](gm)
+        gm.graph.lint()
+        gm.recompile()
+    after = _fingerprint(gm)
+    if (before != after) != bool(layers) or _interface(gm) != interface:
+        raise ValueError("Unexpected graph effect")
+    return dict(comparison, before=before, after=after)
+
+
+def run_pass(*, compare=False, windows=None):
+    """Load the reviewed chain once per rank. Only comparison A may use an unmodified graph."""
+    if os.environ.get("GRAPH_RSI_TRUST_PYTHON") != "1":
+        raise ValueError("Only run reviewed Python on an allocated node")
+    digest = os.environ["GRAPH_RSI_SHA256"]
+    raw = read_source(Path(os.environ["GRAPH_RSI_PASS"]), digest)
+    if compare:
+        mode = os.environ["GRAPH_RSI_VARIANT"]
+        if mode not in {"A", "B"}:
+            raise ValueError("Expected matched control A or candidate B")
+        parent = os.environ["GRAPH_RSI_PARENT_SHA256"]
+        control = read_source(Path(os.environ["GRAPH_RSI_PARENT"]), parent) if parent else None
+        comparison = dict(variant=mode, sha256=digest, parent_sha256=parent,
+                          min_gain=float(os.environ["GRAPH_RSI_MIN_GAIN"]))
+        if mode == "A":
+            raw = control
+    layers = unpack(raw) if raw is not None else []
+
+    def apply_pass(gm, audit):
+        if compare:
+            audit["comparison"] = _compare(gm, layers, comparison, audit["before"])
+            return None
+        audit["python"], rows = _audit(gm, layers, digest, windows)
+        return rows
+
+    main(partial(ProfilePass, apply_pass=apply_pass))
+
+
 if __name__ == "__main__":
-    main()
+    mode = os.environ.pop("RSI_WORKER_MODE", "baseline")
+    if mode == "baseline":
+        main()
+    elif mode in ("pass", "compare"):
+        run_pass(compare=mode == "compare")
+    else:
+        raise ValueError("Unknown training worker mode")

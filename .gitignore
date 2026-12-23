@@ -1,7 +1,6 @@
 __pycache__/
 *.py[cod]
 .venv/
-.pytest_cache/
 .ruff_cache/
 runs/
 ASCEND_PROFILER_OUTPUT/

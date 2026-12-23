@@ -6,7 +6,6 @@ import math
 import operator
 import re
 
-
 _VIEWS = {"step_breakdown", "communication", "timeline", "kernel_hardware", "rank_imbalance",
           "fx_dependency", "critical_path", "memory_lifetime", "collective_wait", "allocation_pressure",
           "communication_path", "target_overlap"}
@@ -233,3 +232,12 @@ def compare(current: dict, reference: dict) -> dict:
         views["communication_path"] = comparison
     return dict(available=any(v["available"] for v in views.values()), **views,
                 basis="current minus reference, matched step means, pooled ratios in percentage points")
+
+
+def compare_profiles(current, reference):
+    """Compare the current capture with its reference on rank zero and across ranks."""
+    from graph_rsi.tools.profiler import cause
+    result = compare(current, reference)
+    result["cross_rank"] = cause.compare(reference, current)
+    result["available"] = result["available"] or result["cross_rank"]["available"]
+    return result

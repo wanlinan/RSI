@@ -1,16 +1,15 @@
 """Route typed handoffs between isolated roles. Only the controller mutates experiments."""
 from __future__ import annotations
 
-from hashlib import sha256
 import json
-from pathlib import Path
 import time
+from pathlib import Path
 from uuid import uuid4
 
-from graph_rsi.experiment.records import save
 from graph_rsi.agents.client import Responses, seconds_left, turn, until
 from graph_rsi.agents.codex_backend import Codex
 from graph_rsi.agents.server import ROLES
+from graph_rsi.experiment.records import save, sha
 
 
 def instructions(role):
@@ -44,7 +43,7 @@ class Team:
             self.sessions[role] = dict(
                 backend=backend, instructions=skill, history=[],
                 log=dict(role=role, session_id=uuid4().hex, model=backend.model,
-                         skill_sha256=sha256(skill.encode()).hexdigest(), turns=0, responses=0,
+                         skill_sha256=sha(skill.encode()), turns=0, responses=0,
                          input_tokens=0, output_tokens=0))
 
     def start(self):
@@ -58,7 +57,8 @@ class Team:
         session = self.sessions[role]
         log = session["log"]
         folder = self.directory / role
-        if self.direct_research and view.get("mode") == "npu":
+        profile_turn = self.direct_research and view.get("mode") == "npu"
+        if profile_turn:
             if self.profile_id != view.get("profile_id"):
                 self.profile_id = view.get("profile_id")
                 self.observations.clear()
@@ -73,7 +73,7 @@ class Team:
                     data = turn(session["backend"], role, session["instructions"], session["history"], view, log)
                 seconds_left()
             session["history"] = [*session["history"][-2:], data["result"]]
-            if self.direct_research and role == "lead" and view.get("mode") == "npu":
+            if profile_turn and role == "lead":
                 queries = data.get("queries", []) if self.live is not None else session["backend"].queries
                 data["queries"] = queries
                 if "research_catalog" in view or (self.live and view.get("task") == "submit_pass" and view["autonomous"]):

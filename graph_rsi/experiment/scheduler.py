@@ -1,14 +1,12 @@
 """Continuous orchestration. Only paired verification can advance the parent."""
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 
-from graph_rsi.memory import best as npu_bank, experience as npu_memory
-from graph_rsi.experiment import source
-from graph_rsi.experiment.records import load, save
-from graph_rsi.tools.graph.chain import pack, unpack
-
+from graph_rsi.experiment.records import load, read_source, save, sha
+from graph_rsi.memory import bank
+from graph_rsi.tools.graph.review import pack, unpack
 
 DEFAULT_MIN_GAIN = 0.003
 
@@ -26,7 +24,7 @@ def options(args):
 
 def bootstrap(spec, config):
     memory, scope = Path(spec["memory"]), spec["device"]["scope"]
-    best = npu_bank.load_best(memory, scope)
+    best = bank.load_best(memory, scope)
     if best and best["evidence"]["config_sha256"] != spec["device"]["identity"]["resources"][0]:
         raise ValueError("历史最优版本与当前训练配置不匹配")
     config.update(inherited=best["sha256"] if best else "", origin_id=best["trial_id"] if best else None)
@@ -42,7 +40,7 @@ def winner(events):
 def best_source(out, event):
     if not event:
         return []
-    raw = source.read(out / (event["id"] + ".py"), event["sha256"])
+    raw = read_source(out / (event["id"] + ".py"), event["sha256"])
     return [part.decode() for part in unpack(raw)]
 
 
@@ -145,7 +143,7 @@ def reflect(tools, state, args, current):
     event = next(e for e in state["events"] if e["id"] == notes[0]["trial_id"])
     if load(tools.out / (event["id"] + ".json")) != event:
         raise ValueError("Changed experiment receipt")
-    entry, = npu_memory.commit(tools.memory, tools.scope, [event], notes)
+    entry, = bank.commit(tools.memory, tools.scope, [event], notes)
     state.setdefault("reflected", {})[event["id"]] = entry["id"]
     save(tools.path, state)
     return tools._status(state)
@@ -158,8 +156,8 @@ def proposal(out, state, args, current, key):
     restore = stage == "restore"
     if restore:
         stage = "preflight"
-        raw = source.read(out / "inherited.py", current["inherited"])
-        digest = source.sha(raw)
+        raw = read_source(out / "inherited.py", current["inherited"])
+        digest = sha(raw)
     elif stage == "profile":
         if args.get("trial_id") not in (None, current["best_id"]):
             raise ValueError("Only profile the incumbent")
@@ -171,7 +169,7 @@ def proposal(out, state, args, current, key):
         event = next(e for e in state["events"] if e["id"] == args["trial_id"])
         stage, digest, direction = "verify", event["sha256"], event["direction"]
         parent_sha = event["parent"]
-        source.read(out / (event["id"] + ".py"), digest)
+        read_source(out / (event["id"] + ".py"), digest)
     elif stage == "trial":
         from graph_rsi.experiment.session import FIELDS
         stage, direction = "preflight", args["direction"]
@@ -182,7 +180,8 @@ def proposal(out, state, args, current, key):
         hypothesis = {k: args[k] for k in FIELDS}
         if "operator_anchor" in args:
             import ast
-            from graph_rsi.tools.graph.comm_pass import request
+
+            from graph_rsi.comm_pass import request
             from graph_rsi.tools.graph import window_index
             anchor = args["operator_anchor"]
             if (current.get("autonomous") or not current.get("candidate_analysis")
@@ -221,10 +220,10 @@ def proposal(out, state, args, current, key):
         if args["source"] in layers:
             raise ValueError("Submit only a new layer")
         raw = pack([*layers, args["source"]])
-        digest = source.sha(raw)
+        digest = sha(raw)
         if current.get("autonomous"):
-            from graph_rsi.tools import research
             from graph_rsi.experiment.session import DeviceTools
+            from graph_rsi.tools import research
             research.check_parent(raw)
             doc = research.verify(DeviceTools(out), parent_sha, digest, args["source"],
                                   hypothesis.get("overlap_anchor"), args.get("authorship"))
@@ -242,4 +241,4 @@ def promote(tools, state, event):
         return
     challenger = next(e for e in state["events"] if e["stage"] == "preflight" and e["sha256"] == event["sha256"])
     layers = best_source(tools.out, challenger)
-    npu_bank.save_best(tools.memory, tools.scope, layers, event, event["parent"])
+    bank.save_best(tools.memory, tools.scope, layers, event, event["parent"])

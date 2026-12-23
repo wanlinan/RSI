@@ -4,14 +4,13 @@ from __future__ import annotations
 import re
 import time
 
-from graph_rsi.tools.graph import chain as npu_chain
 from graph_rsi.experiment import profiling as prof_lead
-from graph_rsi.experiment.contract import DSV41_PARALLELISM
-from graph_rsi.memory import experience as npu_memory
-from graph_rsi.tools.graph import parallel_strategy, window_index
-from graph_rsi.experiment.source import sha
-from graph_rsi.experiment.records import load, save
+from graph_rsi.experiment.judge import DSV41_PARALLELISM
+from graph_rsi.experiment.records import load, save, sha
+from graph_rsi.memory import bank
 from graph_rsi.tools import research
+from graph_rsi.tools.graph import parallel_strategy, window_index
+from graph_rsi.tools.graph.review import pack
 
 
 def _sample(value, key=""):
@@ -282,8 +281,7 @@ class Controller:
                 evidence["comm_extensions"] = index["capabilities"]
             if (status.get("candidate_analysis") and status.get("window_sha256")
                     and (index.get("sites") or any(r.get("op") == "call_function" for r in index.get("rows", [])))):
-                from graph_rsi.tools.graph import opportunities
-                evidence["overlap_opportunities"] = research.overview(index) if self.autonomous else opportunities.build(index)
+                evidence["overlap_opportunities"] = research.overview(index) if self.autonomous else window_index.opportunities(index)
                 parent = next((row for row in history if row["id"] == status["best_id"]), history[0])
                 step_ms = parent.get("step_ms")
                 evidence["overlap_goal"] = dict(
@@ -456,7 +454,7 @@ class Controller:
             if self.autonomous:
                 research.check_layer(source.encode())
                 research.origin(author, evidence["research_history"], self.revision)
-            chain = sha(npu_chain.pack([*layers, source]))
+            chain = sha(pack([*layers, source]))
         except (ValueError, SyntaxError) as exc:
             return self.reject(str(exc)[:300], digest)
         if any(row["sha256"] == chain for row in history):
@@ -489,7 +487,8 @@ class Controller:
             gradient = False
             if not self.autonomous:
                 import ast
-                from graph_rsi.tools.graph.comm_pass import request
+
+                from graph_rsi.comm_pass import request
                 native = request(ast.parse(source.removeprefix("\ufeff")))
                 gradient = native and native["mode"] == "grad_ready"
             if not self.autonomous and evidence.get("exact_window", {}).get("node"):
@@ -612,7 +611,7 @@ class Controller:
         for attempt in range(2):
             note = dict(trial_id=key, **self.ask("lead", task="reflect", trial_id=pressure["trial_id"], **evidence))
             try:
-                npu_memory._check(note)
+                bank._check(note)
             except ValueError as exc:
                 if attempt:
                     raise

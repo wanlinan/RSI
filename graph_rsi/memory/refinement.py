@@ -2,17 +2,16 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 import re
+from pathlib import Path
 
 from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS
-
-from graph_rsi.experiment import scheduler as cont, profiling as prof_lead
-from graph_rsi.memory import experience as npu_memory
-from graph_rsi.experiment import source
+from graph_rsi.experiment import profiling as prof_lead
+from graph_rsi.experiment import scheduler as cont
 from graph_rsi.experiment.judge import _finite
-from graph_rsi.experiment.records import load
+from graph_rsi.experiment.records import load, read_source, sha
 from graph_rsi.experiment.session import DeviceTools
+from graph_rsi.memory import bank
 from graph_rsi.tools.graph import overlap
 
 MAX_REVISIONS = 2
@@ -96,7 +95,7 @@ def _approved(out, event, layer):
             view = record["view"]
             proposal = view["proposal"]
             if (record["result"]["verdict"] == "approve" and view["parent"] == event["parent"]
-                    and view["chain_sha256"] == event["sha256"] and view["layer_sha256"] == source.sha(layer.encode())
+                    and view["chain_sha256"] == event["sha256"] and view["layer_sha256"] == sha(layer.encode())
                     and proposal["direction"] == event["direction"] and proposal["source"] == layer
                     and proposal["kind"] in ("schedule", "rewrite")):
                 return proposal["kind"], view["plan"]["query"]
@@ -132,11 +131,11 @@ def _reference(snapshot, event, depth, next_test, notes=None, *, observation_onl
         _check(profile["available"] is True and profile["sha256"] == event["sha256"]
                and profile["profile_memory"] is bool(tools.spec.get("profile_memory"))
                and profile["parent_sha256"] == event["parent"] and not report.is_symlink()
-               and source.sha(report.read_bytes()) == state["report_sha256"][key])
+               and sha(report.read_bytes()) == state["report_sha256"][key])
     if notes is not None:
         note = notes[state["reflected"][loss["id"]]]
         _check(note["trial_id"] == loss["id"] and note["qualification"] == "negative"
-               and note["pass_sha256"] == event["sha256"] and note["evidence_sha256"] == npu_memory._digest(loss))
+               and note["pass_sha256"] == event["sha256"] and note["evidence_sha256"] == bank._digest(loss))
         next_test = next_test or note["limits"]
     layers = cont.best_source(out, event)
     _check(layers[:-1] == cont.best_source(out, parent if event["parent"] else None))
@@ -202,9 +201,9 @@ def select(out, status, analyses):
     try:
         snapshot = _snapshot(Path(out), status)
         if snapshot[0].spec.get("candidate_analysis"):
-            from graph_rsi.experiment import candidate_review
+            from graph_rsi.experiment import candidates
             _check(analyses == status["candidate_analyses"])
-            candidate_review.verify(snapshot[0], snapshot[1])
+            candidates.verify(snapshot[0], snapshot[1])
         return _choose(snapshot, analyses)
     except _INVALID:
         return None
@@ -215,7 +214,7 @@ def _archives(snapshot, archive=None):
     tools, _, parent = snapshot
     out = tools.out
     if parent["sha256"]:
-        source.read(out / (parent["id"] + ".py"), parent["sha256"])
+        read_source(out / (parent["id"] + ".py"), parent["sha256"])
     paths = ([Path(archive)] if archive else
              [p.parent for p in sorted(out.parent.glob("*/summary.json"),
                                        key=lambda p: p.stat().st_mtime_ns, reverse=True)])
@@ -237,7 +236,7 @@ def _archives(snapshot, archive=None):
 
 
 def _notes(tools):
-    rows = npu_memory._read(npu_memory._file(tools.memory, tools.scope), tools.scope)
+    rows = bank._read(bank._file(tools.memory, tools.scope), tools.scope)
     return {note["id"]: note for note in rows}
 
 
@@ -273,8 +272,8 @@ def performance_misses(out, status):
         notes = _notes(tools)
         if not notes:
             return []
-        from graph_rsi.experiment import candidate_review
-        candidate_review.verify(tools, state)
+        from graph_rsi.experiment import candidates
+        candidates.verify(tools, state)
         previous = next(_archives(current), None)
         seen = set()
         for snapshot in [current] + ([previous[0]] if previous else []):

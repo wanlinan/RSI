@@ -1,27 +1,21 @@
 """Execute one continuous experiment stage inside an already locked DSV4.1 workspace."""
 from __future__ import annotations
 
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import math
 import os
-from pathlib import Path
 import re
 import shutil
 import time
 import traceback
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from pathlib import Path
 
 from graph_rsi.backends.npu import experiment, verify
-from graph_rsi.experiment import source
-from graph_rsi.experiment.judge import MIB, MemoryViolation, NumericalMismatch
-from graph_rsi.experiment.records import load, save
+from graph_rsi.backends.npu.ascend import check as _guard
 from graph_rsi.backends.npu.evidence import evidence
-from graph_rsi.tools.graph.chain import pack, unpack
-from graph_rsi.tools.profiler.trial import pressure
-
-
-def _guard():
-    from graph_rsi.backends.npu.guard import check
-    check()
+from graph_rsi.experiment.judge import MIB, MemoryViolation, NumericalMismatch, evaluate, pressure
+from graph_rsi.experiment.records import load, read_source, save, sha
+from graph_rsi.tools.graph.review import pack, unpack
 
 
 @contextmanager
@@ -51,12 +45,20 @@ def _reply(decision, **metrics):
     return dict(decision=decision, metrics=metrics)
 
 
+def _audit(rows, candidate):
+    audits = [row["audit"]["python"] if candidate else row["audit"] for row in rows]
+    hits = [audit["hits"][0] if candidate else 0 for audit in audits]
+    prints = [{k: a[k] for k in ("before", "after")} for a in audits]
+    if not all(re.fullmatch(verify.SHA, v) for pair in prints for v in pair.values()):
+        raise ValueError("Invalid audit")
+    return audits, hits, prints
+
+
 def _rejected_measurement(root, stage, config, digest, parent):
     # Keep the timings of a completed preflight for learning, even on a
     # memory veto. No diagnostic code path can change the discard decision.
     if not stage.startswith("preflight/"):
         return {}
-    from graph_rsi.experiment.judge import evaluate
     try:
         rows = experiment.records(root / stage, config)
         experiment.check_pass(rows, digest)
@@ -68,10 +70,7 @@ def _rejected_measurement(root, stage, config, digest, parent):
         def measure(values):
             return evaluate(values, experiment.baseline(), verify.CONTRACT, original)
         actual, control = measure(rows), measure(prior)
-        audits = [r["audit"]["python"] for r in rows]
-        prints = [{k: a[k] for k in ("before", "after")} for a in audits]
-        if not all(re.fullmatch(verify.SHA, v) for pair in prints for v in pair.values()):
-            return {}
+        _, hits, prints = _audit(rows, True)
         if parent:
             prior_prints = [r["audit"]["python"] for r in prior]
             if any(a["before"] != b["before"] for a, b in zip(prior_prints, prints, strict=True)):
@@ -85,7 +84,7 @@ def _rejected_measurement(root, stage, config, digest, parent):
                     peak_allocated_mib=max(actual["allocated"]) / MIB,
                     peak_reserved_mib=max(actual["reserved"]) / MIB,
                     pressure=pressure(rows, original, prior if parent else None),
-                    hits=[r["audit"]["python"]["hits"][0] for r in rows])
+                    hits=hits)
     except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError):
         return {}
 
@@ -130,11 +129,7 @@ def _measure(root, stage, config, digest, *, parent, min_gain, restore=False):
         experiment.check_pass(rows, digest)
         control = experiment.records(root / "baseline", config)
     metrics = experiment.compare(rows, control, continuous=not restore)
-    audits = [row["audit"]["python"] if candidate else row["audit"] for row in rows]
-    hits = [audit["hits"][0] if candidate else 0 for audit in audits]
-    prints = [{k: a[k] for k in ("before", "after")} for a in audits]
-    if not all(re.fullmatch(verify.SHA, v) for pair in prints for v in pair.values()):
-        raise ValueError("Invalid audit")
+    audits, hits, prints = _audit(rows, candidate)
     metrics.update(peak_allocated_mib=max(metrics.pop("allocated")) / MIB,
                    peak_reserved_mib=max(metrics.pop("reserved")) / MIB,
                    hits=hits, audit=prints)
@@ -179,7 +174,7 @@ def _check_capture(folder, digest, control):
             or load(folder / "request.json") != dict(spec=experiment.baseline(), contract=verify.CONTRACT, profile=True)
             or set(_exports(folder)) != set(range(8))):
         raise ValueError("Incomplete eight-rank capture")
-    config = source.sha((folder / "config.yaml").read_bytes())
+    config = sha((folder / "config.yaml").read_bytes())
     if (folder / "config.sha256").read_text().split()[0] != config:
         raise ValueError("Profile configuration changed")
     for rank in range(8):
@@ -301,25 +296,25 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
             if window.exists():
                 return _reply("blocked", reason="stage_exists")
             window.mkdir(parents=True)
-            (window / "baseline").symlink_to(root / "baseline", target_is_directory=True)
-            (window / "preflight").symlink_to(root / "preflight", target_is_directory=True)
+            for reference in ("baseline", "preflight"):
+                (window / reference).symlink_to(root / reference, target_is_directory=True)
             root = window
         if digest:
-            raw = candidate.encode("utf8") if action == "preflight" else source.read(path, digest)
-            if source.sha(raw) != digest:
+            raw = candidate.encode("utf8") if action == "preflight" else read_source(path, digest)
+            if sha(raw) != digest:
                 return _reply("blocked", reason="source_digest")
             # Unpack validates the wrapper and reviews each original source.
             # Every ordinary trial may append exactly one layer to its control.
             layers = unpack(raw)
             if action != "profile-pass" and not restore:
-                prefix = source.sha(pack([v.decode() for v in layers[:-1]])) if len(layers) > 1 else ""
+                prefix = sha(pack([v.decode() for v in layers[:-1]])) if len(layers) > 1 else ""
                 if parent != prefix:
                     return _reply("blocked", reason="parent_mismatch")
         for name in stages:
             stage = f"preflight/{digest}" if name == "preflight" else name
             if (root / stage).exists() or (name == "preflight" and path.exists()):
                 return _reply("blocked", reason="stage_exists", stage=stage)
-            if source.sha(config_file.read_bytes()) != config:
+            if sha(config_file.read_bytes()) != config:
                 return _reply("blocked", reason="configuration_changed", stage=stage)
             args = ["--stage", name, "--config", str(config_file), "--hp", os.environ["HP_ROOT"],
                     "--out", str(root), "--timeout", str(timeout), "--deadline", str(deadline)]
@@ -331,9 +326,9 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
                 args.append("--profile-memory")
             if digest:
                 if name != "preflight":
-                    source.read(path, digest)
+                    read_source(path, digest)
                 if parent:
-                    source.read(parent_path, parent)
+                    read_source(parent_path, parent)
                 args.extend(["--pass-py", str(path), "--trust-python"])
             if time.time() >= deadline:
                 return _reply("blocked", stage=stage, reason="deadline")
@@ -358,9 +353,9 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
                     traceback.print_exc()
                     raise
             if digest:
-                source.read(path, digest)
+                read_source(path, digest)
             if parent:
-                source.read(parent_path, parent)
+                read_source(parent_path, parent)
         if action == "verify":
             return _verify(root, path, config, digest, parent=parent, min_gain=min_gain)
         if action in ("profile", "profile-pass"):
