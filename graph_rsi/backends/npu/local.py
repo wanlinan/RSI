@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 
 def _check(folder):
@@ -36,7 +37,7 @@ export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 """
 
 
-def run(folder, devices, payload, timeout, *, smi=False):
+def run(folder, devices, payload, timeout, *, smi=False, paired=False):
     _check(folder)
     # The recipe supplies training dependencies. Never forward controller keys,
     # model configuration, shell startup hooks or inherited distributed ranks.
@@ -45,7 +46,13 @@ def run(folder, devices, payload, timeout, *, smi=False):
     env = {k: v for k, v in os.environ.items()
            if k in keep or k.startswith(("ASCEND_", "CANN_", "HCCL_", "NPU_"))}
     command = "exec npu-smi info" if smi else "exec python -B -m graph_rsi.backends.npu.remote"
-    done = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-c", _SETUP + command, "graph-rsi", devices],
+    extra = []
+    if paired:
+        # The trusted controller wrapper runs under the unchanged recipe. Import
+        # all graph_rsi modules from the original sealed deployment on PYTHONPATH.
+        command = 'exec python -B "$2"'
+        extra = [str(Path(__file__).resolve().with_name("paired_preflight.py"))]
+    done = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-c", _SETUP + command, "graph-rsi", devices, *extra],
                           cwd=folder, env=env, input=payload, capture_output=True, timeout=timeout, close_fds=True)
     if done.returncode:
         raise RuntimeError(f"本机设备调用失败，退出码 {done.returncode}。请检查配方、训练依赖和设备占用")

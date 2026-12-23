@@ -31,6 +31,20 @@ class WindowIndexTest(TestCase):
         save(self.path, self.obj)
         return window_index.fetch(self.root, self.status)
 
+    def test_collective_windows_include_blocked_and_non_fsdp_pairs(self):
+        first, second = self.obj["sites"]
+        for s in (first, second):
+            s.update(target="_c10d_functional.all_to_all_single.default", kind="?", wait=s["launch"]+1)
+        second.update(advance_compute=0)
+        result = window_index.collective_windows(self.fetch())
+        self.assertEqual(result["rank"], 0)
+        family, = result["families"]
+        self.assertEqual(family["family"], "_c10d_functional.all_to_all_single")
+        self.assertEqual((family["pairs"], family["immediate_wait"]), (2, 2))
+        self.assertEqual((family["can_advance_across_compute"], family["can_delay_past_compute"]), (1, 0))
+        self.assertEqual(family["advance_example"], first["name"])
+        self.assertIsNone(family["delay_example"])
+
     def test_optional_and_parent_bound(self):
         self.assertIsNone(window_index.fetch(self.root, self.status))
         self.assertIsNone(window_index.fetch(self.root, dict(analysis_id="archive")))

@@ -53,10 +53,10 @@ def _ssh(script, payload, *, spec, timeout=55):
     return done.stdout
 
 
-def _local(spec, payload, timeout, *, smi=False):
+def _local(spec, payload, timeout, *, smi=False, paired=False):
     folder = Path(_validate(spec))
     try:
-        return local.run(folder, spec["devices"], payload, timeout, smi=smi)
+        return local.run(folder, spec["devices"], payload, timeout, smi=smi, **({"paired": True} if paired else {}))
     except subprocess.TimeoutExpired as exc:
         raise Disconnected("本机设备调用超时，请查询原任务") from exc
 
@@ -93,6 +93,10 @@ def wait_idle(spec, wait_s, deadline):
 
 def rpc(spec, action, **data):
     path = _validate(spec)
+    if action == "start" and spec.get("executor") == "local" and data.pop("paired", False):
+        payload = json.dumps(dict(action=action, **data), allow_nan=False).encode()
+        # Start exactly once. The ordinary poll and recovery paths own this token.
+        return json.loads(_local(spec, payload, 55, paired=True))
     script = (f"cd {path}; source ../env.sh >&2; export ASCEND_RT_VISIBLE_DEVICES={spec['devices']}; "
               'export PYTHONPATH="$PWD:$PYTHONPATH"; python -B -m graph_rsi.backends.npu.remote')
     payload = json.dumps(dict(action=action, **data), allow_nan=False).encode()
@@ -108,7 +112,7 @@ def rpc(spec, action, **data):
             time.sleep(2 ** attempt)
 
 
-def deploy(spec, *, defer_idle=False):
+def deploy(spec, *, defer_idle=False, screen_only=False):
     remote = _validate(spec)
     files = {}
     for path in (ROOT / "graph_rsi").rglob("*.py"):
@@ -120,7 +124,8 @@ def deploy(spec, *, defer_idle=False):
     else:
         _deploy_ssh(spec, remote, files)
     sources = {name: sha(data) for name, data in files.items()}
-    return rpc(spec, "init", sources=sources, defer_idle=defer_idle)
+    return rpc(spec, "init", sources=sources, defer_idle=defer_idle,
+               **({"screen_only": True} if screen_only else {}))
 
 
 def _deploy_ssh(spec, remote, files):
@@ -134,11 +139,13 @@ def _deploy_ssh(spec, remote, files):
     _ssh(f"mkdir {remote}; cd {remote}; tar -xzf -", buffer.getvalue(), spec=spec)
 
 
-def bind(recipe, devices, host, container, *, defer_idle=False, executor="ssh"):
+def bind(recipe, devices, host, container, *, defer_idle=False, executor="ssh", screen_only=False):
+    if screen_only and executor != "local":
+        raise ValueError("Screening is available only for local paired experiments")
     spec = dict(host=host, container=container, recipe=recipe.rstrip("/"), run=uuid4().hex, devices=devices)
     if executor != "ssh":
         spec["executor"] = executor
     _validate(spec)
-    identity = deploy(spec, defer_idle=defer_idle)
+    identity = deploy(spec, defer_idle=defer_idle, **({"screen_only": True} if screen_only else {}))
     scope = sha(json.dumps([host, container, identity], sort_keys=True).encode())
     return dict(spec, identity=identity, scope=scope)

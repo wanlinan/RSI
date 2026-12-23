@@ -68,7 +68,7 @@ class LocalDeploymentTest(TestCase):
         ssh = patch.object(transport, "_ssh", side_effect=AssertionError("unexpected SSH"))
         ssh.start()
         self.addCleanup(ssh.stop)
-        env = patch.dict(os.environ, OPENAI_API_KEY="fixture", GRAPH_RSI_GRAPH_API_KEY="fixture",
+        env = patch.dict(os.environ, OPENAI_API_KEY="fixture", GRAPH_RSI_LEAD_API_KEY="fixture",
                          CODEX_HOME="/unused", ASCEND_RT_VISIBLE_DEVICES="15")
         env.start()
         self.addCleanup(env.stop)
@@ -83,7 +83,7 @@ class LocalDeploymentTest(TestCase):
         # Probe the real Bash boundary. Recipe output, changes of directory and
         # stdin reads must not corrupt the worker's JSON channel.
         (recipe / "env.sh").write_text("""
-test -z "${OPENAI_API_KEY+x}${GRAPH_RSI_GRAPH_API_KEY+x}${CODEX_HOME+x}"
+test -z "${OPENAI_API_KEY+x}${GRAPH_RSI_LEAD_API_KEY+x}${CODEX_HOME+x}"
 if read -r input; then exit 41; fi
 echo "loaded test recipe"
 cd ..

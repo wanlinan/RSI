@@ -14,7 +14,7 @@ from graph_rsi.backends.npu.ascend import ROOT, _CHECK, _digest, _run
 from graph_rsi.experiment import source
 from graph_rsi.experiment.judge import evaluate, memory_check
 from graph_rsi.experiment.records import load, save
-from graph_rsi.experiment.contract import baseline
+from graph_rsi.experiment.contract import DSV41_PARALLELISM, baseline
 from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS
 
 
@@ -48,8 +48,7 @@ def recipe(cfg):
         "model": {"num_hidden_layers": 4, "num_routed_experts": 16, "load_base_model": False,
                   "_target_": "hyper_parallel.models.deepseek_v41.adapter.validation.cropped_model.build_cropped_deepseek_v41"},
         "training": {"max_steps": 30, "global_batch_size": 8, "micro_batch_size": 1, "seed": 42},
-        "accelerator": {"tp_size": 2, "ep_size": 2, "pp_size": 1, "cp_size": 1, "sequence_parallel": True},
-        "fsdp_config": {"dp_shard_size": 4, "edp_shard_size": 4},
+        **DSV41_PARALLELISM,
         "compile": {"enabled": True, "use_joint_graph": True, "fsdp_allgather_prefetch": False,
                     "fsdp_overlap_grad_reduce": False},
         "profiler": {"enable": False}, "checkpoint": {"save_ckpt": False},
@@ -85,12 +84,16 @@ def check_pass(rows, digest):
             raise ValueError("Pass not audited on every rank")
 
 
-def compare(rows, control):
+def compare(rows, control, *, continuous=False):
     result = evaluate(rows, baseline(), CONTRACT, control)
     if control:
         ref = evaluate(control, baseline(), CONTRACT)
         result["memory"] = memory_check(result, [ref], CONTRACT)
-        result["gain"] = 1 - result["step_ms"] / ref["step_ms"]
+        if continuous:
+            # Match ABBA. Subtracting the ratio from one can round an exact 0.3% gain above the gate.
+            result["gain"] = (ref["step_ms"] - result["step_ms"]) / ref["step_ms"]
+        else:
+            result["gain"] = 1 - result["step_ms"] / ref["step_ms"]
     return result
 
 

@@ -44,9 +44,9 @@ class LocalLaunchTest(TestCase):
         device = load(self.f.root / "new" / "mission.json")["device"]
         self.assertEqual(device["executor"], "local")
         self.assertEqual(device["scope"], load(self.f.root / "old" / "mission.json")["device"]["scope"])
-        developer = next(view for role, view in self.f.views if role == "comm")
-        self.assertEqual(developer["last_layer"], [fixture.FIRST])
-        self.assertEqual(developer["lessons"][0]["qualification"], "validated")
+        proposal = next(view for task, view in self.f.views if task == "propose")
+        self.assertEqual(proposal["last_layer"], [fixture.FIRST])
+        self.assertEqual(proposal["lessons"][0]["qualification"], "validated")
         result = load(self.f.root / "new" / "summary.json")
         self.assertEqual(result["best_sha256"], previous["best_sha256"])
         self.assertEqual(result["lessons"][0]["qualification"], "negative")
@@ -102,7 +102,7 @@ class RuntimeTest(TestCase):
 class CodexLaunchTest(TestCase):
     def setUp(self):
         with patch.object(codex_backend.shutil, "which", return_value="codex"):
-            self.role = codex_backend.Codex("graph", None)
+            self.role = codex_backend.Codex("reviewer", None)
         self.usage = dict(responses=0, input_tokens=0, output_tokens=0)
 
     def decide(self):

@@ -83,6 +83,7 @@ def _rejected(tools, state, event):
             _memory(w["cumulative_memory"][name])
             if name.startswith("B"):
                 _memory(w["memory"][name])
+    _check(_finite(data["gain"]) and data["gain"] == min(w["gain"] for w in data["windows"]))
     return check
 
 
@@ -104,7 +105,7 @@ def _approved(out, event, layer):
     raise ValueError("Missing approval of this candidate")
 
 
-def _reference(snapshot, event, depth, next_test, notes=None):
+def _reference(snapshot, event, depth, next_test, notes=None, *, observation_only=False):
     tools, state, parent = snapshot
     out = tools.out
     data = _receipt(out, event)
@@ -123,13 +124,15 @@ def _reference(snapshot, event, depth, next_test, notes=None):
     for cand, ref in zip(data["audit"], control["audit"], strict=True):
         _check(all(re.fullmatch("[0-9a-f]{64}", cand[k]) for k in ("before", "after"))
                and (not event["parent"] or cand["before"] == ref["before"]))
-    profile = data["candidate_profile"]
-    key = "candidate-" + event["id"]
-    report = out / ("prof-" + key + ".json")
-    _check(profile["available"] is True and profile["sha256"] == event["sha256"]
-           and profile["profile_memory"] is bool(tools.spec.get("profile_memory"))
-           and profile["parent_sha256"] == event["parent"] and not report.is_symlink()
-           and source.sha(report.read_bytes()) == state["report_sha256"][key])
+    # A plain timing-only campaign can supply an outcome, never a revision or causal attribution.
+    if not observation_only or tools.spec.get("profile_candidates") or "candidate_profile" in data:
+        profile = data["candidate_profile"]
+        key = "candidate-" + event["id"]
+        report = out / ("prof-" + key + ".json")
+        _check(profile["available"] is True and profile["sha256"] == event["sha256"]
+               and profile["profile_memory"] is bool(tools.spec.get("profile_memory"))
+               and profile["parent_sha256"] == event["parent"] and not report.is_symlink()
+               and source.sha(report.read_bytes()) == state["report_sha256"][key])
     if notes is not None:
         note = notes[state["reflected"][loss["id"]]]
         _check(note["trial_id"] == loss["id"] and note["qualification"] == "negative"
@@ -140,7 +143,7 @@ def _reference(snapshot, event, depth, next_test, notes=None):
     kind, query = _approved(out, event, layers[-1])
     return dict(trial_id=event["id"], parent=event["parent"], candidate=event["sha256"],
                 direction=event["direction"], kind=kind, source=layers[-1], hypothesis=event["hypothesis"],
-                gain=data["gain"], depth=depth, next_test=next_test, historical=notes is not None, query=query)
+                gain=data["gain"], depth=depth, next_test=next_test, historical=notes is not None, query=query), loss
 
 
 def _choose(snapshot, analyses, notes=None):
@@ -185,7 +188,8 @@ def _choose(snapshot, analyses, notes=None):
             fallback = ("insufficient", "promote") if event["decision"] == "keep" else ("insufficient",)
             if row["recommendation"] != "refine" and not (row["recommendation"] in fallback and gain > 0):
                 continue
-            return _reference(snapshot, event, depths[key], row["next_test"], notes)
+            reference, _ = _reference(snapshot, event, depths[key], row["next_test"], notes)
+            return reference
         except _INVALID:
             continue
     return None
@@ -206,22 +210,15 @@ def select(out, status, analyses):
         return None
 
 
-def seed(out, status, archive=None):
-    """Suggest one positive near miss from the last compatible, closed device run."""
-    out = Path(out)
-    try:
-        tools, state, parent = _snapshot(out, status)
-        if any(e["stage"] == "preflight" and not e["restore"] for e in state["events"]):
-            return None
-        if parent["sha256"]:
-            source.read(out / (parent["id"] + ".py"), parent["sha256"])
-        paths = ([Path(archive)] if archive else
-                 [p.parent for p in sorted(out.parent.glob("*/summary.json"),
-                                           key=lambda p: p.stat().st_mtime_ns, reverse=True)])
-        notes = npu_memory._read(npu_memory._file(tools.memory, tools.scope), tools.scope)
-        notes = {note["id"]: note for note in notes}
-    except _INVALID:
-        return None
+def _archives(snapshot, archive=None):
+    """Yield only closed runs with the same scope, frozen chain and per-rank graph audit."""
+    tools, _, parent = snapshot
+    out = tools.out
+    if parent["sha256"]:
+        source.read(out / (parent["id"] + ".py"), parent["sha256"])
+    paths = ([Path(archive)] if archive else
+             [p.parent for p in sorted(out.parent.glob("*/summary.json"),
+                                       key=lambda p: p.stat().st_mtime_ns, reverse=True)])
     for path in paths:
         try:
             _check(not path.is_symlink() and path.resolve() != out.resolve())
@@ -234,6 +231,26 @@ def seed(out, status, archive=None):
             _check(parent["sha256"] == incumbent["sha256"]
                    and parent["metrics"]["audit"] == incumbent["metrics"]["audit"])
             old._check_archive(history)  # archive() already established closed and no pending job
+            yield prior, summary
+        except _INVALID:
+            continue
+
+
+def _notes(tools):
+    rows = npu_memory._read(npu_memory._file(tools.memory, tools.scope), tools.scope)
+    return {note["id"]: note for note in rows}
+
+
+def seed(out, status, archive=None):
+    """Suggest one positive near miss from the last compatible, closed device run."""
+    try:
+        snapshot = _snapshot(Path(out), status)
+        tools, state, _ = snapshot
+        if any(e["stage"] == "preflight" and not e["restore"] for e in state["events"]):
+            return None
+        notes = _notes(tools)
+        for prior, summary in _archives(snapshot, archive):
+            old, history, _ = prior
             if old.spec.get("candidate_analysis"):
                 analyses = summary["candidate_analyses"]
             else:
@@ -242,6 +259,45 @@ def seed(out, status, archive=None):
                                  recommendation="insufficient", next_test="")
                             for e in history["events"] if e["stage"] == "preflight" and not e["restore"]]
             return _choose(prior, analyses, notes)
-        except _INVALID:
-            continue
+    except _INVALID:
+        return None
     return None
+
+
+def performance_misses(out, status):
+    """Read-only evidence for interaction hypotheses. Never promotes or returns a failed layer."""
+    results = []
+    try:
+        current = _snapshot(Path(out), status)
+        tools, state, _ = current
+        notes = _notes(tools)
+        if not notes:
+            return []
+        from graph_rsi.experiment import candidate_review
+        candidate_review.verify(tools, state)
+        previous = next(_archives(current), None)
+        seen = set()
+        for snapshot in [current] + ([previous[0]] if previous else []):
+            owner, history, parent = snapshot
+            for event in reversed(history["events"]):
+                if (event["stage"] != "preflight" or event.get("restore")
+                        or event["parent"] != parent["sha256"] or event["sha256"] in seen):
+                    continue
+                try:
+                    ref, loss = _reference(snapshot, event, 0, "", notes, observation_only=True)
+                except _INVALID:
+                    continue
+                seen.add(event["sha256"])
+                item = dict(trial_id=event["id"], parent=event["parent"], failed_at=loss["stage"],
+                            preflight_gain=ref["gain"], min_gain=owner.config["min_gain"],
+                            profiled="candidate_profile" in event["metrics"])
+                if loss["stage"] == "verify":
+                    item.update(verification_id=loss["id"], verified_gain=loss["metrics"]["gain"])
+                if not tools.spec.get("autonomous"):
+                    item.update(direction=ref["direction"], query=ref["query"])
+                results.append(item)
+                if len(results) == 6:
+                    return results
+    except _INVALID:
+        return []
+    return results

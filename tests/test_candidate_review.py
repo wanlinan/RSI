@@ -177,7 +177,7 @@ class CandidateReviewTest(fixture.CandidateFixture):
         self.assertEqual(self.call("inspect_experience")["items"], [])
 
 
-class CandidateRoleLoopTest(device.TeamFixture, fixture.CandidateFixture):
+class CandidateRoleFixture(device.TeamFixture, fixture.CandidateFixture):
     """Real CLI, role MCP, controller, state transitions and experience bank."""
     interrupt = False
 
@@ -195,11 +195,13 @@ class CandidateRoleLoopTest(device.TeamFixture, fixture.CandidateFixture):
                                max_error=dict(loss=0., grad_norm=0., sample=0.))
         return reply
 
+
+class CandidateRoleLoopTest(CandidateRoleFixture):
     def reply(self, body):
         name = body["tool_choice"]["name"]
-        if name in ("submit_profiler", "submit_planner"):
+        if name == "submit_lead":
             view = json.loads(body["input"][-1]["output"])
-            if name == "submit_profiler" and view.get("task") == "candidate":
+            if view["task"] == "candidate":
                 if self.interrupt:
                     self.interrupt = False
                     raise RuntimeError("Interrupted after candidate read")
@@ -207,9 +209,9 @@ class CandidateRoleLoopTest(device.TeamFixture, fixture.CandidateFixture):
                 doc = view["evidence"]
                 action = "promote" if doc["decision"] == "keep" else "refine"
                 args = dict(fixture.RESULT, recommendation=action if doc["available"] else "insufficient")
-            elif name == "submit_planner" and "refinement" in view:
-                self.views.append(("planner", view))
-                args = dict(developer="comm", strategy="refine", reason="验证缩窄后的窗口", query="mm")
+            elif view["task"] == "plan" and "refinement" in view:
+                self.views.append(("plan", view))
+                args = dict(developer="lead", strategy="refine", reason="验证缩窄后的窗口", query="mm")
             else:
                 return super().reply(body)
             return dict(status="completed", output=[dict(
@@ -220,21 +222,21 @@ class CandidateRoleLoopTest(device.TeamFixture, fixture.CandidateFixture):
         self.proposals = [device.FIRST, device.SECOND]
         self.results["preflight"] = "discard"
         self.assertEqual(self.launch("rounds", "--profile-candidates", "--profile-memory", "--max-rounds", "2"), 0)
-        first, second = [v for role, v in self.views if role == "candidate"]
+        first, second = [v for task, v in self.views if task == "candidate"]
         self.assertEqual(first["changed_layer"], device.FIRST)
         self.assertEqual(second["changed_layer"], device.SECOND)
         self.assertEqual(self.captures, 2)
         status = load(self.root / "rounds" / "summary.json")
         a, b = status["candidate_analyses"]
         self.assertEqual([a["recommendation"], b["recommendation"]], ["refine", "promote"])
-        self.assertEqual([a, b], [v["candidate_diagnosis"] for role, v in self.views if role == "reflection"])
-        self.assertEqual([v["receipt"]["stage"] for role, v in self.views if role == "reflection"],
+        self.assertEqual([a, b], [v["candidate_diagnosis"] for task, v in self.views if task == "reflect"])
+        self.assertEqual([v["receipt"]["stage"] for task, v in self.views if task == "reflect"],
                          ["preflight", "verify"])
-        plan = [v for role, v in self.views if role == "planner"][-1]
+        plan = [v for task, v in self.views if task == "plan"][-1]
         self.assertEqual(plan["candidate_analyses"], [a])
         self.assertEqual(plan["refinement"]["trial_id"], a["trial_id"])
         self.assertNotIn("source", plan["refinement"])
-        author = [v for role, v in self.views if role == "comm"][-1]
+        author = [v for task, v in self.views if task == "propose"][-1]
         self.assertEqual(author["revision_source"], device.FIRST)
         self.assertEqual(author["last_layer"], [])
         self.assertEqual(second["preceding_revision"], a)
@@ -242,14 +244,14 @@ class CandidateRoleLoopTest(device.TeamFixture, fixture.CandidateFixture):
         self.assertEqual(status["best_sha256"], sha(device.SECOND.encode()))
         self.assertEqual((status["measured"], status["promotions"]), (2, 1))
 
-    def test_missing_profile_reaches_profiler_and_reflection(self):
+    def test_missing_profile_reaches_candidate_diagnosis_and_reflection(self):
         self.no_sample = True
         self.results["preflight"] = "discard"
         self.assertEqual(self.launch("missing", "--profile-candidates", "--profile-memory"), 1)
-        candidate, = [v for role, v in self.views if role == "candidate"]
+        candidate, = [v for task, v in self.views if task == "candidate"]
         self.assertFalse(candidate["evidence"]["available"])
         self.assertEqual(candidate["evidence"]["reason"], "profile_failed")
-        reflection, = [v for role, v in self.views if role == "reflection"]
+        reflection, = [v for task, v in self.views if task == "reflect"]
         self.assertEqual(reflection["candidate_diagnosis"]["recommendation"], "insufficient")
         self.assertFalse(reflection["profile_comparison"]["available"])
         self.assertEqual(self.captures, 0)
@@ -268,7 +270,7 @@ class CandidateRoleLoopTest(device.TeamFixture, fixture.CandidateFixture):
         self.assertEqual(self.resume("interrupted"), 1)
         self.assertEqual(list(self.starts), starts)
         self.assertEqual(self.captures, 1)
-        self.assertEqual([r for r, v in self.views][-2:], ["candidate", "reflection"])
+        self.assertEqual([task for task, _ in self.views][-2:], ["candidate", "reflect"])
         note, = load(path / "summary.json")["candidate_analyses"]
         self.assertEqual(note["trial_id"], key)
         npu_transport.rpc.reset_mock()

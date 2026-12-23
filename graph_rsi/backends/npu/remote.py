@@ -44,8 +44,30 @@ def _seal():
             for p in (HERE / "graph_rsi").rglob("*.py")}
 
 
+def _screen_only(binding):
+    flag = binding.get("screen_only", False)
+    if type(flag) is not bool:
+        raise ValueError("Invalid screening deployment flag")
+    return flag
+
+
+def _screen_request(binding, request):
+    """Check before reserving a ticket and again inside the worker's device locks."""
+    screening = _screen_only(binding)
+    if not isinstance(request, dict) or screening != (request.get("stage") == "screen"):
+        raise ValueError("Request stage does not match the deployment")
+    if request.get("mode") == "affinity" and (
+            not screening or request.get("members") != []
+            or not isinstance(request.get("cpu_map"), list)
+            or not isinstance(request.get("source"), str) or request["source"] != request.get("parent_source")
+            or not isinstance(request.get("sha256"), str) or request["sha256"] != request.get("parent_sha256")):
+        raise ValueError("Affinity diagnostics require the unchanged screening parent")
+    return screening
+
+
 def _execute(ticket):
-    from graph_rsi.backends.npu.job import run
+    if (ticket / "result.json").exists():
+        return
     request = load(ticket / "request.json")
     try:
         # Wait without owning NPU locks. A race after readiness still fails
@@ -74,8 +96,10 @@ def _execute(ticket):
                 stack.callback(os.close, fd)
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             state = load(HERE / "binding.json")
+            screening = _screen_request(state, request)
             if state["sources"] != _seal() or _identity() != state["identity"]:
                 raise ValueError("changed experiment")
+
             def checkpoint(measured):
                 # Only a measurement made in the unchanged, locked environment
                 # may be recovered after an interrupted diagnostic capture.
@@ -83,8 +107,23 @@ def _execute(ticket):
                     raise ValueError("changed experiment")
                 save(ticket / "measurement.json", measured)
 
-            result = run(ROOT, RECIPE, request, checkpoint=checkpoint)
-            if state["sources"] != _seal() or _identity() != state["identity"]:
+            if screening:
+                from graph_rsi.backends.npu import screen_worker
+                try:
+                    check()
+                except RuntimeError:
+                    result = dict(decision="blocked", metrics=dict(reason="devices_busy"))
+                else:
+                    decisions = (("diagnostic", "inconclusive") if request.get("mode") == "affinity" else
+                                 ("promising", "screened_out", "inconclusive"))
+                    result = screen_worker.run(ROOT, RECIPE, request)
+                    if result.get("decision") not in decisions or not isinstance(result.get("metrics"), dict):
+                        raise ValueError("Invalid screening receipt")
+            else:
+                from graph_rsi.backends.npu.job import run
+                result = run(ROOT, RECIPE, request, checkpoint=checkpoint)
+            if (state["sources"] != _seal() or _identity() != state["identity"]
+                    or state != load(HERE / "binding.json")):
                 result = dict(decision="blocked", metrics=dict(reason="environment_changed"))
     except BlockingIOError:
         result = dict(decision="blocked", metrics=dict(reason="devices_locked"))
@@ -96,15 +135,20 @@ def _execute(ticket):
 def rpc(data):
     action = data["action"]
     if action == "init":
+        screening = _screen_only(data)
         # Analysis may run while devices are occupied. Every launch still checks
         # npu-smi under the per-device locks, including every ABBA member.
         if not data.get("defer_idle"):
             check()
         binding = dict(identity=_identity(), sources=_seal())
+        if screening:
+            binding["screen_only"] = True
         if (HERE / "binding.json").exists() or binding["sources"] != data["sources"]:
             raise ValueError("The deployment changed")
         save(HERE / "binding.json", binding)
         return binding["identity"]
+    if action not in ("start", "poll") and _screen_only(load(HERE / "binding.json")):
+        raise ValueError("Screening deployments only support screen tickets")
     if action in ("inspect", "analyze", "replay", "window_index"):
         home = HERE
         diagnostic = data.get("candidate_profile", False)
@@ -115,8 +159,10 @@ def rpc(data):
             if not re.fullmatch("[a-f0-9]{32}", data["archive"]):
                 raise ValueError("Invalid profile run")
             home = RECIPE / ("lead-" + data["archive"])
-            if (home.resolve() != home or load(home / "binding.json")["identity"]
-                    != load(HERE / "binding.json")["identity"]):
+            if home.resolve() != home:
+                raise ValueError("Different profiling environment")
+            old = load(home / "binding.json")
+            if _screen_only(old) or old["identity"] != load(HERE / "binding.json")["identity"]:
                 raise ValueError("Different profiling environment")
         root = home / "job"
         if data["stage"] not in ("profile", "profile-pass"):
@@ -165,6 +211,7 @@ def rpc(data):
         raise ValueError("Invalid request id")
     ticket = HERE / "tickets" / data["token"]
     if action == "start":
+        _screen_request(load(HERE / "binding.json"), data["request"])
         ticket.mkdir(parents=True, exist_ok=False)
         save(ticket / "request.json", data["request"])
         with (ticket / "worker.log").open("xb") as log:
@@ -191,7 +238,7 @@ def rpc(data):
             checkpoint = ticket / "measurement.json"
             if checkpoint.is_file() and not checkpoint.is_symlink():
                 state, request = load(HERE / "binding.json"), load(ticket / "request.json")
-                if (request.get("profile_candidate") is True and request["stage"] == "preflight"
+                if (not _screen_only(state) and request.get("profile_candidate") is True and request["stage"] == "preflight"
                         and state["sources"] == _seal() and _identity() == state["identity"]):
                     from graph_rsi.experiment import source
                     digest = request["sha256"]

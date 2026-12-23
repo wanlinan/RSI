@@ -18,10 +18,10 @@ def reply(status, code=None, after=None, category=None, raw=None):
 
 class RateLimitTests(TestCase):
     def setUp(self):
-        self.enterContext(patch.dict("os.environ", {"GRAPH_RSI_PROFILER_API_KEY": "test-private-key"}))
+        self.enterContext(patch.dict("os.environ", {"GRAPH_RSI_LEAD_API_KEY": "test-private-key"}))
         self.connection = self.enterContext(patch.object(client, "_connection")).return_value
         self.sleep = self.enterContext(patch.object(client.time, "sleep"))
-        self.backend = client.Responses("profiler", "example")
+        self.backend = client.Responses("lead", "example")
 
     def test_post_is_single_shot_and_redacted(self):
         self.connection.getresponse.return_value = reply(429, "rate_limit_exceeded", "9")
@@ -87,7 +87,7 @@ class RateLimitTests(TestCase):
         self.sleep.assert_called_once_with(30)
 
     def test_role_tool_calls_are_never_replayed(self):
-        names = ["read_profiler", "submit_profiler"]
+        names = ["read_lead", "submit_lead"]
         tools = [dict(name=k, description=k, inputSchema={}) for k in names]
         rpc = Mock(side_effect=[dict(tools=tools)] + [dict(content=[dict(text="{}")], isError=False)] * 2)
 
@@ -98,7 +98,7 @@ class RateLimitTests(TestCase):
         self.connection.getresponse.side_effect = [model(names[0]), reply(429), model(names[1])]
         usage = dict(responses=0, input_tokens=0, output_tokens=0)
         with patch.object(client, "channel", return_value=nullcontext(rpc)):
-            result = client.turn(self.backend, "profiler", "instructions", [], {}, usage)
+            result = client.turn(self.backend, "lead", "instructions", [], {}, usage)
         self.assertEqual(result["tools"], names)
         self.assertEqual(usage["responses"], 2)
         self.assertEqual(rpc.call_count, 3)

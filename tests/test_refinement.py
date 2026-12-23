@@ -164,12 +164,20 @@ class TestRefinement(TestCase):
                         reasons=["steady_gain"],
                         memory={k: MEMORY for k in names if k.startswith("B")}, max_error=ERROR,
                         cumulative_memory={k: MEMORY for k in names}) for names in refinement.WINDOWS]
-        report = dict(status="rejected", windows=windows, pass_sha256=trial["sha256"], parent_sha256=CONTROL,
+        report = dict(status="rejected", gain=.002, windows=windows, pass_sha256=trial["sha256"], parent_sha256=CONTROL,
                       config_sha256="8" * 64, min_gain=.005, contract=refinement.CONTRACT)
-        self.state["events"].append(dict(trial, stage="verify", id="t04-eeeeeeee", decision="rejected", metrics=report))
+        rejected = dict(trial, stage="verify", id="t04-eeeeeeee", decision="rejected", metrics=report)
+        self.state["events"].append(rejected)
+        self.reflect_misses(rejected)
         self.assertEqual(self.select()["trial_id"], trial["id"])
+        miss, = refinement.performance_misses(self.out, self.persist())
+        self.assertEqual((miss["verification_id"], miss["verified_gain"]), (rejected["id"], .002))
+        report["gain"] = .02
+        self.assertIsNone(self.select())
+        report["gain"] = .002
         windows[1]["memory"]["B4"] = dict(MEMORY, reserved_growth=.08)
         self.assertIsNone(self.select())
+        self.assertEqual(refinement.performance_misses(self.out, self.persist()), [])
         windows.pop()
         self.assertIsNone(self.select())
 
@@ -188,6 +196,61 @@ class TestRefinement(TestCase):
                 self.assertIsNone(refinement.select(self.out, status, self.analyses))
             finally:
                 path.write_bytes(data)
+
+    def reflect_misses(self, *events):
+        notes = [dict(trial_id=e["id"], trigger="等待暴露", mechanism="提前发起", limits="原形状",
+                      claim=f"实验{e['id']}未通过") for e in events]
+        rows = npu_memory.commit(self.memory, self.scope, list(events), notes)
+        self.state["reflected"].update({row["trial_id"]: row["id"] for row in rows})
+
+    def test_unprofiled_observation_never_becomes_a_revision(self):
+        trial = self.candidate()
+        trial["metrics"].pop("candidate_profile")
+        self.reflect_misses(trial)
+        # Missing required evidence is not equivalent to profiling being disabled.
+        self.assertEqual(refinement.performance_misses(self.out, self.persist()), [])
+        save(self.out / "mission.json", dict(self.mission, profile_candidates=False))
+        item, = refinement.performance_misses(self.out, self.persist())
+        self.assertFalse(item["profiled"])
+        self.assertNotIn("source", item)
+        self.assertIsNone(self.select())
+
+    def test_historical_misses_keep_the_original_threshold_and_exclude_source(self):
+        near, slower = self.candidate(.004), self.candidate(-.001)
+        self.reflect_misses(near, slower)
+        self.state.update(closed=True, stop_reason="trials")
+        self.persist()
+        current = self.root / "current"
+        spec = dict(self.mission, device=dict(self.device, run="c" * 32),
+                    continuous=dict(self.mission["continuous"], min_gain=.003))
+        self.init(current, spec)
+        status = self.persist(current, self.initial)
+        misses = refinement.performance_misses(current, status)
+        self.assertCountEqual([(m["trial_id"], m["preflight_gain"], m["min_gain"]) for m in misses],
+                              [(near["id"], .004, .005), (slower["id"], -.001, .005)])
+        self.assertTrue(all(m["parent"] == CONTROL and m["failed_at"] == "preflight" for m in misses))
+        for item in misses:
+            self.assertNotIn("source", item)
+        self.assertNotIn("def rewrite", str(misses))
+        self.assertEqual((status["best_sha256"], status["min_gain"]), (CONTROL, .003))
+        self.initial["events"][1]["metrics"]["audit"] = [dict(before="4" * 64, after="8" * 64)] * 8
+        self.assertEqual(refinement.performance_misses(current, self.persist(current, self.initial)), [])
+
+    def test_combination_evidence_requires_a_reflected_performance_miss_and_review(self):
+        good = self.candidate()
+        unsafe = []
+        for reason in ("numerical_mismatch", "memory_limit", "no_effect"):
+            trial = self.candidate()
+            trial["metrics"]["reason"] = reason
+            if reason == "numerical_mismatch":
+                trial["decision"] = "failed"
+            unsafe.append(trial)
+        self.reflect_misses(good, *unsafe)
+        self.candidate()  # Valid preflight, no reflection.
+        status = self.persist()
+        self.assertEqual([m["trial_id"] for m in refinement.performance_misses(self.out, status)], [good["id"]])
+        (self.out / "api-run/sessions/reviewer/0003.json").unlink()
+        self.assertEqual(refinement.performance_misses(self.out, status), [])
 
     def test_seed_is_read_only_and_requires_receipts_and_scope(self):
         trial = self.candidate()

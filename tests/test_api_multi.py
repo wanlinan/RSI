@@ -38,7 +38,7 @@ class Boundaries(TestCase):
 
     def test_model_keys_do_not_reach_ssh(self):
         spec = dict(recipe="/example", host="example", container="test", devices="0,1,2,3,4,5,6,7", run="e"*32)
-        env = dict(OPENAI_API_KEY="secret", GRAPH_RSI_COMM_API_KEY="secret", PATH="test")
+        env = dict(OPENAI_API_KEY="secret", GRAPH_RSI_LEAD_API_KEY="secret", PATH="test")
         with patch("os.environ", env), patch("subprocess.run") as launch:
             launch.return_value.returncode = 0
             npu_transport._ssh("true", b"{}", spec=spec)
@@ -63,15 +63,15 @@ class Boundaries(TestCase):
         with patch.object(runner, "turn") as turn:
             team.deadline = 0
             with self.assertRaises(client.BudgetExpired):
-                team.ask("graph", 1, {})
+                team.ask("reviewer", 1, {})
             turn.assert_not_called()
             team.deadline = float("inf")
             with patch.object(runner, "seconds_left", side_effect=[1, client.BudgetExpired()]), \
                     self.assertRaises(client.BudgetExpired):
-                team.ask("graph", 2, {})
+                team.ask("reviewer", 2, {})
             turn.assert_called_once()
-        self.assertEqual(team.sessions["graph"]["history"], [])
-        self.assertEqual(load(self.root / "sessions/graph/session.json")["turns"], 0)
+        self.assertEqual(team.sessions["reviewer"]["history"], [])
+        self.assertEqual(load(self.root / "sessions/reviewer/session.json")["turns"], 0)
 
     def test_codex_turn_isolated_and_local_tools_blocked(self):
         events = [dict(type="turn.completed", usage=dict(input_tokens=10, output_tokens=3))]
@@ -79,18 +79,18 @@ class Boundaries(TestCase):
         def run(argv, **kw):
             self.assertIn("--ephemeral", argv)
             self.assertNotIn("OPENAI_API_KEY", kw["env"])
-            self.assertNotIn("GRAPH_RSI_GRAPH_API_KEY", kw["env"])
+            self.assertNotIn("GRAPH_RSI_REVIEWER_API_KEY", kw["env"])
             self.assertIn(b"own_history", kw["input"])
-            Path(argv[argv.index("--output-last-message")+1]).write_bytes(b'{"action":"stop"}')
+            Path(argv[argv.index("--output-last-message")+1]).write_bytes(b'{"verdict":"reject","reason":"unverified"}')
             return SimpleNamespace(returncode=0, stdout=b"\n".join(json.dumps(t).encode() for t in events))
 
-        env = dict(OPENAI_API_KEY="fake", GRAPH_RSI_GRAPH_API_KEY="fake")
+        env = dict(OPENAI_API_KEY="fake", GRAPH_RSI_REVIEWER_API_KEY="fake")
         with patch.object(codex_backend.shutil, "which", return_value="codex"), \
                 patch("os.environ", {**os.environ, **env}), patch("subprocess.run", side_effect=run):
-            backend = codex_backend.Codex("graph", None)
+            backend = codex_backend.Codex("reviewer", None)
             usage = dict(responses=0, input_tokens=0, output_tokens=0)
             tool = dict(description="submit", inputSchema={})
-            self.assertEqual(backend.decide("skill", [], "{}", tool, usage), {"action": "stop"})
+            self.assertEqual(backend.decide("skill", [], "{}", tool, usage), {"verdict": "reject", "reason": "unverified"})
             self.assertEqual(usage["input_tokens"], 10)
             events.insert(0, dict(type="item.started", item={"type": "command_execution"}))
             with self.assertRaises(RuntimeError):
@@ -105,7 +105,8 @@ class Boundaries(TestCase):
         self.http.return_value.request.assert_called_once()
 
     def test_each_role_has_separate_instructions_and_private_tools(self):
-        self.assertEqual(len({runner.instructions(role) for role in ROLES}), len(ROLES))
+        self.assertEqual(ROLES, ("lead", "reviewer"))
+        self.assertEqual(len({runner.instructions(role) for role in ROLES}), 2)
         with client.channel("reviewer", {"mode": "npu"}) as rpc:
             self.assertEqual([tool["name"] for tool in rpc("tools/list")["tools"]],
                              ["read_reviewer", "submit_reviewer"])
@@ -115,8 +116,8 @@ class Boundaries(TestCase):
 
             valid = dict(verdict="approve", reason="核对依赖")
             denied("submit_reviewer", **valid)
-            denied("read_graph")
-            denied("read_reviewer", role="planner")
+            denied("read_lead")
+            denied("read_reviewer", role="lead")
             denied("trial")
             self.assertFalse(rpc("tools/call", name="read_reviewer", arguments={})["isError"])
             denied("read_reviewer")

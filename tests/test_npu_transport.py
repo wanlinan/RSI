@@ -135,7 +135,8 @@ class DeploymentLayoutTest(TestCase):
                     target.parent.mkdir(exist_ok=True, parents=True)
                     target.write_bytes(data)
             self.assertEqual(observed, expected)
-            for name in ("remote", "job", "worker", "pass_worker", "compare_worker", "experiment", "verify"):
+            for name in ("remote", "job", "worker", "pass_worker", "compare_worker", "experiment", "verify",
+                         "screen_worker", "affinity_worker", "paired_preflight"):
                 self.assertIn(f"graph_rsi/backends/npu/{name}.py", observed)
             if sys.platform == "win32":
                 # Linux-only import. A read-only poll never locks or starts devices.
@@ -145,7 +146,7 @@ import json, sys
 from graph_rsi.backends.npu import remote, job, worker, experiment, verify
 from graph_rsi.experiment import judge
 assert "graph_rsi.main" not in sys.modules
-from graph_rsi.backends.npu import pass_worker, compare_worker
+from graph_rsi.backends.npu import pass_worker, compare_worker, screen_worker, affinity_worker, paired_preflight
 print(json.dumps(remote._seal()))
 """)
             self.assertEqual(json.loads(seal), expected)

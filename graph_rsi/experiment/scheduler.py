@@ -10,12 +10,15 @@ from graph_rsi.experiment.records import load, save
 from graph_rsi.tools.graph.chain import pack, unpack
 
 
+DEFAULT_MIN_GAIN = 0.003
+
+
 def options(args):
     def setting(value, default):
         return default if value is None else value
     patience = setting(args.patience, 10)
     directions = setting(args.direction_limit, 3)
-    minimum = setting(args.min_gain, 0.005)
+    minimum = setting(args.min_gain, DEFAULT_MIN_GAIN)
     if not 0 < minimum < 1 or not 1 <= patience <= 100 or not 1 <= directions <= 100:
         raise ValueError("增益在 0 和 1 之间，耐心和方向上限为 1 到 100")
     return dict(min_gain=minimum, patience=patience, direction_limit=directions)
@@ -177,7 +180,22 @@ def proposal(out, state, args, current, key):
         if not all(isinstance(args[k], str) and 0 < len(args[k].strip()) <= 1200 for k in FIELDS):
             raise ValueError("Explain observation, mechanism and falsifier")
         hypothesis = {k: args[k] for k in FIELDS}
-        if "overlap_anchor" in args or "overlap_purpose" in args:
+        if "operator_anchor" in args:
+            import ast
+            from graph_rsi.tools.graph.comm_pass import request
+            from graph_rsi.tools.graph import window_index
+            anchor = args["operator_anchor"]
+            if (current.get("autonomous") or not current.get("candidate_analysis")
+                    or "overlap_anchor" in args or "overlap_purpose" in args
+                    or not isinstance(anchor, str) or not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]{0,99}", anchor)
+                    or request(ast.parse(args["source"].removeprefix("\ufeff")))):
+                raise ValueError("Invalid operator anchor")
+            index = window_index.fetch(out, current)
+            if not index or not window_index.operator_window(index, anchor):
+                raise ValueError("Operator is not in the current parent")
+            hypothesis.update(operator_anchor=anchor, reference_id=current["analysis_id"],
+                              index_sha256=current["window_sha256"])
+        elif "overlap_anchor" in args or "overlap_purpose" in args:
             anchor, purpose = args.get("overlap_anchor"), args.get("overlap_purpose")
             if (not current.get("candidate_analysis") or purpose not in ("improve", "probe")
                     or not isinstance(anchor, str) or not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]{0,99}", anchor)):

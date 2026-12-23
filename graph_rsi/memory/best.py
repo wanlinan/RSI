@@ -30,7 +30,7 @@ def _file(memory, scope):
 
 
 def _validate(scope, chain, event, parent):
-    from graph_rsi.backends.npu.verify import WINDOWS
+    from graph_rsi.backends.npu.verify import WINDOWS, valid_timing
     _require(isinstance(chain, list) and chain and all(isinstance(s, str) for s in chain))
     _require((source.sha(pack(chain[:-1])) if len(chain) > 1 else "") == parent)
     digest = source.sha(pack(chain))
@@ -45,12 +45,11 @@ def _validate(scope, chain, event, parent):
                  and re.fullmatch("[a-f0-9]{64}", data["config_sha256"])
                  and len(windows) == len(WINDOWS) and data["gain"] == min(w["gain"] for w in windows)
                  and all(tuple(w["runs"]) == expected and w["accepted"] is True and not w["reasons"]
-                         and w["total_gain"] > 0 and 0 <= data["gate"] < w["gain"] < 1
+                         and 0 <= data["gate"] < w["gain"] < 1
                          for w, expected in zip(windows, WINDOWS)))
+        _require(valid_timing(data))
         if "parent_sha256" in data:
             _require(0 <= data["min_gain"] <= data["gate"])
-            for key in ("cumulative_gain", "cumulative_total_gain"):
-                _require(0 < data[key] == min(w[key] for w in windows))
         else:
             _require(data["gate"] >= 0.02)
     except (KeyError, TypeError, AttributeError) as exc:

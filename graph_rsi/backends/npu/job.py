@@ -129,7 +129,7 @@ def _measure(root, stage, config, digest, *, parent, min_gain, restore=False):
     if candidate:
         experiment.check_pass(rows, digest)
         control = experiment.records(root / "baseline", config)
-    metrics = experiment.compare(rows, control)
+    metrics = experiment.compare(rows, control, continuous=not restore)
     audits = [row["audit"]["python"] if candidate else row["audit"] for row in rows]
     hits = [audit["hits"][0] if candidate else 0 for audit in audits]
     prints = [{k: a[k] for k in ("before", "after")} for a in audits]
@@ -152,7 +152,7 @@ def _measure(root, stage, config, digest, *, parent, min_gain, restore=False):
             return _reply("failed", reason="graph_mismatch")
         # Original is the lifetime memory and numerical reference. Comparing
         # only to the latest parent would allow small changes to compound.
-        incremental = experiment.compare(rows, incumbent)
+        incremental = experiment.compare(rows, incumbent, continuous=True)
         metrics.update(gain=incremental["gain"], parent_memory=incremental["memory"],
                        parent_max_error=incremental["max_error"])
     metrics["pressure"] = pressure(rows, control, incumbent)

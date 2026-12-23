@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from graph_rsi.backends.npu import ascend, job
 from graph_rsi.experiment.records import load, save
+from graph_rsi.experiment.scheduler import DEFAULT_MIN_GAIN
 from graph_rsi.tools.graph.chain import pack
 from graph_rsi.experiment.contract import baseline
 
@@ -109,6 +110,43 @@ class ContinuousJobTest(TestCase):
 
     def restore(self):
         self.assertEqual(self.submit("preflight", self.parent, restore=True)["decision"], "keep")
+
+    def test_small_gain_still_has_to_beat_both_control_windows(self):
+        self.restore()
+        self.times[self.child_digest] = 89.64
+        result = self.submit("preflight", self.child, self.digest, min_gain=DEFAULT_MIN_GAIN)
+        self.assertEqual(result["decision"], "keep")
+        self.assertAlmostEqual(result["metrics"]["gain"], .004)
+        result = self.submit("verify", self.child, self.digest, min_gain=DEFAULT_MIN_GAIN)
+        self.assertEqual(result["decision"], "accepted")
+        self.assertAlmostEqual(result["metrics"]["gain"], .004)
+        root = self.root / "comparisons" / self.child_digest
+        # Only one rank in the second window fluctuates. The shared gate must rise.
+        path = root / "A4/rank-7.json"
+        rank = load(path)
+        for step in rank["steps"]:
+            step["ms"] = 90.45
+        save(path, rank)
+        report = job.verify.verify(root, self.root / "passes" / (self.child_digest + ".py"),
+                                   parent_sha256=self.digest, min_gain=DEFAULT_MIN_GAIN)
+        self.assertEqual(report["status"], "rejected")
+        self.assertAlmostEqual(report["gate"], .005)
+        self.assertEqual(report["windows"][0]["reasons"], ["steady_gain"])
+
+    def test_explicit_higher_threshold_still_controls_preflight(self):
+        self.restore()
+        self.times[self.child_digest] = 89.64
+        result = self.submit("preflight", self.child, self.digest, min_gain=.005)
+        self.assertAlmostEqual(result["metrics"]["gain"], .004)
+        self.assertEqual(result["decision"], "discard")
+        self.assertEqual(result["metrics"]["reason"], "insufficient_gain")
+
+    def test_preflight_requires_strictly_more_than_default_gain(self):
+        self.times[self.digest] = 99.7
+        result = self.submit("preflight", self.parent, min_gain=DEFAULT_MIN_GAIN)
+        self.assertAlmostEqual(result["metrics"]["gain"], .003)
+        self.assertEqual(result["decision"], "discard")
+        self.assertEqual(result["metrics"]["reason"], "insufficient_gain")
 
     def test_lifetime_and_parent_gains_and_independent_profiles(self):
         self.restore()

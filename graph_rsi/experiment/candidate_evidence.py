@@ -250,10 +250,13 @@ def build(tools, state, trial_id, pair):
     steps = cross["steps"]
     gaps = view["gaps"]
     hypothesis = trial.get("hypothesis", {})
-    if hypothesis.get("overlap_anchor"):
+    if hypothesis.get("overlap_anchor") or hypothesis.get("operator_anchor"):
         if (hypothesis.get("reference_id") != ref or not hypothesis.get("index_sha256")
                 or hypothesis["index_sha256"] != state.get("window_sha256", {}).get(ref)):
-            raise ValueError("Changed overlap target binding")
+            raise ValueError("Changed target binding")
+    if hypothesis.get("operator_anchor"):
+        view["operator_anchor"] = hypothesis["operator_anchor"]
+    if hypothesis.get("overlap_anchor"):
         from graph_rsi.tools.graph import overlap
         view["target_comparison"] = overlap.compare(before, after, hypothesis, steps)
         if not view["target_comparison"]["available"]:

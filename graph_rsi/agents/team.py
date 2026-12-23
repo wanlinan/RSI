@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
+import json
 from pathlib import Path
 import time
 from uuid import uuid4
@@ -9,27 +10,37 @@ from uuid import uuid4
 from graph_rsi.experiment.records import save
 from graph_rsi.agents.client import Responses, seconds_left, turn, until
 from graph_rsi.agents.codex_backend import Codex
-from graph_rsi.agents.server import DEVELOPERS, ROLES
+from graph_rsi.agents.server import ROLES
 
 
 def instructions(role):
+    if role not in ROLES:
+        raise ValueError("未知角色")
     folder = Path(__file__).parent / "skills" / "npu"
-    text = (folder / f"{role}.md").read_text(encoding="utf8")
-    if role in DEVELOPERS:
-        shared = (folder / "developer.md").read_text(encoding="utf8")
-        text += "\n" + shared.replace("{role}", role)
-    return text
+    return (folder / f"{role}.md").read_text(encoding="utf8")
 
 
 class Team:
     def __init__(self, args):
         self.directory = args.out / "sessions"
         self.sessions = {}
-        self.deadline = time.monotonic() + args.budget_s
+        self.direct_research = False
+        self.live = None
+        self.source_reads = []
+        self.profile_id = None
+        self.observations = []
+        self.accuracy = None
+        if getattr(args, "investigate_accuracy", False):
+            from graph_rsi.agents.accuracy import Accuracy
+            self.accuracy = Accuracy(args)
+        self.deadline = time.monotonic() + (getattr(args, "budget_s", None) or 43200)
         backend_type = {"openai": Responses, "codex": Codex}[args.backend]
         for role in ROLES:
             skill = instructions(role)
             backend = backend_type(role, args.model)
+            if role == "lead" and args.backend == "codex":
+                backend.campaign = args.out.resolve().parent
+                self.direct_research = hasattr(backend, "decide")
             self.sessions[role] = dict(
                 backend=backend, instructions=skill, history=[],
                 log=dict(role=role, session_id=uuid4().hex, model=backend.model,
@@ -47,14 +58,37 @@ class Team:
         session = self.sessions[role]
         log = session["log"]
         folder = self.directory / role
+        if self.direct_research and view.get("mode") == "npu":
+            if self.profile_id != view.get("profile_id"):
+                self.profile_id = view.get("profile_id")
+                self.observations.clear()
+            if self.observations:
+                view = dict(view, prof_queries=list(self.observations))
         try:
             with until(self.deadline):
                 seconds_left()
-                data = turn(session["backend"], role, session["instructions"], session["history"], view, log)
+                if self.live is not None and role == "lead":
+                    data = self.live.exchange(view)
+                else:
+                    data = turn(session["backend"], role, session["instructions"], session["history"], view, log)
                 seconds_left()
             session["history"] = [*session["history"][-2:], data["result"]]
+            if self.direct_research and role == "lead" and view.get("mode") == "npu":
+                queries = data.get("queries", []) if self.live is not None else session["backend"].queries
+                data["queries"] = queries
+                if "research_catalog" in view or (self.live and view.get("task") == "submit_pass" and view["autonomous"]):
+                    self.source_reads = (list(self.live.reads) if self.live else
+                                         [q["result"] for q in queries if q["tool"] == "hp_source"])
+                    view = dict(view, research_history=self.source_reads)
+                # Only tool evidence crosses the session boundary, never private conversation history.
+                for query in queries:
+                    if query["tool"].startswith("prof_") or query["tool"] == "wait_chain":
+                        row = dict(query, trial_id=view.get("trial_id"))
+                        if len(json.dumps(row, ensure_ascii=False).encode()) <= 16384:
+                            self.observations = [*self.observations[-3:], row]
             log["turns"] += 1
-            save(folder / f"{index:04}.json", dict(session_id=log["session_id"], view=view, **data))
+            prefix = "accuracy-" if role == "lead" and view.get("mode") == "accuracy" else ""
+            save(folder / f"{prefix}{index:04}.json", dict(session_id=log["session_id"], view=view, **data))
             return data["result"]
         finally:
             save(folder / "session.json", log)
