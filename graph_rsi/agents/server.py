@@ -53,6 +53,13 @@ def device_catalog(role, view):
                 hint += "算子改写选 graph 并绑定计算节点，通信调度选 comm 并绑定发起节点，显存选 memory。"
         if view.get("refinement"):
             fields["strategy"] = _choice(["refine", "new"])
+        if "parallel_strategies" in view:
+            options = list(view["parallel_strategies"]["choices"])
+            fields["strategy_group"] = _choice([*options, "custom", "operator", "stop"])
+            fields["member_names"] = STR
+            hint += ("从 parallel_strategies.choices 选整组，query 填该组的主发起名。"
+                     "自定义多点用 custom，member_names 用英文逗号分隔所有发起名，至少两处并包含 query。"
+                     "独立计算改写用 operator，停止用 stop。除 custom 外 member_names 填 -。")
     elif task == "research":
         options = ("query", "ready") if view.get("can_finish") else ("query",)
         fields = dict(action=_choice(options), requests=STR)

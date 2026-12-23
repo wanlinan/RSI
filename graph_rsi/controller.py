@@ -8,7 +8,7 @@ from graph_rsi.tools.graph import chain as npu_chain
 from graph_rsi.experiment import profiling as prof_lead
 from graph_rsi.experiment.contract import DSV41_PARALLELISM
 from graph_rsi.memory import experience as npu_memory
-from graph_rsi.tools.graph import window_index
+from graph_rsi.tools.graph import parallel_strategy, window_index
 from graph_rsi.experiment.source import sha
 from graph_rsi.experiment.records import load, save
 from graph_rsi.tools import research
@@ -43,10 +43,13 @@ class Controller:
         self.measured_goal = False
         self.graph_pages = {}
         self.replayed = {}
+        self.strategy_runs = []
         self.sample_cache = {}
         self.prior_rejections = []
         if hasattr(tools, "out"):
             summaries = sorted(tools.out.glob("api-*/summary.json"), key=lambda p: p.stat().st_mtime)
+            for path in summaries:
+                self.strategy_runs.extend(load(path).get("strategy_runs", []))
             for path in summaries[-2:]:
                 previous = load(path)
                 self.prior_rejections.extend(previous.get("rejections", [])[-3:])
@@ -341,6 +344,16 @@ class Controller:
         self.measured_goal = bool(status.get("measured_left"))
         history = status["history"]
         evidence, index, reference = self.planning_evidence(status)
+        if action == "trial" and index and evidence.get("overlap_goal"):
+            menu, bindings = parallel_strategy.catalog(index, self.autonomous)
+            if bindings or menu["ep"]["groups"] or menu["fsdp"]["total"] > 1:
+                evidence["parallel_strategies"] = menu
+                evidence["previous_strategies"] = [
+                    dict(group=r["group"], direction=r["direction"], count=len(r["positions"]))
+                    for r in self.strategy_runs if r["parent"] == status["analysis_parent"]]
+                tried = {r["group"] for r in evidence["previous_strategies"]}
+                preferred = ["grad_ready_256_1", "fsdp_grad_early", "ep_chunk_overlap"]
+                menu["untried_priority"] = [k for k in preferred if k in bindings and k not in tried]
         plan = self.ask("lead", task="plan", **evidence)
         if plan["developer"] == "stop":
             if self.measured_goal and len(self.refusals) < 4:
@@ -350,6 +363,14 @@ class Controller:
         if revising:
             evidence["revision_source"] = reference["source"]
         query = plan["query"][:100]
+        group = None
+        if "parallel_strategies" in evidence:
+            try:
+                group = parallel_strategy.select(index, menu, bindings, plan)
+            except ValueError as exc:
+                return self.reject(str(exc))
+            if group:
+                evidence["joint_strategy"] = group
         if index:
             region = window_index.neighborhood(index, query, any_node=self.autonomous)
             if not region and not self.autonomous and plan.get("focus") in ("graph", "memory"):
@@ -399,11 +420,15 @@ class Controller:
         if not re.fullmatch("[a-z][a-z0-9_]{1,47}", author["direction"]):
             return self.reject("direction 需为小写英文开头的 2 至 48 位小写英文、数字或下划线", digest)
         try:
+            if group:
+                parallel_strategy.check_source(group, author)
+            elif "parallel_strategies" in evidence and author["kind"] != "rewrite":
+                raise ValueError("单算子路径不接受通信调度，请选择整组通信目标")
             if self.autonomous:
                 research.check_layer(source.encode())
                 research.origin(author, evidence["research_history"], self.revision)
             chain = sha(npu_chain.pack([*layers, source]))
-        except ValueError as exc:
+        except (ValueError, SyntaxError) as exc:
             return self.reject(str(exc)[:300], digest)
         if any(row["sha256"] == chain for row in history):
             return self.reject("本父版上已实测过相同源码", digest)
@@ -449,6 +474,10 @@ class Controller:
                 if replay.get("valid") is not True or replay.get("available") is not True:
                     return self.reject(dict(reason=replay.get("reason"), query=query, direction=author["direction"],
                                         mechanism=author["mechanism"], examples=replay.get("examples", [])[:2]), digest)
+                if evidence.get("joint_strategy"):
+                    mismatch = parallel_strategy.check_hits(evidence["joint_strategy"], replay)
+                    if mismatch:
+                        return self.reject(mismatch, digest)
                 if self.call("inspect", {})["next_action"] == "finish":
                     return None
                 if self.autonomous and not evidence.get("exact_window", {}).get("site"):
@@ -480,6 +509,12 @@ class Controller:
             if revision_of is not None:
                 fields["revision_of"] = revision_of
             self.call("trial", dict(**ctx, mode="new", **fields))
+            if evidence.get("joint_strategy"):
+                group = evidence["joint_strategy"]
+                run = dict(parent=status["analysis_parent"], chain=chain, direction=author["direction"],
+                           group=group["id"], anchor=query, positions=group["positions"], targets=group["targets"])
+                self.log.setdefault("strategy_runs", []).append(run)
+                self.strategy_runs.append(run)
             if replay_key:
                 self.replayed[replay_key] = author["direction"]
                 self.log.setdefault("replayed", {})[replay_key] = author["direction"]
@@ -494,6 +529,9 @@ class Controller:
         pressure = self.call("inspect_trial_pressure", dict(trial_id=key))
         proposal = self.call("inspect", dict(view="source", trial_id=pressure["trial_id"]))
         evidence = dict(receipt=event, pressure=_sample(pressure), hypothesis=proposal["hypothesis"])
+        previous = next((r for r in reversed(self.strategy_runs) if r["chain"] == event.get("sha256")), None)
+        if previous:
+            evidence["strategy_replay"] = previous
         if status.get("candidate_analysis"):
             evidence["candidate_diagnosis"] = self.call("inspect_candidate_diagnosis",
                                                        dict(trial_id=pressure["trial_id"]))

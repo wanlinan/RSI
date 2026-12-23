@@ -9,6 +9,8 @@ description: 用 Codex 分析 HyperParallel graph_trainer 的静态图训练性�
 
 ## 选择实验
 
+DSV4.1 双 Agent 持续优化按并行策略组织实验。先检查当前最优版的算子异常和经验，再优先评估 FSDP 梯度归约提前和 EP 分块通算掩盖。一次提交一层，可覆盖多层、多处发起。按[持续模式](references/continuous.md)核对整组预期命中与逐卡验证，保留原验收和经验继承。
+
 - 新建 DSV4.1 八卡持续优化任务时，优先使用[双角色流程](../../../docs/graph-rsi-autonomous.md)的 `api-multi --backend codex --executor local --autonomous-pass`。主 Agent 直接查 Prof、FX 和训练源码，写 Pass 并复盘，独立 Reviewer 审查。复用兼容的经验库、设备标识与历史任务父目录。原任务用同一入口和原目录续跑。
 
 - 已有 Ascend prof、通信计算重叠或跨卡分析使用 [ascend-prof-analysis](../ascend-prof-analysis/SKILL.md)。在持续模式加 `--profile-run <已归档持续任务>` 从历史采样开始。只看新采样时用 `--analyze-prof`。已连接 MCP 时按 next_action 先完成诊断与回放。

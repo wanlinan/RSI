@@ -6,7 +6,9 @@
 
 inspect 返回 measured_left 时，以剩余有效初筛数跟踪进度。采样、恢复、失败、无实际改图和复测不能充当优化轮次。按 next_action 完成末轮复测及反思，任何停止条件都要遵守。每轮规划前用 inspect_experience 检索已验证经验和负例，实测后用 inspect_trial_pressure 核对逐卡双基线。
 
-先检查当前最优 Pass 上的单算子。用 inspect_kernel_hardware 的 operator_signals 找重复小核和跨卡耗时差异，再对照原始记录、形状和 FX 依赖。没有可行动的异常时，结合 inspect_wait_causes 和 inspect_communication_windows 分析实际启用的并行维度。沿最慢卡追踪最后写入、通信发起、等待和首读，检查输入就绪后能否提前下发，或在等待前穿插独立计算。对 EP 检查按 chunk 流水分发、专家计算和合并是否可行，先确认各卡收发顺序、空分片、逆置、反向和缓冲区生命周期。不能保证时记录证据缺口。
+先检查当前最优 Pass 上的单算子。用 inspect_kernel_hardware 的 operator_signals 找重复小核和跨卡耗时差异，再对照原始记录、形状和 FX 依赖。没有可行动的异常时，结合 inspect_wait_causes 和 inspect_communication_windows 分析实际启用的并行维度。沿最慢卡追踪最后写入、通信发起、等待和首读。
+
+按一条完整并行策略验证多处窗口。双 Agent 用 parallel_strategies 选组，query 是一处主锚点，joint_strategy 绑定全部发起名和原始位置。优先验证 FSDP 独占梯度准备链与 ReduceScatter 整组提前，再检查 EP 的 token 分块能否在分发、专家计算、合并间形成流水。检查反向、逆置、逐组收发、尾块、空块及缓冲区生命周期。普通调度不能增减通信。需要新协议时记录缺口，权重预取与 token 分块分别归因。若有互补证据，可跨层联合预取或组合多个并行维度。审查与回放必须覆盖所有声明成员，不得遗漏或额外改动。经验记录写明实际命中、收益和回退原因。
 
 启用 `--profile-candidates` 后，双 Agent 任务若返回 diagnose_candidate，先按 ascend-prof-analysis 的候选步骤处理 candidate_due。结合未采样计时与独立采样分别判断收益和机制。只有同父版、数值和内存均合格且有有效采样的落选候选可以作修订参考。修订时保留已验收前缀，将修改后的末层重新提交，记录 revision_of，禁止把落选层作为新父版。在 reflect 用 compare_candidate_profiles(trial_id=...) 获取本轮与真实父版的共同卡步差值。若存在数据缺口，记录 reason。无独立诊断不能推断重叠率变化。切换父版后重查当前图和通信窗口，原有测量不得替代新采样。
 
