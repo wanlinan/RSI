@@ -289,8 +289,16 @@ class ContinuousToolsTest(TestCase):
         self.finish("restore_failed")
         self.assertEqual(npu_bank.load_best(self.memory, self.scope)["chain"], [FIRST])
 
-    def test_resume_verification_without_duplicate_launch(self):
+    def test_default_min_gain_reaches_preflight_and_verification(self):
         self.ready()
+        result = self.confirm(FIRST)
+        self.assertEqual(result["min_gain"], .003)
+        requests = [r for r in self.starts.values() if r["stage"] in ("preflight", "verify")]
+        self.assertEqual([r["min_gain"] for r in requests], [.003, .003])
+        self.assertEqual(result["target_speedup"], 1.02)
+
+    def test_resume_verification_without_duplicate_launch(self):
+        self.ready("--min-gain", "0.005")
         trial = self.trial(FIRST)
         with patch.object(npu_transport, "rpc", side_effect=lambda device, action, **kw:
                           self.rpc(device, action, **kw) if action == "start" else {"pending": True}), \
@@ -299,6 +307,7 @@ class ContinuousToolsTest(TestCase):
         self.assertEqual(pending["next_action"], "wait")
         args = self.parser.parse_args(["lead", "--resume", "--trust-python", "--out", str(self.out)])
         self.tools = npu_lead.DeviceTools(lead.prepare(args)[0])
+        self.assertEqual(self.call("inspect")["min_gain"], .005)
         self.assertEqual(self.call("wait")["next_action"], "reflect")
         self.assertEqual([v["stage"] for v in self.starts.values()].count("verify"), 1)
         self.reflect()

@@ -13,7 +13,7 @@ VIEWS = dict(target_overlap="Per-family FSDP exposure, sites, wait and transfer 
              step_breakdown="Step trace timings, microseconds",
              communication="Communication vs compute unions, per-step and HCCL breakdown",
              timeline="Idle gaps and longest exposed intervals with neighbors",
-             kernel_hardware="Hot shapes, durations and observed hardware counters",
+             kernel_hardware="Hot shapes, durations, observed hardware counters and per-rank operator signals",
              rank_imbalance="Aligned per-rank step durations or an explicit evidence gap",
              fx_dependency="FSDP enqueue, wait, first consumer and movable windows",
              critical_path="FX unit-weight dependency proxy, not elapsed time",
@@ -249,13 +249,15 @@ def _windows(tools, state, entry, report, query):
         raise ValueError("Missing previously indexed graph")
     result = dict(available=True, analysis_id=key, nodes=len(index["rows"]), sites=len(index["sites"]),
                   groups=index["summary"][:64], total_groups=len(index["summary"]),
+                  collective_windows=window_index.collective_windows(index),
                   capabilities=index["capabilities"])
     from graph_rsi.tools.graph import opportunities
     from graph_rsi.tools import research
     free = tools.spec.get("autonomous", False)
     result["overlap_opportunities"] = research.overview(index) if free else opportunities.build(index)
     if query:
-        result["window"] = window_index.neighborhood(index, query, any_node=free)
+        result["window"] = (window_index.neighborhood(index, query, any_node=free)
+                            or window_index.operator_window(index, query))
     return result
 
 

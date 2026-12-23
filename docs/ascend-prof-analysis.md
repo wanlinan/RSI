@@ -142,7 +142,7 @@ python -m graph_rsi.prof_analysis "$PROFILE" --compare "$REFERENCE"
 python -m graph_rsi lead --npu "$NPU_HOST" --container "$NPU_CONTAINER" \
   --devices "$NPU_DEVICES" --recipe "$NPU_RECIPE" --continuous \
   --memory runs/device-memory --profile-run runs/previous --out runs/next \
-  --trust-python --min-gain 0.005 --target-speedup 1.03 --max-trials 4 \
+  --trust-python --min-gain 0.003 --target-speedup 1.03 --max-trials 4 \
   --patience 4 --direction-limit 3 --wait-devices-s 2700 --budget-s 7200
 ```
 

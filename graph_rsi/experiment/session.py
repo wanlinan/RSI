@@ -113,6 +113,7 @@ def _continuous_tools():
     schema["properties"]["mode"]["enum"] = ["new"]
     schema["properties"]["direction"] = STR
     schema["properties"]["overlap_anchor"] = STR
+    schema["properties"]["operator_anchor"] = STR
     schema["properties"]["overlap_purpose"] = STR
     schema["required"].extend(["direction", "source"])
     by_name["trial"]["description"] = "Append ONE new layer to current best. Stable direction label [a-z][a-z0-9_]{1,47}."

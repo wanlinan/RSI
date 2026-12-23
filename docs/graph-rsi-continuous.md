@@ -65,7 +65,7 @@ python -m graph_rsi lead --continuous \
   --devices "$NPU_DEVICES" --recipe "$NPU_RECIPE" --trust-python \
   --memory runs/device-memory --inherit-run runs/device-first \
   --out runs/continuous-01 --target-speedup 1.03 \
-  --budget-s 3600 --max-trials 4 --patience 4 --direction-limit 3 --min-gain 0.005
+  --budget-s 3600 --max-trials 4 --patience 4 --direction-limit 3 --min-gain 0.003
 ```
 
 - **冷启动**　没有历史记录时，使用空的经验目录，省略 `--inherit-run`。第一次以原图作为父版本。
@@ -86,7 +86,7 @@ python -m graph_rsi lead --continuous \
 | 参数 | 默认值 | 作用 |
 | --- | ---: | --- |
 | `--target-speedup` | 1.02 | 累计加速里程碑。达到后继续优化 |
-| `--min-gain` | 0.005 | 新层相对父版本的最小步时降幅，0.005 即 0.5% |
+| `--min-gain` | 0.003 | 新层相对父版的稳态步时降幅须严格超过 0.3%。显式设置可覆盖默认值，续跑沿用原任务门槛 |
 | `--budget-s` | 43200 | 整个任务 12 小时，上限 24 小时 |
 | `--max-trials` | 100 | 新候选总数，包含失败尝试。复测、采样和恢复另计时间 |
 | `--measured-trials` | 不指定 | 只统计有有效步时且有实际改图的候选初筛。包括测完因显存淘汰的候选。恢复、采样、失败、空改写和复测不计轮数 |

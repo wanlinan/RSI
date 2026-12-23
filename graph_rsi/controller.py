@@ -6,6 +6,7 @@ import time
 
 from graph_rsi.tools.graph import chain as npu_chain
 from graph_rsi.experiment import profiling as prof_lead
+from graph_rsi.experiment.contract import DSV41_PARALLELISM
 from graph_rsi.memory import experience as npu_memory
 from graph_rsi.tools.graph import window_index
 from graph_rsi.experiment.source import sha
@@ -97,6 +98,7 @@ class Controller:
 
     def ask(self, role, **evidence):
         evidence.setdefault("profile_id", self.profile_id)
+        evidence.setdefault("parallelism", DSV41_PARALLELISM)
         attempts = 3 if self.autonomous else 2
         for attempt in range(attempts):
             self.turn += 1
@@ -142,6 +144,8 @@ class Controller:
         reports["wait_causes"] = _sample(self.call("inspect_wait_causes", {}))
         if status.get("profile_candidates") and status["analysis_id"] != "archive":
             overview = self.call("inspect_communication_windows", {})
+            if "collective_windows" in overview:
+                reports["collective_windows"] = overview["collective_windows"]
             if not self.autonomous:
                 reports["comm_extensions"] = overview.get("capabilities", {})
             reports["overlap_opportunities"] = overview.get("overlap_opportunities", {})
@@ -155,7 +159,8 @@ class Controller:
         if not graph.get("items"):
             raise ValueError("缺少当前父版的有效 FX 图")
         note = self.ask("lead", task="diagnose", reports=reports, profile=profile, graph=graph,
-                        profile_id=status["analysis_id"], parent=status["analysis_parent"])
+                        profile_id=status["analysis_id"], parent=status["analysis_parent"],
+                        min_gain=status["min_gain"], **self.experience(status))
         self.call("diagnose", dict(context_id=status["context_id"], **note))
 
     def diagnose_candidate(self, status):
@@ -200,11 +205,33 @@ class Controller:
             self.sample_cache[trial_id] = self.call("compare_candidate_profiles", dict(trial_id=trial_id))
         return self.sample_cache[trial_id]
 
+    def experience(self, status):
+        """Refresh lessons at each decision, even when several trials share a single Prof."""
+        parent = status["analysis_parent"]
+        if self.autonomous:
+            # Autonomous authoring consumes measured outcomes, never historical recipes.
+            lessons = research.outcomes(self.out, self.tools.scope, parent, status["lessons"])
+        else:
+            lessons = []
+            seen = set()
+            for quality in ("validated", "negative"):
+                items = self.call("inspect_experience", dict(query=quality))["items"]
+                for row in items:
+                    key = row["trial_id"], row["pass_sha256"]
+                    if row["qualification"] == quality and key not in seen:
+                        lessons.append(row)
+                        seen.add(key)
+        misses = []
+        if self.out and status.get("analysis_id") not in (None, "archive"):
+            from graph_rsi.memory import refinement
+            misses = refinement.performance_misses(self.out, status)
+        return dict(lessons=lessons, performance_misses=misses)
+
     def planning_evidence(self, status):
         """Bind planning to the measured parent and compatible experience."""
         action, history = status["next_action"], status["history"]
         evidence = dict(diagnosis=status["diagnosis"], parent=status["analysis_parent"],
-                        lessons=[] if self.autonomous else self.call("inspect_experience", {})["items"], recent=history[-5:],
+                        **self.experience(status), recent=history[-5:],
                         remaining=status["attempts_left"], missed=status["missed_directions"],
                         target_speedup=status["target_speedup"], measured=status["measured"],
                         min_gain=status["min_gain"], rejected=list(self.refusals[-4:]), phase=action)
@@ -230,12 +257,9 @@ class Controller:
         evidence["prior_rejections"] = self.prior_rejections
         if self.prior_rejections:
             evidence["revision"] = "此前提案连续未通过。依据当前证据选择不同安全窗口或其他优化机制，禁止照搬。"
-        if not self.autonomous:
-            notes = {r["trial_id"] for r in evidence["lessons"]}
-            for row in self.call("inspect_experience", dict(query="validated"))["items"][:3]:
-                if row["trial_id"] not in notes:
-                    evidence["lessons"].append(row)
-                    notes.add(row["trial_id"])
+        kernel = self.call("inspect_kernel_hardware", {})
+        if "operator_signals" in kernel:
+            evidence["operator_signals"] = _sample(kernel["operator_signals"])
         evidence["windows"] = _sample(self.call("inspect_fx_dependency", {}))
         evidence["path_steps"] = _sample(self.call("inspect_communication_path", {}).get("steps", []))
         evidence["tried"] = [{k: row.get(k) for k in ("direction", "decision", "reason", "gain")}
@@ -243,9 +267,11 @@ class Controller:
         index = window_index.fetch(self.out, status) if self.out else None
         if index:
             evidence["all_windows"] = index["summary"]
+            evidence["collective_windows"] = window_index.collective_windows(index)
             if not self.autonomous:
                 evidence["comm_extensions"] = index["capabilities"]
-            if status.get("candidate_analysis") and status.get("window_sha256") and index.get("sites"):
+            if (status.get("candidate_analysis") and status.get("window_sha256")
+                    and (index.get("sites") or any(r.get("op") == "call_function" for r in index.get("rows", [])))):
                 from graph_rsi.tools.graph import opportunities
                 evidence["overlap_opportunities"] = research.overview(index) if self.autonomous else opportunities.build(index)
                 parent = next((row for row in history if row["id"] == status["best_id"]), history[0])
@@ -268,10 +294,6 @@ class Controller:
         if self.autonomous:
             if not index or not evidence.get("overlap_goal"):
                 raise ValueError("自主设计需要本轮父版的图索引与 Prof")
-            # Preserve the authenticated parent and past outcomes. Prior scripts,
-            # mechanism recommendations and cookbook entries are not prompts.
-            scoped = status["lessons"]
-            evidence["lessons"] = research.outcomes(self.out, self.tools.scope, status["analysis_parent"], scoped)
         return evidence, index, reference
 
     def developer_evidence(self, status, evidence, plan, query, graph):
@@ -330,6 +352,8 @@ class Controller:
         query = plan["query"][:100]
         if index:
             region = window_index.neighborhood(index, query, any_node=self.autonomous)
+            if not region and not self.autonomous and plan.get("focus") in ("graph", "memory"):
+                region = window_index.operator_window(index, query)
             if region:
                 evidence["exact_window"] = region
             elif evidence.get("overlap_goal"):
@@ -409,7 +433,11 @@ class Controller:
                 from graph_rsi.legacy.comm_pass import request
                 native = request(ast.parse(source.removeprefix("\ufeff")))
                 gradient = native and native["mode"] == "grad_ready"
-            if evidence.get("overlap_goal"):
+            if not self.autonomous and evidence.get("exact_window", {}).get("node"):
+                if author["kind"] != "rewrite" or native:
+                    return self.reject("纯调度和通信改写必须绑定通信发起节点", digest)
+                fields["operator_anchor"] = query
+            elif evidence.get("overlap_goal"):
                 fields.update(overlap_anchor=query, overlap_purpose=plan["purpose"])
             if gradient and author["kind"] != "rewrite":
                 return self.reject("梯度准备链调度需要按受审结构改写提交", digest)
@@ -478,11 +506,19 @@ class Controller:
             keys = ("control", "candidate", "memory", "cumulative_memory", "variation", "max_error")
             evidence["windows"] = [_sample({k: row[k] for k in keys if k in row})
                                    for row in verification.get("windows", [])]
+        failure = {}
+        if event.get("failure") == "numerical_mismatch":
+            failure = self.call("inspect", dict(view="failure", trial_id=key))
+            # The worker checks ranks in rank order. Find the earliest affected step across ranks.
+            first = {}
+            for row in sorted(failure.get("accuracy_trace", []), key=lambda r: (r["step"], r["rank"])):
+                first.setdefault(row["rank"], row)
+            if first:
+                evidence["first_mismatch_by_rank"] = list(first.values())
         accuracy = getattr(self.team, "accuracy", None)
         if accuracy:
-            failure = (self.call("inspect", dict(view="failure", trial_id=key))
-                       if event.get("failure") == "numerical_mismatch" else {})
-            report = accuracy.device(self.team, event, proposal["hypothesis"].get("overlap_anchor"),
+            target = proposal["hypothesis"].get("operator_anchor") or proposal["hypothesis"].get("overlap_anchor")
+            report = accuracy.device(self.team, event, target,
                                      failure, verification)
             if report:
                 evidence["accuracy"] = report

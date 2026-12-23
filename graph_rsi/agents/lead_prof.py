@@ -23,7 +23,7 @@ def catalog(*, trial_id=None):
              "or filter by substring. Follow next_offset within the same query.", page, page),
         tool("prof_profile", "Rank-zero op summary and kernel shapes, counts and durations in us. "
              "Filter kernels by substring or ''. Start at offset=0 and follow next_offset.", page, page),
-        tool("prof_windows", "Use query='' for communication windows or an exact example node for its FX neighborhood.",
+        tool("prof_windows", "Use query='' for communication windows or an exact compute/launch FX node name for its neighborhood.",
              dict(query=search), ["query"]),
         tool("prof_query", "JSON query on visible summary rows. Use path, where (equality or gt/ge/lt/le), "
              "sort, select, limit (1..20) or group_by, agg (sum/mean/min/max/count), field. "

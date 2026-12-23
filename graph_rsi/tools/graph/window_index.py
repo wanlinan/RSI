@@ -103,6 +103,37 @@ def fetch(root, status):
                 target_overlap=json.loads(measured).get("target_overlap"))
 
 
+def collective_windows(index):
+    """Rank-zero static bounds across all indexed families, including non-FSDP collectives."""
+    families = defaultdict(list)
+    for site in index["sites"]:
+        families[opportunities.kind(site)].append(site)
+    result = []
+    for family, sites in sorted(families.items()):
+        earlier = [s for s in sites if s["advance_compute"] > 0]
+        later = [s for s in sites if s["delay_compute"] > 0]
+        result.append(dict(family=family, pairs=len(sites),
+                           immediate_wait=sum(s["wait"] == s["launch"] + 1 for s in sites),
+                           can_advance_across_compute=len(earlier), can_delay_past_compute=len(later),
+                           advance_example=max(earlier, key=lambda s: s["advance_compute"])["name"] if earlier else None,
+                           delay_example=max(later, key=lambda s: s["delay_compute"])["name"] if later else None,
+                           example=sites[0]["name"]))
+    return dict(rank=0, basis="Static launch/wait pairs only. Check group, runtime and other ranks.",
+                families=result)
+
+
+def operator_window(index, query):
+    """Bind a paired graph rewrite to a concrete compute node, never a communication barrier."""
+    region = neighborhood(index, query, any_node=True)
+    node = (region or {}).get("node", {})
+    # The bounded FX projection represents an absent comm_type as "?".
+    if (node.get("op") == "call_function" and node.get("comm_type") in (None, "?")
+            and node.get("barrier") not in ("collective", "wait", "other_comm", "storage_free")
+            and not node.get("target", "").startswith(("_c10d_functional.", "_c10d_functional_autograd.", "c10d."))):
+        return region
+    return None
+
+
 def neighborhood(index, query, *, any_node=False):
     rows = index["rows"]
     match = next((s for s in index["sites"] if s["name"] == query), None)
