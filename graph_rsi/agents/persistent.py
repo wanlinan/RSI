@@ -25,8 +25,8 @@ def _pass_tool(local=False):
     name = dict(type="string", pattern="^[A-Za-z_][A-Za-z_0-9]{0,99}$")
     fields = dict.fromkeys(profiling.PLAN, STR)
     if local:
-        fields["screen"] = dict(type="string", enum=["two_layer"], description=(
-            "Optional two-layer, 12-step paired screen before the full run. Use for hypotheses that "
+        fields["screen"] = dict(type="string", enum=["three_layer"], description=(
+            "Optional three-layer, 12-step paired screen before the full run. Use for hypotheses that "
             "apply unchanged on both graphs. Only a measured positive, safe result advances. "
             "Omit for full-network-only work. Never changes the acceptance standard."))
     fields["direction"] = dict(type="string", pattern=DIRECTION,
@@ -107,7 +107,7 @@ def catalog(local, autonomous):
 
 def _contract(view):
     if view.get("task") == "submit_pass":
-        item = _pass_tool(view.get("two_layer_screen", False))
+        item = _pass_tool(view.get("three_layer_screen", False))
         schema = item["inputSchema"]
         schema["properties"]["kind"]["enum"] = view["kinds"]
         if not view.get("refinement"):
@@ -130,9 +130,9 @@ def _proposal(view, args):
     if scope["strategy"] not in ("new", "refine") or (scope["strategy"] == "refine" and not view.get("refinement")):
         raise ValueError("No matching refinement reference")
     if "screen" in args:
-        if args["screen"] != "two_layer" or not view.get("two_layer_screen") or view.get("phase") != "trial":
-            raise ValueError("Two-layer screening requires a bound local trial and a measured parent")
-        scope["screen"] = "two_layer"
+        if args["screen"] != "three_layer" or not view.get("three_layer_screen") or view.get("phase") != "trial":
+            raise ValueError("Three-layer screening requires a bound local trial and a measured parent")
+        scope["screen"] = "three_layer"
     if "strategy_group" in args:
         if not isinstance(args["strategy_group"], str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,99}", args["strategy_group"]):
             raise ValueError("Invalid strategy identifier")
@@ -200,7 +200,7 @@ class Research:
         if (self.local and phase == "trial" and loop.spec.get("continuous") and status.get("best_sha256")
                 and status["best_sha256"] == status["analysis_parent"]):
             from graph_rsi.backends.npu import screening
-            evidence["two_layer_screen"] = True
+            evidence["three_layer_screen"] = True
             outcomes = screening.recent(self.out, loop.spec, status["analysis_parent"])
             if outcomes:
                 evidence["screen_history"] = [screening.summary(r) for r in outcomes[-6:]]

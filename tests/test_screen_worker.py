@@ -60,7 +60,7 @@ class ScreenTest(unittest.TestCase):
             return
         self.launches.append((argv[-2], env.get("RSI_SCREEN_CPU_MAP")))
         config = load(directory / "config.yaml")
-        self.assertEqual(config["model"]["num_hidden_layers"], 2)
+        self.assertEqual(config["model"]["num_hidden_layers"], 3)
         self.assertEqual(config["training"]["max_steps"], 12)
         self.assertEqual(config["accelerator"], DSV41_PARALLELISM["accelerator"])
         self.assertFalse(load(directory / "request.json")["profile"])

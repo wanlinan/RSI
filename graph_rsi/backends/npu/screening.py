@@ -1,4 +1,4 @@
-"""Disposable two-layer screens. No writes to the training ledger, bank or original job."""
+"""Disposable three-layer screens. No writes to the training ledger, bank or original job."""
 from __future__ import annotations
 
 import json
@@ -17,12 +17,14 @@ def _root(out):
     root = out / "screens"
     if root.is_symlink():
         raise ValueError("Invalid screen directory")
-    return root
+    if (root / "three-layer").is_symlink():
+        raise ValueError("Invalid screen partition")
+    return root / "three-layer"
 
 
 def _device(out, spec):
     root = _root(out)
-    root.mkdir(mode=0o700, exist_ok=True)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / "deployment.json"
     original = spec["device"]
     if original.get("executor") != "local" or not spec.get("continuous"):

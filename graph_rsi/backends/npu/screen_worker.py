@@ -1,4 +1,4 @@
-"""Two-layer, non-promoting DSV4.1 screens inside a locked, dedicated deployment."""
+"""Three-layer, non-promoting DSV4.1 screens inside a locked, dedicated deployment."""
 from __future__ import annotations
 
 import json
@@ -175,12 +175,14 @@ def _screen(root, recipe, request, metrics):
     original = (recipe / "config.yaml").read_bytes()
     cfg = yaml.safe_load(original)
     experiment.recipe(cfg)
-    cfg["model"]["num_hidden_layers"] = 2
+    # Layers 0 and 1 have no compressed attention. Layer 2 is the first
+    # consumer of the lookup rewrite in the inherited DSV4.1 chain.
+    cfg["model"]["num_hidden_layers"] = 3
     cfg["training"]["max_steps"] = CONTRACT["steps"]
     config = yaml.safe_dump(cfg, sort_keys=False).encode()
     env = experiment.environment(Path(os.environ["HP_ROOT"]).resolve(strict=True))
     metrics.update(config_sha256=source.sha(config), parent_sha256=source.sha(prior[0]),
-                   sha256=source.sha(proposal[0]), layers=2, steps=12, warmup=4)
+                   sha256=source.sha(proposal[0]), layers=3, steps=12, warmup=4)
     key = _digest([source.sha(original), metrics["config_sha256"], metrics["parent_sha256"],
                    env["ASCEND_RT_VISIBLE_DEVICES"], experiment.REVISION, SPEC])
     root = root.resolve()

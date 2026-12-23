@@ -52,8 +52,8 @@ class ScreenTest(TestCase):
     def test_disconnected_start_is_polled_once_and_reused(self):
         with TemporaryDirectory() as tmp:
             out = Path(tmp)
-            scope = out / "screens"
-            scope.mkdir()
+            scope = out / "screens" / "three-layer"
+            scope.mkdir(parents=True)
             device = dict(run="b"*32)
             request = []
             spec = dict(deadline=time.time()+1000)
@@ -87,7 +87,7 @@ class ScreenTest(TestCase):
         status = dict(context_id="X", next_action="trial", analysis_parent=sha(pack([parent])))
         update = dict(status, best_sha256=status["analysis_parent"])
         fields = dict(direction="test_speed", kind="rewrite", observation="a", source=layer,
-                      mechanism="b", falsifier="c", scope=dict(anchor="node", screen="two_layer"))
+                      mechanism="b", falsifier="c", scope=dict(anchor="node", screen="three_layer"))
         for decision, stale, count in (("promising", False, 1), ("promising", True, 0),
                                        ("inconclusive", False, 0), ("screened_out", False, 0)):
             sent, checked = [], []

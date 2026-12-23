@@ -540,7 +540,7 @@ class Controller:
                 return "waiting_for_devices"
             if self.spec.get("wait_devices_s") and self.call("inspect", {})["next_action"] == "finish":
                 return None
-            if live and binding.get("screen") == "two_layer":
+            if live and binding.get("screen") == "three_layer":
                 from graph_rsi.backends.npu import screening
                 # Same approved chain. A screen has no DeviceTools ticket and cannot promote a parent.
                 if not screening.screen(self, status, author, evidence.get("joint_strategy"), chain):
