@@ -14,7 +14,8 @@ from graph_rsi.agents.client import seconds_left
 from graph_rsi.agents.observations import summarize
 from graph_rsi.backends.npu import transport
 from graph_rsi.experiment import critical_path
-from graph_rsi.experiment.records import save
+from graph_rsi.experiment.records import load, save
+from graph_rsi.memory import bank
 from graph_rsi.tools.graph import hp_patch, parallel_strategy, window_index
 from graph_rsi.tools.graph.review import runtime_targets
 
@@ -237,6 +238,8 @@ class Direct:
         if outcomes:
             current["same_parent_results"] = outcomes
         refs = portfolio.references(self.workspace, loop.out, status, loop.revision, self.layers)
+        local = bank.campaign_notes(loop.tools.memory, loop.tools.scope, load(loop.out / "campaign.json")["events"])
+        current["lessons"] = local + current["lessons"]
         current["references"] = refs
         save(self.workspace / "results.json", current)
         brief = dict(objective=loop.current_objective, measured=status["measured"],
@@ -246,6 +249,7 @@ class Direct:
                      env=str(self.job.parent.parent / "env.sh"), devices=loop.spec["device"]["devices"],
                      records=str(loop.out / "rounds.json"), context="results.json", **self.profile_paths(status))
         brief["references"] = {k: v for k, v in refs.items() if k != "same_parent"}
+        brief["references"]["lessons"] = dict(path="results.json → lessons", current_run=len(local))
         brief["references"]["history"] = "results.json → references.same_parent，含可选的增量源码和相对当前父版的标准补丁。"
         if outcomes:
             brief["same_parent_results"] = outcomes

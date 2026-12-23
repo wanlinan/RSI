@@ -67,3 +67,28 @@ class PortfolioTests(unittest.TestCase):
             self.assertNotIn("source", ref())
             (out/"rounds.json").unlink()
             self.assertEqual(ref()["id"], key)
+
+    def test_campaign_memory_keeps_verified_outcomes_beyond_recent_twelve(self):
+        from graph_rsi.memory import bank
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            events, notes = [], []
+            for i in range(15):
+                event = dict(id=f"p{i}", sha256=f"{i:064x}", parent="b"*64, stage="preflight",
+                             metrics={"step_ms": 500}, decision="discard" if i else "keep")
+                events.append(event)
+                if not i:
+                    event = dict(event, id="v0", stage="verify", decision="accepted")
+                    events.append(event)
+                notes.append(dict(trial_id=event["id"], trigger="测试", mechanism="不同实现",
+                                  claim=f"整网实测 {i}", limits="当前训练版本"))
+            scope = "a"*64
+            bank.commit(root, scope, events, notes)
+            self.assertEqual(len(bank.history(root, scope)), 12)
+            refs = bank.campaign_notes(root, scope, events)
+            self.assertEqual(len(refs), 15)
+            self.assertEqual(refs[-1]["candidate_id"], "p0")
+            self.assertEqual(refs[-1]["qualification"], "validated")
+            self.assertEqual(bank.campaign_notes(root, "c"*64, events), [])
+            events[1]["metrics"] = {"step_ms": 456}
+            self.assertEqual(len(bank.campaign_notes(root, scope, events)), 14)

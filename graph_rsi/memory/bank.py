@@ -88,6 +88,23 @@ def _read(path, scope):
     return data["notes"]
 
 
+def campaign_notes(memory: Path, scope: str, events: list[dict]) -> list[dict]:
+    """Return all reflections backed by exact receipts from the active run, including ABBA."""
+    index = {e["id"]: e for e in events}
+    proposals = {(e["sha256"], e.get("parent")): e["id"] for e in events if e["stage"] == "preflight"}
+    notes = []
+    for note in reversed(_read(_file(memory, scope), scope)):
+        event = index.get(note["trial_id"])
+        if (not event or event.get("sha256") != note["pass_sha256"]
+                or _digest(event) != note["evidence_sha256"]):
+            continue
+        fields = {k: note[k] for k in (*_TEXT, "trial_id", "qualification")}
+        key = proposals.get((event["sha256"], event.get("parent")))
+        if key:
+            notes.append(dict(fields, candidate_id=key, parent=event.get("parent")))
+    return notes
+
+
 def history(memory: Path, scope: str) -> list[dict]:
     """Return the latest twelve distinct methods for this exact scope, newest first."""
     return _read(_file(memory, scope), scope)[-12:][::-1]
