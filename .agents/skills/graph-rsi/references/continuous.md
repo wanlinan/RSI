@@ -6,7 +6,7 @@
 
 inspect 返回 measured_left 时，以剩余有效初筛数跟踪进度。采样、恢复、失败、无实际改图和复测不能充当优化轮次。按 next_action 完成末轮复测及反思，任何停止条件都要遵守。用 inspect_experience 检索已验证经验和负例，实测后用 inspect_trial_pressure 核对逐卡双基线。
 
-按需研究当前最优 Pass 上的算子、通信或全网关键路径。算子分析可用 inspect_kernel_hardware 的 operator_signals 找重复小核和跨卡耗时差异，对照原始记录、形状和 FX 依赖。通算分析可结合 inspect_wait_causes 和 inspect_communication_windows，沿最慢卡追踪最后写入、通信发起、等待和首读。
+按需研究当前最优 Pass 上的算子、通信或全网关键路径。算子分析可用 inspect_kernel_hardware 的 operator_signals 找重复小核和跨卡耗时差异，对照原始记录、形状和 FX 依赖。通算分析可结合 inspect_wait_causes 和 inspect_communication_windows，从整网关键路径追踪最慢卡及可能接替的次慢卡，结合[跨卡输入就绪、有效计算窗口和跨层通信竞争](../../ascend-prof-analysis/SKILL.md#从整步反推可优化的通信)解释局部掩盖与整步时间的差异。研究范围和工具由主 Agent 自选。
 
 依据实测自行选择单处、部分成员或跨层联合调度。FSDP 可检查独占梯度准备链与 ReduceScatter 能否一起提前。EP 可研究 token 分块能否在分发、专家计算、合并间形成流水。检查反向、逆置、逐组收发、尾块、空块及缓冲区生命周期。普通调度不能增减通信。需要新协议时记录缺口，权重预取与 token 分块分别归因。若有互补证据，可跨层联合预取或组合多个并行维度。审查与回放必须覆盖所有声明成员，不得遗漏或额外改动。经验记录写明实际命中、收益和回退原因。
 
