@@ -105,3 +105,11 @@ class JointStrategyTest(TestCase):
         self.assertIsNone(ps.check_hits(group, dict(planned_launches=[4, 1])))
         self.assertTrue(ps.check_hits(group, dict(planned_launches=[4])))
         self.assertFalse(ps.catalog(self.index, True)[1])
+        key = plan["strategy_group"]
+        self.index["gradient_audits"] = {key: dict(members=[[1], [4]])}
+        self.assertIn("rank_zero_audit", ps.select(self.index, menu, bindings, plan))
+        self.index["gradient_audits"][key]["members"].pop()
+        with self.assertRaises(ValueError):
+            ps.select(self.index, menu, bindings, plan)
+        self.index["gradient_audits"][key] = dict(blocked="unresolved alias")
+        self.assertNotIn(key, ps.catalog(self.index, False)[1])

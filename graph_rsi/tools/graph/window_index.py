@@ -45,8 +45,14 @@ def build(folder, *, include_capabilities=True):
         if item.get("target", "").startswith(("aten.", "prims.", "operator.", "_operator.")):
             item["args_summary"] = [_argument(v) for v in row.get("args", [])[:7]]
         clean.append(item)
-    return dict(available=True, rows=clean, sites=sites,
-                capabilities=inspect_windows(folder) if include_capabilities else {})
+    result = dict(available=True, rows=clean, sites=sites,
+                  capabilities=inspect_windows(folder) if include_capabilities else {})
+    if include_capabilities:
+        from graph_rsi.tools.graph.gradient_audit import projections
+        audits = projections(rows, result["capabilities"].get("options", []))
+        if audits:
+            result["gradient_audits"] = audits
+    return result
 
 
 def fetch(root, status):
@@ -100,6 +106,7 @@ def fetch(root, status):
         if type(position) is int and 0 <= position < len(rows):
             option["example"] = rows[position]["name"]
     return dict(rows=rows, sites=obj["sites"], summary=summaries, capabilities=capabilities,
+                gradient_audits=obj.get("gradient_audits", {}),
                 target_overlap=json.loads(measured).get("target_overlap"))
 
 

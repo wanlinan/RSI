@@ -71,8 +71,9 @@ def catalog(index, autonomous):
     if not autonomous:
         for names, primary, args in _native_options(index, fsdp):
             depth, budget = args["depth"], args["budget_mib"]
-            add(f"grad_ready_{budget}_{depth}", names, primary, native=args,
-                max_window_nodes=(8, 24, 64, 128)[depth-1])
+            label = f"grad_ready_{budget}_{depth}"
+            if not index.get("gradient_audits", {}).get(label, {}).get("blocked"):
+                add(label, names, primary, native=args, max_window_nodes=(8, 24, 64, 128)[depth-1])
     add("fsdp_grad_early", fsdp["targets"])
     if not ep["gaps"] and not ep["requires_new_protocol"]:
         add("ep_chunk_overlap", ep["targets"])
@@ -135,6 +136,11 @@ def select(index, strategy, bindings, plan):
     if "native" in option:
         group["native"] = option["native"]
         group["kind"] = "rewrite"
+        audit = index.get("gradient_audits", {}).get(key)
+        if audit is not None:
+            if audit.get("blocked") or sorted(row[0] for row in audit["members"]) != positions:
+                raise ValueError("Incomplete gradient producer and consumer evidence")
+            group["rank_zero_audit"] = audit
         group["request_form"] = ("from graph_rsi.comm_pass import optimize_communication\n"
                                  "def rewrite(gm):\n    optimize_communication(gm, "
                                  + ", ".join(f"{k}={v!r}" for k, v in group["native"].items()) + ")")

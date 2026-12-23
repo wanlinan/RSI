@@ -190,6 +190,24 @@ class GradReadyTest(unittest.TestCase):
             self.assertTrue(evidence["needs_group_validation"])
             self.assertEqual(evidence["planned_launches"], [options[0]["launch"]])
 
+    def test_static_audit_tracks_preparation_through_downstream_all_reduce(self):
+        from graph_rsi.tools.graph.gradient_audit import inspect_plan
+        for padded in (False, True):
+            gm = self._model(padded=padded)
+            rows = _graph(gm)
+            picks = grad_overlap.plan(rows, 64 << 20, 1)
+            self.assertEqual(len(picks), 1)
+            audit = inspect_plan(rows, picks)
+            member = dict(zip(audit["columns"], audit["members"][0], strict=True))
+            self.assertEqual(member["factor"], 0.5)
+            self.assertEqual(member["zero_pad"], [0, 1] if padded else [])
+            self.assertIn("all_reduce", member["consumers"][0][2])
+            self.assertEqual(audit["possible_read_after_free"], 0)
+            with self.assertRaises(ValueError):
+                inspect_plan(rows, picks * 2)
+            with self.assertRaises(ValueError):
+                inspect_plan(rows, [dict(picks[0], end=picks[0]["end"]+1)])
+
     @unittest.skipUnless(torch and torch.distributed.is_available() and torch.distributed.is_gloo_available(),
                          "requires a CPU Gloo backend")
     def test_two_process_collective_equivalence(self):
