@@ -267,3 +267,11 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
 python3 -m unittest discover -s tests -p test_local_launch.py
 python3 -m unittest discover -s tests -p test_npu_local.py
 ```
+
+## 整网关键路径和同期父版
+
+本机持续会话的 Lead 自主选择研究范围。提交前的 `recent_outcomes` 仅汇总同一父版最近五次的机制反馈。用 `critical_path(trial_id, offset=0)` 查看特定试验按卡、步配对的差值、两侧各自最慢卡、可能跨组的前序通信和计算变化。先按未移动前驱结束至首个消费开始比较局部净耗时，再回到最慢卡和下游组。多个 Rank 的等待不可相加。跨组前序仅用于定位，结合 `wait_chain` 和原始设备时间线检验。采样与正式计时分开解读。
+
+启用候选采样且已有通过验收的父版时，本机持续会话在一个初筛任务中依次运行无采样父版 A1、候选 B、父版 A2，再单独采集候选 Prof。两个父版使用原训练包、配方、设备组和父链，分别写在原票据的 `A1/` 和 `A2/`，不覆盖历史结果。每次都是 30 步，只统计第 9–30 步每步最慢卡耗时的中位数。B 沿用原始验收，只有 B 消耗本轮机会。原有精度、逐卡显存、相对历史父版初筛、两组独立 ABBA、晋级和经验写入规则均不变。
+
+`metrics.contemporary_parent` 单独报告同期收益 `(mean(A1,A2)−B)/mean(A1,A2)`、相对两侧父版的收益、父版历史偏移和相对波动 `abs(A1−A2)/min(A1,A2)`。两次父版波动达到目标门槛或 B 位于两者之间会标为不确定。该指标只能减少时间漂移的影响。短时任务干扰和非线性漂移仍有影响，不能用一次对照替代复验。对照不完整时保留缺测原因，严禁将历史值回填为同期实测。控制器恢复时只轮询原任务。

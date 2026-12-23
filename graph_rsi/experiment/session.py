@@ -268,6 +268,10 @@ class DeviceTools(Tools):
             self.prof_tools.update(x["name"] for x in extra)
 
     def _rpc(self, action, **data):
+        if action == "start" and self.persistent_lead and self.device.get("executor") == "local":
+            from graph_rsi.backends.npu.paired_preflight import eligible
+            if eligible(data["request"]):
+                data["paired"] = True
         return npu_transport.rpc(self.device, action, **data)
 
     def _status(self, state):

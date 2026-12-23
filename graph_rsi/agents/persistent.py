@@ -12,7 +12,7 @@ from graph_rsi.agents.client import encode, seconds_left
 from graph_rsi.tools import research
 from graph_rsi.tools.graph import parallel_strategy, window_index
 from graph_rsi.tools.graph.review import python_api
-from graph_rsi.experiment import profiling
+from graph_rsi.experiment import profiling, critical_path
 from graph_rsi.tools.instrument import STR, tool
 
 RECORD = {"diagnose": "parent", "candidate": "candidate", "reflect": "lesson", "accuracy": "accuracy"}
@@ -32,7 +32,7 @@ def _pass_tool(local=False):
     fields["direction"] = dict(type="string", pattern=DIRECTION,
                                description="Stable lowercase ASCII identifier, for example advance_group_2.")
     return tool("review_pass", "When ready, submit a complete rewrite(gm) for independent review. "
-                "Explain the parallel policy, source evidence, joint scope and exclusions in the proposal. "
+                "Explain the whole-step path, concurrent costs, propagation, joint scope and exclusions. "
                 "Anchor identifies one member, not the research scope. Declare all changed launches in "
                 "member_names including anchor, or use a named strategy_group. For a justified isolated "
                 "probe or compute rewrite omit both. No plan or prescribed inspection sequence.",
@@ -106,6 +106,10 @@ def catalog(local, autonomous):
                           dict(sample=dict(type="string", enum=["parent", "candidate"]),
                                rank=dict(type="integer", minimum=0, maximum=7)), ["sample", "rank"]))
         items.append(descriptor())
+        items.append(tool("critical_path", "Bound whole-step candidate minus parent. Compare rank/step deltas, "
+                          "resource pressure, slow ranks and possible cross-group wait links. Read-only. "
+                          "Use a diagnosed preflight ID or the one under analysis. Start at offset=0.",
+                          dict(trial_id=STR, offset=dict(type="integer", minimum=0)), ["trial_id", "offset"]))
         items.append(tool("wait_chain", "Trace possible waiting peers and prior collectives on different "
                           "groups in the same step. query='' uses the largest local wait gap or specify an "
                           "exact HCCL name, optionally with @group. Hypotheses only, no clock alignment.",
@@ -197,6 +201,23 @@ class Research:
                              min_gain=status["min_gain"], **self.loop.experience(status))
         self.loop.call("diagnose", dict(context_id=status["context_id"], **note))
 
+    def recent_outcomes(self, status):
+        """Same-parent diagnostics are optional context, never a new trial or a ranking."""
+        rows = []
+        for record in reversed(status.get("candidate_analyses", [])):
+            if record.get("parent") != status["analysis_parent"]:
+                continue
+            key = record["trial_id"]
+            info = critical_path.brief(self.out, key)
+            row = dict(trial_id=key, direction=record["direction"], historical_gain=record.get("gain"),
+                       mean_prof_delta_ms=info.get("mean_delta_ms"), next_test=record.get("next_test", "")[:100])
+            if info.get("contemporary_parent"):
+                row["contemporary_parent"] = info["contemporary_parent"]
+            rows.append(row)
+            if len(rows) == 5:
+                break
+        return rows
+
     def submission(self, status):
         """Give the Lead the ledger and tools. Resolve scope only after it submits."""
         from graph_rsi.memory import refinement
@@ -229,6 +250,11 @@ class Research:
         if status.get("candidate_analysis") and phase == "trial":
             analyses = status["candidate_analyses"]
             evidence["candidate_analyses"] = analyses
+            if self.local:
+                evidence["recent_outcomes"] = self.recent_outcomes(status)
+                if status.get("best_sha256"):
+                    evidence["timing_control"] = "A1 / B / A2 without Prof before diagnostic capture. " \
+                        "A1/A2 use the same parent. Diagnostic only. Historical gate and two ABBA windows unchanged."
             reference = (refinement.select(self.out, status, analyses) if analyses
                          else None if loop.autonomous else refinement.seed(self.out, status))
             if reference:
@@ -291,7 +317,8 @@ class Research:
             # crowd the whole conversation. The Lead chooses which fields to read.
             remaining = 14000
             result.update(evidence={}, paged_fields={})
-            for key, data in sorted(view.items(), key=lambda item: len(encode(item[1]))):
+            focus = {"recent_outcomes", "critical_path", "contemporary_parent"}
+            for key, data in sorted(view.items(), key=lambda item: (item[0] not in focus, len(encode(item[1])))):
                 size = len(encode(data))
                 if size <= remaining:
                     result["evidence"][key] = data
@@ -302,6 +329,10 @@ class Research:
 
     def exchange(self, view):
         """Wait for one receipt in the running Lead process, regardless of tool count."""
+        if self.local and view.get("task") == "candidate":
+            info = critical_path.brief(self.out, view["trial_id"])
+            control = info.pop("contemporary_parent", None)
+            view = dict(view, critical_path=info, contemporary_parent=control)
         if self.process is None:
             self.start()
         with self.condition:
@@ -354,6 +385,8 @@ class Research:
             if self.loop.autonomous and any(research.reads([result])):
                 self.reads = [*self.reads, result][-research.MAX_ROUNDS:]
             return result
+        if name == "critical_path":
+            return _fragment(critical_path.read(self.out, args["trial_id"]), args["offset"])
         if name == "trial_evidence":
             key = args["trial_id"]
             if not status.get("candidate_analysis") or not any(

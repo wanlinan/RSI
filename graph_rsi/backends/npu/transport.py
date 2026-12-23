@@ -53,10 +53,10 @@ def _ssh(script, payload, *, spec, timeout=55):
     return done.stdout
 
 
-def _local(spec, payload, timeout, *, smi=False):
+def _local(spec, payload, timeout, *, smi=False, paired=False):
     folder = Path(_validate(spec))
     try:
-        return local.run(folder, spec["devices"], payload, timeout, smi=smi)
+        return local.run(folder, spec["devices"], payload, timeout, smi=smi, **({"paired": True} if paired else {}))
     except subprocess.TimeoutExpired as exc:
         raise Disconnected("本机设备调用超时，请查询原任务") from exc
 
@@ -93,6 +93,10 @@ def wait_idle(spec, wait_s, deadline):
 
 def rpc(spec, action, **data):
     path = _validate(spec)
+    if action == "start" and spec.get("executor") == "local" and data.pop("paired", False):
+        payload = json.dumps(dict(action=action, **data), allow_nan=False).encode()
+        # Start exactly once. The ordinary poll and recovery paths own this token.
+        return json.loads(_local(spec, payload, 55, paired=True))
     script = (f"cd {path}; source ../env.sh >&2; export ASCEND_RT_VISIBLE_DEVICES={spec['devices']}; "
               'export PYTHONPATH="$PWD:$PYTHONPATH"; python -B -m graph_rsi.npu_remote')
     payload = json.dumps(dict(action=action, **data), allow_nan=False).encode()
