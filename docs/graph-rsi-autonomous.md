@@ -67,6 +67,10 @@ flowchart TD
 
 ### 自选范围与送测前检查
 
+持续会话按并行策略研究整网。父版已有索引时，提案证据中的 `strategy_map` 按通信类型和阶段统计发起、可配对等待、静态提前与延后窗口。Lead 可用同名工具从 `family=""` 查询汇总，再按确切键展开全部成员，包括没有窗口或未配对的通信。结果用 `offset` 和 `next_offset` 分页。类型未知的发起按原始目标列出，不能由算子名字直接认定它属于 EP 或 TP。
+
+研究范围可以横跨不同大小和不同层。结合训练源码、逐卡 FX 与实际时间线评估输入就绪、共享计算窗口、通信竞争和峰值显存。方案应解释哪些成员可一起调整、哪些应排除。Reviewer 核对只改一处时的约束或整组假设。成员的选择由 Lead 负责，概览不会自动转为改写名单。
+
 `review_pass` 必填 `ticket`、`anchor`、`kind`、`direction`、`source`、`observation`、`mechanism` 和 `falsifier`。`anchor` 是本次送审在父图中的真实 FX 名，用于核对目标。提交源码时一次给出一层完整 `rewrite(gm)`。可选的 `purpose` 表示提速（`improve`）或机制验证（`probe`），`strategy` 区分新方案（`new`）和修订（`refine`）。以当前 `observe` 返回的字段和选项为准。
 
 - **算子或单处通信**。用 `anchor` 指向真实计算节点或通信发起节点即可，省略 `strategy_group` 和 `member_names`。

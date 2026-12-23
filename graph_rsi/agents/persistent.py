@@ -32,9 +32,10 @@ def _pass_tool(local=False):
     fields["direction"] = dict(type="string", pattern=DIRECTION,
                                description="Stable lowercase ASCII identifier, for example advance_group_2.")
     return tool("review_pass", "When ready, submit a complete rewrite(gm) for independent review. "
-                "The anchor binds the final submission only. Declare all affected communication launches "
-                "in member_names including anchor, or use a named strategy_group. Omit both for one "
-                "launch or a compute rewrite. No plan, predefined strategy or inspection sequence is required.",
+                "Explain the parallel policy, source evidence, joint scope and exclusions in the proposal. "
+                "Anchor identifies one member, not the research scope. Declare all changed launches in "
+                "member_names including anchor, or use a named strategy_group. For a justified isolated "
+                "probe or compute rewrite omit both. No plan or prescribed inspection sequence.",
                 dict(ticket=STR, anchor=name, kind=dict(type="string", enum=["schedule", "rewrite"]),
                      purpose=dict(type="string", enum=["improve", "probe"]),
                      strategy=dict(type="string", enum=["new", "refine"]),
@@ -64,6 +65,11 @@ def catalog(local, autonomous):
              "Copy ticket and record type from observe. answer is a JSON object encoded as a string.",
              dict(ticket=STR, record=STR, answer=STR), ["ticket", "record", "answer"]),
         _pass_tool(local),
+        tool("strategy_map", "Whole parent FX inventory. Use family='' for counts or an exact family key "
+             "for all members across layers, shapes and phases, including blocked or unpaired calls. "
+             "Use launch/wait positions to inspect dependencies. Families are not binding groups. "
+             "Concatenate JSON fragments via next_offset starting at zero.",
+             dict(family=STR, offset=dict(type="integer", minimum=0)), ["family", "offset"]),
         tool("strategies", "Optional rank-zero discovery. Use group='' for the catalog or an exact group "
              "ID for members and checks. Concatenate JSON fragments via next_offset, starting at zero.",
              dict(group=STR, offset=dict(type="integer", minimum=0)), ["group", "offset"]),
@@ -202,6 +208,12 @@ class Research:
                         history=status["history"], rejected=loop.prior_rejections + loop.refusals,
                         previous_strategies=[r for r in loop.strategy_runs if r["parent"] == status["analysis_parent"]],
                         python_api=python_api(), **loop.experience(status))
+        # Give both roles the distribution, never a preselected target. Submission
+        # still rebinds the declared members against the current authenticated index.
+        if phase == "trial" and status.get("window_sha256") and status.get("diagnosis"):
+            parent_index = self._index(status)
+            if parent_index:
+                evidence["strategy_map"] = parallel_strategy.inventory(parent_index)
         if (self.local and phase == "trial" and loop.spec.get("continuous") and status.get("best_sha256")
                 and status["best_sha256"] == status["analysis_parent"]):
             from graph_rsi.backends.npu import screening
@@ -351,10 +363,12 @@ class Research:
             return _fragment(self.loop.call("inspect_candidate_evidence", dict(trial_id=key)), args["offset"])
         if name == "parent_source":
             return _fragment(self.loop.parent_layers(status), args["offset"])
-        if name == "strategies":
+        if name in ("strategy_map", "strategies"):
             index = self._index(status)
             if not index:
                 raise ValueError("No bound FX index")
+            if name == "strategy_map":
+                return _fragment(parallel_strategy.inventory(index, args["family"]), args["offset"])
             menu, _ = parallel_strategy.catalog(index, self.loop.autonomous)
             menu.pop("priority", None)
             key = args["group"]

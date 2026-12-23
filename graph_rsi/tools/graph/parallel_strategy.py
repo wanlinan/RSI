@@ -56,6 +56,47 @@ def _native_options(index, fsdp):
             yield [sites[i]["name"] for i in sorted(launches)], sites[opt["launch"]]["name"], args
 
 
+def inventory(index, family=""):
+    """Describe the whole parent graph, including unpaired and blocked collectives.
+
+    A family describes source semantics, not communicator membership. In particular,
+    an AllToAll or AllReduce alone is insufficient evidence of EP or TP.
+    """
+    if not isinstance(family, str):
+        raise ValueError("Expected a family from the current strategy map")
+    sites = {s["launch"]: s for s in index["sites"]}
+    families, members = {}, []
+    for position, row in enumerate(index["rows"]):
+        site = sites.get(position)
+        if site is None and row.get("barrier") != "collective":
+            continue
+        s = site or {}
+        kind = next((k for k in (row.get("comm_type"), s.get("kind")) if k and k != "?"), None)
+        key = kind or "unclassified:" + row["target"]
+        phase = row.get("phase") or s.get("phase") or "?"
+        info = families.setdefault(key, dict(total=0, indexed=0, advance=0, delay=0, phases={}))
+        info["total"] += 1
+        info["indexed"] += site is not None
+        info["advance"] += bool(s.get("advance_compute"))
+        info["delay"] += bool(s.get("delay_compute"))
+        info["phases"][phase] = info["phases"].get(phase, 0) + 1
+        if key == family:
+            # Keep FX positions, not predicted timings. Neighbouring nodes can be
+            # inspected by name, even for unpaired sites without a legal move.
+            window = {k: s.get(k) for k in (
+                "wait", "first_use", "earliest_start", "latest_wait", "output_bytes",
+                "advance_compute", "delay_compute", "advance_stop", "delay_stop")}
+            members.append(dict(name=row["name"], launch=position, phase=phase,
+                                inputs=row.get("inputs", []), indexed=site is not None, **window))
+    if family:
+        if family not in families:
+            raise ValueError("Unknown family on this parent")
+        return dict(family=family, members=members)
+    return dict(total=sum(v["total"] for v in families.values()), indexed=len(sites), families=families,
+                basis="Rank 0 FX only. Indexed = paired launch/wait. Advance/delay count static windows. "
+                      "No proof of shared communicator, legal joint movement or measured overlap.")
+
+
 def catalog(index, autonomous):
     """Return small role data plus controller-only exact membership."""
     sites = {s["name"]: s for s in index["sites"]}
