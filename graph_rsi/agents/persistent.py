@@ -81,12 +81,17 @@ def catalog(local, autonomous):
              dict(ticket=STR, reason=STR), ["ticket", "reason"]),
         *lead_prof.catalog(trial_id="bound"),
     ]
-    if autonomous:
-        items.append(tool("hp_source", "Look up the training revision. requests is a JSON array string, "
-                          "1..6 objects with operation (tree/search/read/fx), path (hyper_parallel/...; omit for fx), "
-                          "query ('' for read/tree), offset (zero based), limit (1..120 or 1..30 for fx). "
-                          "Use read before proposing and cite an actual file.py:line in observation. "
-                          "Only the last three batches containing actual read lines are used for review.",
+    if local or autonomous:
+        # Access to training sources is independent of proposal provenance policy.
+        policy = ("Read the source and cite a read file.py:line in observation. Only the last three batches "
+                  "with source lines count. Do not reuse RSI passes. For a native upstream Pass use rewrite, "
+                  "read the definition and full run method, and cite a line inside the class."
+                  if autonomous else "Optional research. No source citation is required for review.")
+        items.append(tool("hp_source", "Read-only HyperParallel Python at the bound training revision, or parent FX. "
+                          "requests is a JSON array string of 1..6 objects. Each has operation (tree/search/read/fx), "
+                          "path (hyper_parallel or a subpath, omit for fx), query ('' for tree/read, "
+                          "2..100 literal characters for search, node or target for fx), zero-based offset, "
+                          "limit (1..120, up to 30 for fx). " + policy,
                           dict(requests=STR), ["requests"]))
     if local:
         from graph_rsi.agents.prof_python import descriptor
@@ -263,6 +268,9 @@ class Research:
             task = view.get("task", "accuracy")
             result = dict(state="research", ticket=self.ticket, review=self.review,
                           record=RECORD.get(task, "pass"), contract=_contract(view))
+            if task != "accuracy" and "hp_source" in self.tools:
+                result["hp_source"] = dict(revision=self.loop.spec["device"]["identity"]["hp"],
+                                           read_only=True, citation_required=self.loop.autonomous)
             if self.screen:
                 result["screen"] = self.screen
             if task in ("candidate", "reflect"):
@@ -331,7 +339,7 @@ class Research:
                 if index is None:
                     raise ValueError("No bound FX index")
             result = dict(requests=requests, pages=research.execute(self.loop.tools, index, requests))
-            if any(research.reads([result])):
+            if self.loop.autonomous and any(research.reads([result])):
                 self.reads = [*self.reads, result][-research.MAX_ROUNDS:]
             return result
         if name == "trial_evidence":

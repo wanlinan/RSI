@@ -41,7 +41,7 @@ flowchart TD
 | 两次采样有什么变化 | `prof_compare` 查相邻父版。候选诊断和复盘可用 `prof_candidate` 和 `prof_pressure` 查绑定候选及逐卡压力。 |
 | 原始记录是否支持判断 | 容器内 `--executor local` 可用 `prof_csv_files` 查看指定 rank 的 CSV 文件与列名，再用 `prof_csv_query` 查询。仅开放本次已记录的父版和已绑定的候选采样，SSH 或归档起步阶段仍可查报告。 |
 | 如何临时写统计、对齐或时间线分析 | 容器内用 `prof_files` 列出每个 rank 的文件和大小，用 `prof_python` 执行自写脚本。 |
-| 提案依据的源码是什么 | 自主模式用 `hp_source` 查询训练版本的 HyperParallel 或 FX，每批至多 6 项。用 `read` 读取依据，提交时引用实际文件和行号。核验使用同一父版最近 3 批含有效源码行的查询。 |
+| 怎样查训练版本的源码 | 本地持续会话可按需用 `hp_source` 查询 HyperParallel 和父图 FX。仅 `--autonomous-pass` 要求实读并在提案中引用真实文件和行号，核验范围为同一父版最近 3 批含有效源码行的查询。 |
 | 如何回查过去的候选 | 用 `trial_evidence(trial_id, offset)` 按本次任务的初筛编号查配对测量记录。启用候选分析时可用，按 `next_offset` 继续读取。 |
 
 例如先查 `sample=parent`、`rank=0`，确认存在 `kernel_details.csv`，再指定该文件，传入以下 `script` 字符串。对其他卡使用相同的条件。每次 CSV 查询最多返回 20 行和 16 KiB。并发核的累计耗时不能直接作为可节省的整步时间。
@@ -49,6 +49,21 @@ flowchart TD
 ```json
 {"group_by":"Type","agg":"sum","field":"Duration(us)","sort":"-value","limit":10}
 ```
+
+### 从源码核对实际执行序
+
+本地持续会话的 `observe` 会给出 `hp_source.revision` 和 `citation_required`。源码来自训练时锁定提交下 `hyper_parallel/` 内受版本控制的 Python 文件。只读查询不开放任意文件、执行源码或修改上游仓库的权限，也不改变验收和继承规则。若版本无法核实，查询会标记为不可用。远端执行模式仍仅在 `--autonomous-pass` 下提供该工具。
+
+例如，Lead 可以将下面的数组编码为 JSON 字符串，作为 `hp_source` 的 `requests` 参数。每批 1–6 项，按需用 `read` 查看搜索结果附近的源码。查询是可选研究手段，Controller 不指定调查窗口。
+
+```json
+[
+  {"operation":"search","path":"hyper_parallel/compile","query":"fsdp_all_gather","offset":0,"limit":10},
+  {"operation":"fx","query":"all_gather_into_tensor","offset":0,"limit":8}
+]
+```
+
+源码可解释通信插入与预取条件。FX 用来核对输入末写、同组顺序、消费者和释放点。实际发起时刻要结合本卡 Prof 的主机入队、下发、设备通信和计算区间判断。跨卡比较前按步、组、序号和载荷配对。局部重叠增加后，仍需看最慢路径有无转移以及无 Prof 的整网稳态步时。
 
 ### 自选范围与送测前检查
 

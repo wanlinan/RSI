@@ -8,9 +8,10 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from graph_rsi.agents import lead_transport, team
+from graph_rsi.agents import lead_transport, persistent, team
 from graph_rsi.experiment.records import load
 from graph_rsi.experiment.source import sha
+from graph_rsi.tools import hp_reader
 
 if __package__:
     from . import test_candidate_review as candidate, test_multi_device as device
@@ -225,6 +226,50 @@ class SessionTest(TestCase):
         self.assertNotIn("--ephemeral", cmd)
         self.assertNotIn("secret", " ".join(cmd))
         self.assertNotIn("OPENAI_API_KEY", launch.call_args.kwargs["env"])
+
+    def test_local_source_is_optional_and_bound_to_training_revision(self):
+        def rpc(action, *, requests):
+            self.assertEqual(action, "hp_source")
+            return dict(results=hp_reader.batch(self.root, upstream.REVISION, requests))
+
+        identity = dict(hp=upstream.REVISION)
+        tools = SimpleNamespace(device=dict(executor="local", identity=identity), _rpc=rpc)
+        loop = SimpleNamespace(team=SimpleNamespace(directory=self.root, deadline=float("inf")), out=self.root,
+                               tools=tools, spec=dict(device=tools.device), autonomous=False,
+                               call=lambda name, args: self.assertEqual(name, "inspect"))
+        lab = persistent.Research(loop)
+        view = dict(mode="npu", task="submit_pass", kinds=["schedule", "rewrite"])
+        draft = dict(device.fixture.DRAFT, kind="schedule", anchor="reduce_scatter_tensor_0", ticket="pass")
+        lab.ticket, lab.pending = draft["ticket"], view
+        info = lab.call("observe", {})["hp_source"]
+        self.assertEqual(info, dict(revision=upstream.REVISION, read_only=True, citation_required=False))
+        self.assertTrue(lab.call("review_pass", draft)["received"])
+        lab.answer, lab.pending = None, view
+
+        def query(*items):
+            return lab.call("hp_source", dict(requests=json.dumps(items)))["pages"]
+
+        read = dict(operation="read", path=upstream.FILE, query="", offset=0, limit=1)
+        search = dict(read, operation="search", path="hyper_parallel", query="FixturePass")
+        fx = dict(operation="fx", query=draft["anchor"], offset=0, limit=1)
+        with (patch.object(hp_reader, "_inventory", return_value={upstream.FILE: ("oid", 1)}),
+              patch.object(hp_reader, "_sources", return_value=[(upstream.FILE, b"class FixturePass:\n")]),
+              patch.object(lab, "_index", return_value=scope_tests.graph())):
+            found, node, page = query(search, fx, read)
+            self.assertEqual(found["items"][0]["path"], upstream.FILE)
+            self.assertEqual(node["items"][0]["name"], draft["anchor"])
+            self.assertEqual(page["revision"], upstream.REVISION)
+            self.assertEqual(page["items"], [dict(line=1, text="class FixturePass:")])
+            self.assertFalse(query(dict(read, path="hyper_parallel/../outside.py"))[0]["available"])
+            with self.assertRaises(ValueError):
+                query(dict(read, operation="write"))
+            with patch.dict(identity, hp="2" * 40), self.assertRaisesRegex(ValueError, "Unbound"):
+                query(read)
+        self.assertTrue(lab.call("review_pass", draft)["received"])
+
+    def test_nonlocal_source_still_requires_autonomous_mode(self):
+        self.assertNotIn("hp_source", {t["name"] for t in persistent.catalog(False, False)})
+        self.assertIn("hp_source", {t["name"] for t in persistent.catalog(False, True)})
 
     def test_autonomous_submission_requires_source_and_binds_review(self):
         self.receipts, self.autonomous = [], True
