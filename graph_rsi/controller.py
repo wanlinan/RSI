@@ -1,8 +1,9 @@
-"""One optimizer and an independent reviewer drive the continuous DSV4.1 controller."""
+"""Lead steers, optimizer researches and authors, reviewer comments on submitted code."""
 from __future__ import annotations
 
 import re
 import time
+from contextlib import nullcontext
 
 from graph_rsi.experiment import profiling as prof_lead
 from graph_rsi.experiment.judge import DSV41_PARALLELISM
@@ -10,7 +11,7 @@ from graph_rsi.experiment.records import load, save, sha
 from graph_rsi.memory import bank
 from graph_rsi.tools import research
 from graph_rsi.tools.graph import parallel_strategy, window_index
-from graph_rsi.tools.graph.review import pack
+from graph_rsi.tools.graph.review import check_rewrite_contract, pack, runtime_targets
 
 
 def _sample(value, key=""):
@@ -38,13 +39,17 @@ class Controller:
         self.revision = self.spec["device"]["identity"]["hp"] if self.autonomous else None
         self.directory = []
         self.last_proposal = None
+        self.guidance = self.guidance_key = self.review = None
+        self.current_objective = None
         self.seen = set()
         self.measured_goal = False
         self.graph_pages = {}
         self.replayed = {}
         self.strategy_runs = []
         self.sample_cache = {}
+        self.operator_cache = {}
         self.prior_rejections = []
+        self.pause_request = None
         if hasattr(tools, "out"):
             summaries = sorted(tools.out.glob("api-*/summary.json"), key=lambda p: p.stat().st_mtime)
             for path in summaries:
@@ -60,10 +65,22 @@ class Controller:
         while True:
             status = self.call("inspect", {})
             self.profile_id = status.get("analysis_id")
+            self.current_objective = self.objective(status)
             action = status["next_action"]
             ctx = dict(context_id=status["context_id"])
+            if self.review is None and action in ("diagnose_candidate", "reflect", "trial", "diagnose"):
+                last = next((r for r in reversed(status["history"]) if r["stage"] == "preflight"
+                             and not r.get("restore")), None)
+                if last and self.out:
+                    self.review = load(self.out / "campaign.json").get("code_reviews", {}).get(last["sha256"])
+                    if getattr(self.team, "live", None):
+                        self.team.live.review = self.review
             if action == "closed":
                 return status
+            archive = getattr(getattr(self.team, "live", None), "archive", None)
+            if archive and action in ("diagnose", "diagnose_candidate", "reflect"):
+                archive(status)
+                continue
             if action == "wait":
                 self.call("wait", {})
             elif action in ("baseline", "restore", "profile"):
@@ -99,16 +116,26 @@ class Controller:
                         raise
 
     def ask(self, role, **evidence):
-        evidence.setdefault("profile_id", self.profile_id)
-        evidence.setdefault("parallelism", DSV41_PARALLELISM)
-        attempts = 3 if self.autonomous else 2
+        if role == "optimizer":
+            evidence["objective"] = self.current_objective
+            if evidence.get("task") in ("candidate", "reflect") and evidence.get("trial_id"):
+                costs = self.operator_costs(evidence["trial_id"])
+                if costs.get("available"):
+                    evidence["operator_deltas"] = costs
+            evidence.setdefault("profile_id", self.profile_id)
+            evidence.setdefault("parallelism", DSV41_PARALLELISM)
+            if self.guidance:
+                evidence["guidance"] = self.guidance
+            if self.review and not getattr(self.team, "live", None):
+                evidence["code_review"] = self.review
+        attempts = 1 if role == "reviewer" else (3 if self.autonomous else 2)
         for attempt in range(attempts):
             self.turn += 1
             try:
                 return self.team.ask(role, self.turn, dict(mode="npu", limits=self.limits,
                                                            autonomous=self.autonomous, **evidence))
             except RuntimeError as exc:
-                if role == "lead" and getattr(self.team, "live", None):
+                if role == "optimizer" and getattr(self.team, "live", None):
                     raise
                 if attempt == attempts-1:
                     raise
@@ -122,6 +149,132 @@ class Controller:
                 else:
                     evidence["format_correction"] = ("上次输出未满足结构限制。请重新提交简短单行字段，每项不超过350字。"
                                                      "只有源码可以多行。stop 时除 action 和 observation 外填写空字符串。")
+
+    def operator_costs(self, trial_id):
+        """Use only the paired exports for this trial. Missing data never gates a run."""
+        if not self.out or not self.spec.get("profile_candidates") or self.spec["device"].get("executor") != "local":
+            return {}
+        if trial_id not in self.operator_cache:
+            from graph_rsi.experiment import operator_deltas
+            self.operator_cache[trial_id] = operator_deltas.compare(self.out, trial_id)
+        return self.operator_cache[trial_id]
+
+    @staticmethod
+    def optimization_goal(status):
+        if status.get("until_deadline"):
+            return dict(goal="在剩余时间内持续降低当前最优父版的稳态步时，不设累计收益上限。兼容性修正可随性能改动一同验证。")
+        return dict(target_speedup=status["target_speedup"])
+
+    @staticmethod
+    def preflight_reference(status):
+        """Show the measured scale of an incremental win without setting a research gate."""
+        best, digest = status.get("best_id"), status.get("best_sha256", status.get("analysis_parent", ""))
+        if bool(best) != bool(digest) or status.get("analysis_parent", digest) != digest:
+            return {}
+        for row in status.get("history", ()):
+            if best:
+                if (row.get("id") != best or row.get("sha256") != digest
+                        or row.get("stage") != "preflight" or row.get("decision") != "keep"):
+                    continue
+            elif row.get("stage") != "baseline" or row.get("decision") != "ok":
+                continue
+            ms = row.get("step_ms")
+            if type(ms) in (int, float) and 0 < ms < 1e12:
+                return dict(parent_id=row["id"], parent_step_ms=ms, required_ms=ms * status["min_gain"])
+        return {}
+
+    def objective(self, status):
+        goal = self.optimization_goal(status)
+        reference = self.preflight_reference(status)
+        if reference:
+            goal["preflight_reference"] = dict(**reference, criterion="初筛整步节省须严格大于 required_ms")
+        return dict(metric="DSV4.1 八卡最慢卡决定的整网无 Prof 稳态步时，越低越好",
+                    **goal, min_gain=status["min_gain"],
+                    memory=(f"逐卡已分配与预留显存峰值相对原图和父版的增幅均不得超过 {self.limits['memory_slack']:.0%}，"
+                            "绝对增量仅作诊断。历史实验按各自验收规则解读。"),
+                    timing="初筛相对历史父版。同期差异看 contemporary_parent 与双组 ABBA，漂移大时避免归因。",
+                    promotion="训练数值与显存合规，双组 ABBA 收益均过门槛与对照波动，累计收益为正")
+
+    def steer(self, status):
+        """Re-anchor each iteration in measured outcomes, with no approval or code handoff."""
+        recent = [r for r in status["history"] if r["stage"] in ("preflight", "verify") and not r.get("restore")]
+        # Send packaging errors to the developer without another steering request.
+        failures = 0 if getattr(getattr(self.team, "live", None), "workspace", None) else len(self.refusals)
+        objective = self.objective(status)
+        reference = objective.get("preflight_reference", {})
+        key = (status["analysis_parent"], reference.get("parent_id"), len(recent), failures,
+               len(self.log.get("screens", [])))
+        if key == self.guidance_key:
+            return
+        progress = {k: status.get(k) for k in ("measured", "measured_left", "attempts_left", "promotions",
+                                               "consecutive_misses", "cumulative_verified_gain")}
+        if status.get("until_deadline"):
+            progress.update(seconds_left=status["seconds_left"], goal="方向不限，连续未晋级时分析实测与框架限制")
+        progress["baseline_step_ms"] = next((r.get("step_ms") for r in status["history"]
+                                             if r["stage"] == "baseline"), None)
+        progress["parent_step_ms"] = reference.get("parent_step_ms")
+        last = self.last_proposal
+        proposal = {k: last["proposal"][k] for k in ("direction", "observation", "mechanism", "falsifier")} if last else {}
+        feedback = dict(validation=self.refusals[-2:], screens=self.log.get("screens", [])[-1:])
+        if self.pause_request:
+            feedback["pause_request"] = self.pause_request
+            feedback["question"] = ("是否有新证据或未探索的可行方向？若没有，说明阻碍，允许暂停。"
+                                    "不为凑轮次重复送测。")
+        if status.get("candidate_analyses"):
+            note = status["candidate_analyses"][-1]
+            feedback["last_diagnosis"] = {k: note.get(k) for k in ("trial_id", "findings", "next_test")}
+            if self.out and self.spec.get("profile_candidates"):
+                from graph_rsi.experiment import critical_path
+                brief = critical_path.brief(self.out, note["trial_id"])
+                if brief.get("available"):
+                    feedback["profile_only"] = {k: brief[k] for k in ("trial_id", "mean_delta_ms", "slowest", "signals")}
+                    costs = self.operator_costs(note["trial_id"])
+                    if costs.get("available"):
+                        feedback["profile_only"]["operator_deltas"] = costs
+        result = self.ask("lead", task="steer", objective=objective, parent=status["analysis_parent"],
+                          progress=progress, recent=_sample(recent[-8:]), diagnosis=status.get("diagnosis"),
+                          proposal=proposal, feedback=feedback, review=self.review)
+        self.guidance = result["guidance"]
+        self.guidance_key = key
+
+    def revision_context(self, status):
+        """Recover the exact failed layer even after a restart or an unsuccessful ABBA."""
+        feedback = {}
+        view = dict(feedback=feedback)
+        if self.refusals:
+            feedback["validation"] = self.refusals[-1]
+            if (self.last_proposal and self.refusals[-1].get("layer_sha256") ==
+                    sha(self.last_proposal["proposal"]["source"].encode())):
+                view["failed_layer"] = self.last_proposal["proposal"]["source"]
+            return view
+        if self.log.get("screens"):
+            feedback["screen"] = self.log["screens"][-1]
+        last = next((r for r in reversed(status["history"]) if r["stage"] in ("preflight", "verify")
+                     and not r.get("restore")), None)
+        if last and last.get("rolled_back") and last["parent"] == status["analysis_parent"]:
+            trial = next(r for r in status["history"] if r["stage"] == "preflight" and r["sha256"] == last["sha256"])
+            change = self.call("inspect", dict(view="source", trial_id=trial["id"]))
+            feedback.update(receipt=last, trial_id=trial["id"], hypothesis=change["hypothesis"])
+            view["failed_layer"] = change["layers"][-1]
+        return view
+
+    def code_review(self, author, digest, chain):
+        """Only look at code once validation is under way. Never gate or retry a trial here."""
+        review = dict(layer_sha256=digest, chain_sha256=chain)
+        try:
+            context = getattr(getattr(self.team, "live", None), "review_context", None)
+            snippets = context(author["kind"], author["source"]) if context else {}
+            response = self.ask("reviewer", task="review", source=author["source"], kind=author["kind"],
+                                **review, **({"code_context": snippets} if snippets else {}))
+            review["comments"] = response["comments"]
+        except (RuntimeError, OSError, ValueError, KeyError) as exc:
+            # A model/transport failure must not lose a pending device ticket or become a veto.
+            review["unavailable"] = type(exc).__name__
+        self.review = review
+        self.log.setdefault("code_reviews", []).append(review)
+        self.tools.index_rounds(review)
+        if getattr(self.team, "live", None):
+            self.team.live.review = review
 
     def graph(self, **filters):
         key = tuple(sorted(filters.items()))
@@ -165,7 +318,7 @@ class Controller:
         graph = self.graph(offset=max(launch - 6, 0)) if type(launch) is int else self.graph()
         if not graph.get("items"):
             raise ValueError("缺少当前父版的有效 FX 图")
-        note = self.ask("lead", task="diagnose", reports=reports, profile=profile, graph=graph,
+        note = self.ask("optimizer", task="diagnose", reports=reports, profile=profile, graph=graph,
                         profile_id=status["analysis_id"], parent=status["analysis_parent"],
                         min_gain=status["min_gain"], **self.experience(status))
         self.call("diagnose", dict(context_id=status["context_id"], **note))
@@ -176,7 +329,7 @@ class Controller:
         change = self.call("inspect", dict(view="source", trial_id=key))
         prior = change["hypothesis"].get("revision_of")
         predecessor = next((r for r in status["candidate_analyses"] if r["trial_id"] == prior), None)
-        note = self.ask("lead", task="candidate", trial_id=key, evidence=doc, hypothesis=change["hypothesis"],
+        note = self.ask("optimizer", task="candidate", trial_id=key, evidence=doc, hypothesis=change["hypothesis"],
                         changed_layer=change["layers"][-1], parent_diagnosis=status["diagnosis"],
                         preceding_revision=predecessor, min_gain=status["min_gain"])
         self.call("diagnose_candidate", dict(context_id=status["context_id"], trial_id=key, **note))
@@ -185,25 +338,25 @@ class Controller:
         item = dict(turn=self.turn, layer_sha256=digest, reason=reason)
         self.refusals.append(item)
         self.log["rejections"].append(item)
-        if getattr(self.team, "live", None):
-            self.team.live.review = dict(verdict="reject", reason=reason, layer_sha256=digest)
         if self.autonomous and getattr(self.team, "directory", None):
             save(self.team.directory.parent / "rejections.json", self.log["rejections"])
-        # With an explicit measurement goal, give other directions a bounded chance
-        # to recover from a local static veto without counting it as training.
+        # Bound repeated automatic failures without counting them as training.
+        if self.spec.get("continuous", {}).get("until_deadline"):
+            return None
         if self.measured_goal and len(self.refusals) < 12:
             return None
         return "rejections_limit" if len(self.refusals) >= 3 else None
 
-    def wait_for_slot(self):
+    def wait_for_slot(self, window=None):
         if self.spec.get("candidate_analysis") and self.spec.get("wait_devices_s"):
             from graph_rsi.backends.npu.transport import wait_idle
             wait = self.spec["wait_devices_s"]
             deadline = self.spec["deadline"]
             while True:
-                if wait_idle(self.spec["device"], wait, deadline):
+                if wait_idle(self.spec["device"], wait, deadline, window=window):
                     return True
-                # Keep this exact reviewed source in memory while the shared host is busy.
+                window = None
+                # Keep this exact candidate source in memory while the shared host is busy.
                 # No device lock, extra model requests, or ticket until the slot is clear.
                 if not self.autonomous or deadline - time.time() < wait + 150:
                     return False
@@ -242,7 +395,7 @@ class Controller:
         evidence = dict(diagnosis=status["diagnosis"], parent=status["analysis_parent"],
                         **self.experience(status), recent=history[-5:],
                         remaining=status["attempts_left"], missed=status["missed_directions"],
-                        target_speedup=status["target_speedup"], measured=status["measured"],
+                        **self.optimization_goal(status), measured=status["measured"],
                         min_gain=status["min_gain"], rejected=list(self.refusals[-4:]), phase=action)
         evidence["measured_left"] = status.get("measured_left")
         accuracy = getattr(self.team, "accuracy", None)
@@ -264,8 +417,7 @@ class Controller:
             evidence["candidate_deltas"] = contrasts
             evidence["wait_causes"] = self.call("inspect_wait_causes", {})["rows"][:3]
         evidence["prior_rejections"] = self.prior_rejections
-        if self.prior_rejections:
-            evidence["revision"] = "此前提案连续未通过。依据当前证据选择不同安全窗口或其他优化机制，禁止照搬。"
+        evidence.update(self.revision_context(status))
         kernel = self.call("inspect_kernel_hardware", {})
         if "operator_signals" in kernel:
             evidence["operator_signals"] = _sample(kernel["operator_signals"])
@@ -282,10 +434,8 @@ class Controller:
             if (status.get("candidate_analysis") and status.get("window_sha256")
                     and (index.get("sites") or any(r.get("op") == "call_function" for r in index.get("rows", [])))):
                 evidence["overlap_opportunities"] = research.overview(index) if self.autonomous else window_index.opportunities(index)
-                parent = next((row for row in history if row["id"] == status["best_id"]), history[0])
-                step_ms = parent.get("step_ms")
                 evidence["overlap_goal"] = dict(
-                    parent_step_ms=step_ms, required_ms=step_ms * status["min_gain"] if step_ms else None,
+                    **self.preflight_reference(status),
                     parent_profile=status["analysis_id"], trials_left=status.get("measured_left"),
                     unit="ms", priority="unprofiled_slowest_rank_step",
                     caution="Union per rank. No summing across ranks. Node distances are not elapsed time.")
@@ -313,9 +463,6 @@ class Controller:
 
     def developer_evidence(self, status, evidence, plan, query, graph):
         """Bind the selected graph region and failed layer after planning."""
-        history = status["history"]
-        if not graph.get("items"):
-            graph = self.graph(query="fsdp_all_gather")
         if not graph.get("items"):
             graph = self.graph()
         if not graph.get("items"):
@@ -333,12 +480,6 @@ class Controller:
         layers = self.parent_layers(status)
         if status["draft_sha256"] and status["analysis_parent"] == status["inherited"]:
             evidence["archived_draft"] = self.call("inspect_draft", {})
-        if history and history[-1]["rolled_back"]:
-            key = history[-1]["id"]
-            trial = self.call("inspect_trial_pressure", dict(trial_id=key))["trial_id"]
-            failed = self.call("inspect", dict(view="source", trial_id=trial))
-            evidence["failed_layer"] = dict(trial_id=trial, hypothesis=failed["hypothesis"],
-                                            source=failed["layers"][-1])
         evidence.update(plan=plan, graph=graph, layer_count=len(layers))
         if not self.autonomous:
             evidence.update(last_layer=layers[-1:], related=self.call("inspect_experience", dict(query=query))["items"])
@@ -350,14 +491,33 @@ class Controller:
         self.measured_goal = bool(status.get("measured_left"))
         live = getattr(self.team, "live", None)
         if not live:
+            self.steer(status)
             return self.staged_proposal(status)
-        try:
-            candidate = live.submission(status)
-        except (ValueError, SyntaxError) as exc:
-            return self.reject(str(exc)[:300])
+        observation = nullcontext()
+        if (self.spec.get("candidate_analysis") and self.spec.get("wait_devices_s")
+                and self.spec["device"].get("executor") == "local" and status["next_action"] == "trial"):
+            from graph_rsi.agents.direct import Direct
+            from graph_rsi.backends.npu.transport import IdleWindow
+            if isinstance(live, Direct):
+                observation = IdleWindow(self.spec["device"]).watch(self.spec["deadline"])
+        with observation as window:
+            self.steer(status)
+            try:
+                candidate = live.submission(status)
+            except (ValueError, SyntaxError) as exc:
+                return self.reject(str(exc)[:300])
         if candidate is None:
-            return "lead_paused"
-        return self.review_candidate(status, **candidate)
+            reason = getattr(live, "pause_reason", None)
+            if reason:
+                self.log.setdefault("pauses", []).append(dict(turn=self.turn, reason=reason,
+                                                               measured=status.get("measured")))
+            # Share a single explicit request with Lead, never auto-submit a trial.
+            if self.measured_goal and reason and not self.pause_request:
+                self.pause_request = reason
+                self.guidance_key = None
+                return None
+            return "optimizer_paused"
+        return self.validate_candidate(status, window=window, **candidate)
 
     def staged_proposal(self, status):
         """Compatibility path for backends without a live Codex conversation."""
@@ -370,10 +530,7 @@ class Controller:
                 evidence["previous_strategies"] = [
                     dict(group=r["group"], direction=r["direction"], count=len(r["positions"]))
                     for r in self.strategy_runs if r["parent"] == status["analysis_parent"]]
-                tried = {r["group"] for r in evidence["previous_strategies"]}
-                preferred = ["grad_ready_256_1", "fsdp_grad_early", "ep_chunk_overlap"]
-                menu["untried_priority"] = [k for k in preferred if k in bindings and k not in tried]
-        plan = self.ask("lead", task="plan", **evidence)
+        plan = self.ask("optimizer", task="plan", **evidence)
         if plan["developer"] == "stop":
             if self.measured_goal and len(self.refusals) < 4:
                 return self.reject(dict(planner_stop=plan["reason"], action="复查未探索的安全机制"))
@@ -411,18 +568,18 @@ class Controller:
                 if getattr(self.team, "direct_research", False):
                     evidence["research_catalog"] = research.directory(self)
                 else:
-                    evidence["research_history"] = research.investigate(self, "lead", evidence, index)
+                    evidence["research_history"] = research.investigate(self, "optimizer", evidence, index)
             except ValueError as exc:
                 return self.reject(str(exc)[:260])
-        author = self.ask("lead", task="propose", **evidence,
-                          kinds=["schedule"] if action == "draft" else ["schedule", "rewrite"])
+        author = self.ask("optimizer", task="propose", **evidence,
+                          kinds=["schedule"] if action == "draft" else ["schedule", "rewrite", "runtime", "hp_patch"])
         if "research_catalog" in evidence:
             del evidence["research_catalog"]
             evidence["research_history"] = self.team.source_reads
-        return self.review_candidate(status, evidence, index, author, layers, reference if revising else None)
+        return self.validate_candidate(status, evidence, index, author, layers, reference if revising else None)
 
-    def review_candidate(self, status, evidence, index, author, layers, reference):
-        """Same independent reviewer, chain checks and submission for both transports."""
+    def validate_candidate(self, status, evidence, index, author, layers, reference, window=None):
+        """Run mandatory automatic checks before sending the exact candidate to the device."""
         action, history = status["next_action"], status["history"]
         live = getattr(self.team, "live", None)
         query = author["scope"]["anchor"] if live else evidence["plan"]["query"][:100]
@@ -435,8 +592,7 @@ class Controller:
         if not author["kind"]:
             return self.reject("需要选择与实现一致的优化类型")
         source = author["source"]
-        if self.autonomous:
-            self.last_proposal = dict(parent=status["analysis_parent"], query=query, proposal=author)
+        self.last_proposal = dict(parent=status["analysis_parent"], query=query, proposal=author)
         digest = sha(source.encode())
         if reference and source.strip() == reference["source"].strip():
             return self.reject("需要修改所引用的候选层", digest)
@@ -447,32 +603,34 @@ class Controller:
             return self.reject("不得重复已有层或已驳回的源码", digest)
         self.seen.add(key)
         try:
+            from graph_rsi.tools.graph import hp_patch
+            if bool(hp_patch.parse(source.encode())) != (author["kind"] == "hp_patch"):
+                raise ValueError("HyperParallel 源码修改须按 hp_patch 提交 hp_edits")
+            targets = runtime_targets(source.encode())
+            if bool(targets) != (author["kind"] == "runtime") or (targets and query not in targets):
+                raise ValueError("runtime 须提供 targets 及 kernel，且锚点必须是其中一个计算节点")
             if group:
                 parallel_strategy.check_source(group, author)
-            elif "parallel_strategies" in evidence and author["kind"] != "rewrite":
+            elif "parallel_strategies" in evidence and author["kind"] == "schedule":
                 raise ValueError("单算子路径不接受通信调度，请选择整组通信目标")
             if self.autonomous:
                 research.check_layer(source.encode())
                 research.origin(author, evidence["research_history"], self.revision)
+            if author["kind"] in ("schedule", "rewrite"):
+                check_rewrite_contract(source.encode(), schedule=author["kind"] == "schedule")
             chain = sha(pack([*layers, source]))
         except (ValueError, SyntaxError) as exc:
             return self.reject(str(exc)[:300], digest)
         if any(row["sha256"] == chain for row in history):
             return self.reject("本父版上已实测过相同源码", digest)
-        review = self.ask("reviewer", **evidence, proposal=author, layer_sha256=digest, chain_sha256=chain)
-        if live:
-            live.review = dict(layer_sha256=digest, **review)
-        if review["verdict"] != "approve":
-            return self.reject(review["reason"], digest)
         if self.call("inspect", {})["next_action"] == "finish":
             return None
         return self.submit(status, evidence, index, author, author_turn, digest, chain,
-                           reference["trial_id"] if reference else None)
+                           reference["trial_id"] if reference else None, window=window)
 
-    def submit(self, status, evidence, index, author, author_turn, digest, chain, revision_of):
-        """Replay reviewed schedules before spending a trial. Never resubmit on disconnect."""
+    def submit(self, status, evidence, index, author, author_turn, digest, chain, revision_of, window=None):
+        """Replay submitted schedules before spending a trial. Never resubmit on disconnect."""
         ctx = dict(context_id=status["context_id"])
-        review_turn = self.turn
         live = "scope" in author
         binding = author["scope"] if live else evidence["plan"]
         query = binding["anchor"] if live else binding["query"][:100]
@@ -492,9 +650,9 @@ class Controller:
                 native = request(ast.parse(source.removeprefix("\ufeff")))
                 gradient = native and native["mode"] == "grad_ready"
             if not self.autonomous and evidence.get("exact_window", {}).get("node"):
-                if author["kind"] != "rewrite" or native:
+                if author["kind"] not in ("rewrite", "runtime", "hp_patch") or native:
                     return self.reject("纯调度和通信改写必须绑定通信发起节点", digest)
-                if status.get("candidate_analysis") or not live:
+                if status.get("candidate_analysis"):
                     fields["operator_anchor"] = query
             elif evidence.get("overlap_goal"):
                 fields.update(overlap_anchor=query, overlap_purpose=binding["purpose"])
@@ -506,8 +664,11 @@ class Controller:
                     replay_args["target_node"] = query
                 replay = self.call("replay_schedule", replay_args)["replay"]
                 if replay.get("valid") is not True or replay.get("available") is not True:
-                    return self.reject(dict(reason=replay.get("reason"), query=query, direction=author["direction"],
-                                        mechanism=author["mechanism"], examples=replay.get("examples", [])[:2]), digest)
+                    failure = dict(reason=replay.get("reason"), query=query, direction=author["direction"],
+                                   mechanism=author["mechanism"], examples=replay.get("examples", [])[:2])
+                    if "diagnostic" in replay:
+                        failure["diagnostic"] = replay["diagnostic"]
+                    return self.reject(failure, digest)
                 if evidence.get("joint_strategy"):
                     mismatch = parallel_strategy.check_hits(evidence["joint_strategy"], replay)
                     if mismatch:
@@ -534,14 +695,15 @@ class Controller:
                         return self.reject(dict(reason="duplicate_schedule_on_parent",
                                                 previous=self.replayed[replay_key], direction=author["direction"]), digest)
             # Wait without submitting, holding a device lock, or consuming a trial.
-            if not self.wait_for_slot():
+            if not self.wait_for_slot(window):
                 return "waiting_for_devices"
             if self.spec.get("wait_devices_s") and self.call("inspect", {})["next_action"] == "finish":
                 return None
             if live and binding.get("screen") == "three_layer":
                 from graph_rsi.backends.npu import screening
-                # Same approved chain. A screen has no DeviceTools ticket and cannot promote a parent.
+                # Same immutable chain. A screen has no DeviceTools ticket and cannot promote a parent.
                 if not screening.screen(self, status, author, evidence.get("joint_strategy"), chain):
+                    self.code_review(author, digest, chain)
                     return None
                 if not self.wait_for_slot():
                     return "waiting_for_devices"
@@ -551,8 +713,8 @@ class Controller:
                     return None
             # Never retry this call on transport failure. The controller may have persisted pending.
             if self.autonomous:
-                fields["authorship"] = research.receipt(self, "lead", author_turn, digest, chain,
-                                                        evidence, author, review_turn)
+                fields["authorship"] = research.receipt(self, "optimizer", author_turn, digest, chain,
+                                                        evidence, author)
             if revision_of is not None:
                 fields["revision_of"] = revision_of
             self.call("trial", dict(**ctx, mode="new", **fields))
@@ -565,9 +727,10 @@ class Controller:
             if replay_key:
                 self.replayed[replay_key] = author["direction"]
                 self.log.setdefault("replayed", {})[replay_key] = author["direction"]
+        self.code_review(author, digest, chain)
         self.refusals.clear()
         self.prior_rejections.clear()
-        self.last_proposal = None
+        self.pause_request = None
         return None
 
     def reflect(self, status):
@@ -609,7 +772,7 @@ class Controller:
                 evidence["accuracy"] = report
                 self.log.setdefault("accuracy", {})[key] = report
         for attempt in range(2):
-            note = dict(trial_id=key, **self.ask("lead", task="reflect", trial_id=pressure["trial_id"], **evidence))
+            note = dict(trial_id=key, **self.ask("optimizer", task="reflect", trial_id=pressure["trial_id"], **evidence))
             try:
                 bank._check(note)
             except ValueError as exc:
@@ -617,5 +780,7 @@ class Controller:
                     raise
                 evidence["correction"] = str(exc)
                 continue
-            self.call("reflect", dict(context_id=status["context_id"], lessons=[note]))
+            updated = self.call("reflect", dict(context_id=status["context_id"], lessons=[note]))
+            if updated.get("next_action") == "finish" and updated.get("seconds_left", 0) >= 60:
+                self.steer(updated)
             return

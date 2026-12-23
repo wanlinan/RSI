@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from graph_rsi.backends.npu import transport as npu_transport
 from graph_rsi.experiment import profiling as prof_lead
-from graph_rsi.experiment import scheduler as cont
+from graph_rsi.experiment import rounds, scheduler as cont
 from graph_rsi.experiment.records import exclusive, json_sha, load, read_source, save
 from graph_rsi.memory import bank
 from graph_rsi.tools.instrument import CONTEXT, STR, tool
@@ -17,6 +17,8 @@ def prepare(args, out):
     if not args.recipe or not args.devices or not args.container or out.exists():
         raise ValueError("需要 --container、--recipe、--devices 和未使用过的输出目录")
     config = cont.options(args)
+    if getattr(args, "until_deadline", False):
+        config["until_deadline"] = True
     budget = 43200 if args.budget_s is None else args.budget_s
     trials = 4 if args.max_rounds is None else args.max_rounds
     goal = 1.02 if args.target_speedup is None else args.target_speedup
@@ -119,19 +121,56 @@ def _event(state, key):
     raise ValueError("Unknown trial_id")
 
 
+def _warmup_lines(audits):
+    """Report the existing second-step trace. A hit on a condition can skip its body."""
+    groups = {}
+    for rank, audit in enumerate(audits):
+        hp = audit.get("hp") or {}
+        delta = hp.get("runtime_delta") or {}
+        lines = delta.get("lines") or hp.get("executed_lines") or {}
+        for module, numbers in lines.items():
+            key = module, tuple(numbers)
+            groups.setdefault(key, []).append(rank)
+    if not groups:
+        return None
+    return dict(note="第 2 步实际执行的改动行。条件命中不代表分支体执行，layer_hits 中 HP 计数是修改处数。",
+                by_module=[dict(module=name, ranks=ranks, lines=",".join(map(str, lines[:32])),
+                                truncated=len(lines) > 32)
+                           for (name, lines), ranks in list(groups.items())[:8]],
+                truncated=len(groups) > 8)
+
+
 def _short(event):
     metrics = event["metrics"]
     row = {key: event[key] for key in ("id", "stage", "decision", "sha256")}
     row.update({k: metrics[k] for k in ("step_ms", "total_ms", "tokens_per_s", "gain", "memory", "max_error", "reason",
                                         "hits", "layer_hits", "cumulative_gain", "performance_metric", "mismatch", "errors",
-                                        "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
+                                        "pass_lines", "pass_diagnostic", "peak_allocated_mib", "peak_reserved_mib")
                 if k in metrics})
+    if event["stage"] == "preflight" and metrics.get("audit"):
+        warmup = _warmup_lines(metrics["audit"])
+        if warmup:
+            row["hp_warmup"] = warmup
+    if "contemporary_parent" in metrics:
+        control = metrics["contemporary_parent"]
+        row["contemporary_parent"] = {k: control[k] for k in (
+            "available", "reason", "a1_ms", "a2_ms", "historical_ms", "gain", "drift", "uncertain", "interrupted")
+            if k in control}
+        if "a1_ms" not in row["contemporary_parent"] and control.get("stages", {}).get("A1", {}).get("step_ms"):
+            row["contemporary_parent"]["a1_ms"] = control["stages"]["A1"]["step_ms"]
     if "candidate_profile" in metrics:
         sample = metrics["candidate_profile"]
         row["candidate_profile"] = {k: sample[k] for k in ("available", "reason", "profile_memory") if k in sample}
     if "windows" in metrics:
-        row["windows"] = [{k: w[k] for k in ("gain", "throughput_gain", "total_gain", "accepted", "reasons")}
-                          for w in metrics["windows"]]
+        row["gate"] = metrics.get("gate")
+        row["windows"] = []
+        for w in metrics["windows"]:
+            summary = {k: w[k] for k in ("gain", "throughput_gain", "total_gain", "accepted", "reasons", "variation")
+                       if k in w}
+            for side in ("control", "candidate"):
+                if side in w:
+                    summary[side + "_ms"] = w[side]["step_ms"]
+            row["windows"].append(summary)
     row["failure"] = row.get("reason")
     return row
 
@@ -145,6 +184,7 @@ class DeviceTools:
         self.scope = self.device["scope"]
         self.memory = Path(self.spec["memory"])
         self.path = out / "campaign.json"
+        self._accuracy_diagnostics = {}
         self.config = self.spec["continuous"]
         self.catalog = _continuous_tools()
         extra = prof_lead.catalog()
@@ -162,6 +202,15 @@ class DeviceTools:
         self.catalog.extend(extra)
         self.prof_tools = {item["name"] for item in extra}
 
+    def index_rounds(self, review=None):
+        """Reconstruct the index on resume, or attach a code-only comment to its exact chain."""
+        with exclusive(self.out):
+            state = load(self.path)
+            if review is not None:
+                state.setdefault("code_reviews", {})[review["chain_sha256"]] = review
+                save(self.path, state)
+            rounds.export(self.out, state)
+
     def _rpc(self, action, **data):
         if action == "start" and self.persistent_lead and self.device.get("executor") == "local":
             from graph_rsi.backends.npu.paired_preflight import eligible
@@ -169,8 +218,31 @@ class DeviceTools:
                 data["paired"] = True
         return npu_transport.rpc(self.device, action, **data)
 
+    def _mismatch_evidence(self, event):
+        metrics = event["metrics"]
+        if "accuracy_diagnostic" in metrics or self.device.get("executor") != "local":
+            return metrics.get("accuracy_diagnostic")
+        # Recover old local preflights on resume without rewriting their receipts.
+        key = json_sha(event)
+        if key not in self._accuracy_diagnostics:
+            try:
+                from graph_rsi.backends.npu.job import mismatch_diagnostic
+                root = Path(npu_transport._validate(self.device)) / "job"
+                config = self.device["identity"]["resources"][0]
+                note = mismatch_diagnostic(root, config, event["sha256"], event.get("parent"), metrics.get("mismatch"))
+            except (OSError, KeyError, ValueError, TypeError, IndexError):
+                note = None
+            self._accuracy_diagnostics[key] = note
+        return self._accuracy_diagnostics[key]
+
     def _status(self, state):
         history = [_short(e) for e in state["events"]]
+        for row, event in zip(history, state["events"]):
+            if (row["stage"] == "preflight" and row["decision"] == "failed"
+                    and row["failure"] == "numerical_mismatch"):
+                diagnostic = self._mismatch_evidence(event)
+                if diagnostic:
+                    row["accuracy_diagnostic"] = diagnostic
         left = int(self.spec["deadline"] - time.time())
         remaining = self.spec["trials"] - sum(e["stage"] == "preflight" for e in history)
         context = [self.spec, state["events"], state["closed"], state.get("reflected", {}),
@@ -242,6 +314,8 @@ class DeviceTools:
                 state["pending"] = None
                 state["events"].append(event)
                 save(self.path, state)
+                if event["stage"] in ("preflight", "verify"):
+                    rounds.export(self.out, state)
                 result = self._status(state)
                 if event["stage"] in ("profile", "profile-pass"):
                     result["sampling"] = event["metrics"]
@@ -286,12 +360,13 @@ class DeviceTools:
                     from graph_rsi.tools import research
                     hypothesis = event["hypothesis"]
                     research.verify(self, event["parent"], event["sha256"], cont.best_source(self.out, event)[-1],
-                                    hypothesis["overlap_anchor"], hypothesis["authorship"])
+                                    hypothesis["overlap_anchor"], hypothesis["authorship"], direction=event["direction"])
 
     def _summary(self, state):
         if not state["closed"] or state["pending"]:
             raise ValueError("Cannot summarize an incomplete campaign")
         status = self._status(state)
+        rounds.export(self.out, state)
         save(self.out / "summary.json", status)
         if self.spec.get("candidate_analysis"):
             from graph_rsi.experiment.overlap_report import export
@@ -343,4 +418,6 @@ class DeviceTools:
             if "wait_devices_s" in self.spec:
                 request["wait_devices_s"] = self.spec["wait_devices_s"]
             self._rpc("start", token=token, request=request)
+            if name in ("trial", "confirm"):
+                rounds.export(self.out, state)
             return self._collect(state)

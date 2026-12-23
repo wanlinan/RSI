@@ -20,9 +20,11 @@ from graph_rsi.experiment.records import load, save
 
 
 def eligible(request):
+    # An explicit empty digest denotes the measured, unmodified graph.
+    parent = request.get("parent_sha256")
     return (request.get("stage") == "preflight" and request.get("profile_candidate") is True
-            and not request.get("restore") and bool(request.get("parent_sha256"))
-            and "min_gain" in request)
+            and not request.get("restore") and "min_gain" in request
+            and isinstance(parent, str) and (not parent or bool(re.fullmatch("[a-f0-9]{64}", parent))))
 
 
 def contrast(a1, b, a2, history, threshold):
@@ -43,24 +45,36 @@ def _parent(root, recipe, request, directory):
     from graph_rsi.backends.npu import experiment, job, verify
     from graph_rsi.experiment.judge import evaluate
     digest, config = request["parent_sha256"], request["config_sha256"]
-    # A resumed job may still load the previous sealed package.
-    read_source = records.read_source if hasattr(records, "read_source") else experiment.source.read
-    raw = read_source(root / "passes" / (digest + ".py"), digest)
-    prior = experiment.records(root / "preflight" / digest, config)
-    experiment.check_pass(prior, digest)
+    control = dict(stage="baseline", config_sha256=config, deadline=request["deadline"],
+                   timeout=request["timeout"], min_gain=request["min_gain"])
+    relative = Path("baseline")
+    verdicts = ("ok",)
     directory.mkdir()
-    (directory / "baseline").symlink_to(root / "baseline", target_is_directory=True)
-    control = dict(stage="preflight", restore=True, candidate=raw.decode(), sha256=digest,
-                   config_sha256=config, deadline=request["deadline"], timeout=request["timeout"],
-                   min_gain=request["min_gain"], parent_sha256="")
+    if digest:
+        # A resumed job may still load the previous sealed package.
+        read_source = records.read_source if hasattr(records, "read_source") else experiment.source.read
+        raw = read_source(root / "passes" / (digest + ".py"), digest)
+        control.update(stage="preflight", restore=True, candidate=raw.decode(), sha256=digest, parent_sha256="")
+        relative = Path("preflight") / digest
+        verdicts = ("keep", "discard")
+        (directory / "baseline").symlink_to(root / "baseline", target_is_directory=True)
+    # Original controls write their own baseline. Never mount the historical one writable.
+    prior = experiment.records(root / relative, config)
+    if digest:
+        experiment.check_pass(prior, digest)
     outcome = job.run(directory, recipe, control)
     save(directory / "result.json", outcome)
-    if outcome["decision"] not in ("keep", "discard") or not outcome["metrics"].get("step_ms"):
+    if outcome["decision"] not in verdicts or not outcome["metrics"].get("step_ms"):
         raise ValueError("Parent measurement unavailable")
-    rows = experiment.records(directory / "preflight" / digest, config)
-    experiment.check_pass(rows, digest)
+    rows = experiment.records(directory / relative, config)
+    if digest:
+        experiment.check_pass(rows, digest)
     for old, new in zip(prior, rows, strict=True):
-        if any(old["audit"]["python"][key] != new["audit"]["python"][key] for key in ("before", "after")):
+        left, right = old["audit"], new["audit"]
+        if digest:
+            left, right = left["python"], right["python"]
+        keys = ("before", "after") if digest else ("before", "after", "hp_contract")
+        if any(left[key] != right[key] for key in keys) or left.get("hp") != right.get("hp"):
             raise ValueError("Parent graph changed")
     measured = evaluate(rows, experiment.baseline(), verify.CONTRACT, prior)
     historical = evaluate(prior, experiment.baseline(), verify.CONTRACT)
@@ -204,7 +218,6 @@ def start(data):
     token, req = data["token"], data["request"]
     if (remote.HERE != Path.cwd() or not re.fullmatch("[a-f0-9]{32}", token)
             or data["action"] != "start" or not eligible(req)
-            or not re.fullmatch("[a-f0-9]{64}", req["parent_sha256"])
             or not re.fullmatch("[a-f0-9]{64}", req["sha256"])
             or load(remote.HERE / "binding.json").get("screen_only")):
         raise ValueError("Invalid comparison ticket")

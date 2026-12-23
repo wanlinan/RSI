@@ -7,6 +7,7 @@ independent training checks and do not sandbox the code or prove equivalence.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import math
 
@@ -157,20 +158,62 @@ def _changes(before, after):
     return sorted(changed), sorted(targets)
 
 
+def _bind_kernel(gm, targets, kernel):
+    """Replace only the implementation of named pure ATen calls, atomically."""
+    import torch
+    from graph_rsi.tools.profiler.fx import _barrier
+
+    nodes = {node.name: node for node in gm.graph.nodes}
+    signature = inspect.signature(kernel)
+    selected = []
+    for name in targets:
+        node = nodes.get(name)
+        if node is None:
+            raise ValueError(f"Missing runtime target {name}")
+        op = node.target
+        if _target(op) == _target(kernel):
+            continue  # Immediate idempotence replay uses a fresh namespace with the same source SHA.
+        if (node.op != "call_function" or not isinstance(op, torch._ops.OpOverload)
+                or not op._schema.name.startswith("aten::")
+                or any(arg.alias_info is not None for arg in (*op._schema.arguments, *op._schema.returns))
+                or _barrier(dict(target=str(op), mutable=op._schema.is_mutable, impure=node.is_impure(),
+                                 comm_type=node.meta.get("comm_type"), fsdp_bucket_id=node.meta.get("fsdp_bucket_id")))):
+            raise ValueError(f"Runtime target {name} must be a pure, non-aliasing ATen call")
+        try:
+            signature.bind(*node.args, **node.kwargs)
+        except TypeError as exc:
+            raise ValueError(f"Kernel signature does not match {name}: {exc}") from exc
+        selected.append(node)
+    for node in selected:
+        node.target = kernel
+
+
+def _apply(gm, code, name):
+    namespace = {"__name__": name}
+    exec(code, namespace)
+    if "targets" in namespace and "kernel" in namespace and "rewrite" not in namespace:
+        return _bind_kernel(gm, namespace["targets"], namespace["kernel"])
+    rewrite = namespace.get("rewrite")
+    if not callable(rewrite):
+        raise ValueError("Expected rewrite(gm) or targets and kernel")
+    return rewrite(gm)
+
+
+def apply_source(gm, source):
+    """Execute one frozen layer with the same kernel identity as preflight."""
+    name = "graph_pass_" + hashlib.sha256(source).hexdigest()
+    return _apply(gm, compile(source, f"<{name}>", "exec", dont_inherit=True), name)
+
+
 def _run(gm, code, name, *, native_bucket=False, native_grad=False, upstream=None):
     interface = _interface(gm)
     metadata = {n: _metadata(n) for n in gm.graph.nodes}
-    namespace = {"__name__": name}
     if upstream is not None:
         from graph_rsi.tools.graph import upstream_guard
         upstream_guard.validate(upstream)
-    exec(code, namespace)
-    rewrite = namespace.get("rewrite")
-    if not callable(rewrite):
-        raise ValueError("Pass must define rewrite(gm)")
     from graph_rsi.tools.profiler import fx as prof_fx
     schedule = prof_fx.snapshot(gm)
-    result = rewrite(gm)
+    result = _apply(gm, code, name)
     if result is not None and result is not gm:
         raise ValueError("rewrite(gm) must mutate in place and return None or gm")
     gm.graph.lint()

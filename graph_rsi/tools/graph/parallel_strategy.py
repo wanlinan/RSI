@@ -125,7 +125,7 @@ def catalog(index, autonomous):
         if names not in bindings.values():
             add("family_" + str(sites[names[0]]["launch"]), names, **desc)
 
-    strategy = dict(priority=["fsdp_grad_early", "ep_chunk_overlap"], choices=choices,
+    strategy = dict(choices=choices,
                     fsdp=dict(total=fsdp["total"], recognized=fsdp["recognized"],
                               ordinary_schedule=len(fsdp["targets"]), blocked=fsdp["blocked"],
                               prepared=len(fsdp["readiness"]["targets"]),
@@ -142,7 +142,7 @@ def catalog(index, autonomous):
 
 
 def bind(index, autonomous, scope):
-    """Resolve the Lead's declared scope against the current parent at submission.
+    """Resolve the optimizer's declared scope against the current parent at submission.
 
     An FX name alone identifies either a computation or a single launch. Explicit
     launch lists can span layers and families. Only named strategies need a catalog.
@@ -226,7 +226,7 @@ def select(index, strategy, bindings, plan):
 
 
 def _group(index, key, query, members, option, ep):
-    """Bind the same EP and gradient evidence for named and Lead-selected groups."""
+    """Bind the same EP and gradient evidence for named and optimizer-selected groups."""
     members = sorted(members, key=lambda m: m["launch"])
     positions = [m["launch"] for m in members]
     if len(set(positions)) != len(members):

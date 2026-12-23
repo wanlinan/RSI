@@ -5,7 +5,7 @@ import math
 import re
 from pathlib import Path
 
-from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS
+from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS, known_contract
 from graph_rsi.experiment import profiling as prof_lead
 from graph_rsi.experiment import scheduler as cont
 from graph_rsi.experiment.judge import _finite
@@ -46,10 +46,11 @@ def _snapshot(out, status):
     return tools, state, parent
 
 
-def _memory(data):
+def _memory(data, contract=CONTRACT):
+    cap = contract["memory_mib"]
     _check(not data.get("violations") and _finite(data["max_extra_mib"])
-           and data["max_extra_mib"] <= CONTRACT["memory_mib"]
-           and all(_finite(data[k]) and -1 < data[k] <= CONTRACT["memory_slack"]
+           and (cap is None or data["max_extra_mib"] <= cap)
+           and all(_finite(data[k]) and -1 < data[k] <= contract["memory_slack"]
                    for k in ("allocated_growth", "reserved_growth")))
 
 
@@ -71,7 +72,7 @@ def _rejected(tools, state, event):
            and check["parent"] == data["parent_sha256"] == event["parent"]
            and data["pass_sha256"] == event["sha256"]
            and data["config_sha256"] == tools.device["identity"]["resources"][0]
-           and data["contract"] == CONTRACT and data["min_gain"] == tools.config["min_gain"]
+           and known_contract(data["contract"]) and data["min_gain"] == tools.config["min_gain"]
            and any(not w["accepted"] for w in data["windows"]))
     for w, names in zip(data["windows"], WINDOWS, strict=True):
         _check(tuple(w["runs"]) == names and _finite(w["gain"]) and _finite(w["total_gain"])
@@ -79,15 +80,54 @@ def _rejected(tools, state, event):
                and w["accepted"] is (not w["reasons"]))
         _errors(w["max_error"])
         for name in names:
-            _memory(w["cumulative_memory"][name])
+            _memory(w["cumulative_memory"][name], data["contract"])
             if name.startswith("B"):
-                _memory(w["memory"][name])
+                _memory(w["memory"][name], data["contract"])
     _check(_finite(data["gain"]) and data["gain"] == min(w["gain"] for w in data["windows"]))
     return check
 
 
-def _approved(out, event, layer):
-    """Recover the declared kind only from the reviewer of these exact bytes."""
+def _submission(tools, event, layer):
+    """Recover a measured candidate from its author, retaining historical approval checks."""
+    from graph_rsi.tools import research
+    from graph_rsi.tools.graph import hp_patch
+
+    out, hypothesis = tools.out, event["hypothesis"]
+    if tools.spec.get("autonomous") or "authorship" in hypothesis:
+        doc = research.verify(tools, event["parent"], event["sha256"], layer,
+                              hypothesis["overlap_anchor"], hypothesis["authorship"], direction=event["direction"])
+        return doc["kind"], doc["anchor"]
+
+    # Non-autonomous tasks have no authorship hash. Match the actual
+    # submission to the measured layer and its parent, never to review comments.
+    anchor = hypothesis.get("overlap_anchor") or hypothesis.get("operator_anchor")
+    is_patch = bool(hp_patch.parse(layer.encode()))
+    for path in out.glob("api-*/sessions/optimizer/[0-9]*.json"):
+        try:
+            _check(path.resolve().is_relative_to(out.resolve()) and not path.is_symlink())
+            record = load(path)
+            view, proposal = record["view"], record["result"]
+            if (not record.get("session_id") or view.get("autonomous") or view["parent"] != event["parent"]
+                    or proposal.get("action") != "propose" or proposal["source"] != layer
+                    or proposal["direction"] != event["direction"]
+                    or proposal["kind"] not in ("schedule", "rewrite", "runtime", "hp_patch")
+                    or is_patch != (proposal["kind"] == "hp_patch")):
+                continue
+            if view["task"] == "submit_pass":
+                query = proposal["scope"]["anchor"]
+            elif view["task"] == "propose" and view["plan"]["developer"] == "optimizer":
+                query = view["plan"]["query"]
+            else:
+                continue
+            if not anchor or anchor == query:
+                return proposal["kind"], query
+        except _INVALID:
+            continue
+
+    if is_patch:
+        raise ValueError("Missing HyperParallel source submission")
+
+    # Older campaigns without an optimizer still need their approved chain.
     for path in out.glob("api-*/sessions/reviewer/[0-9]*.json"):
         try:
             _check(path.resolve().is_relative_to(out.resolve()) and not path.is_symlink())
@@ -98,10 +138,16 @@ def _approved(out, event, layer):
                     and view["chain_sha256"] == event["sha256"] and view["layer_sha256"] == sha(layer.encode())
                     and proposal["direction"] == event["direction"] and proposal["source"] == layer
                     and proposal["kind"] in ("schedule", "rewrite")):
-                return proposal["kind"], view["plan"]["query"]
+                if "scope" in proposal:
+                    _check(view["scope"] == proposal["scope"])
+                    query = view["scope"]["anchor"]
+                else:
+                    query = view["plan"]["query"]
+                if not anchor or query == anchor:
+                    return proposal["kind"], query
         except _INVALID:
             continue
-    raise ValueError("Missing approval of this candidate")
+    raise ValueError("Missing candidate submission")
 
 
 def _reference(snapshot, event, depth, next_test, notes=None, *, observation_only=False):
@@ -139,7 +185,7 @@ def _reference(snapshot, event, depth, next_test, notes=None, *, observation_onl
         next_test = next_test or note["limits"]
     layers = cont.best_source(out, event)
     _check(layers[:-1] == cont.best_source(out, parent if event["parent"] else None))
-    kind, query = _approved(out, event, layers[-1])
+    kind, query = _submission(tools, event, layers[-1])
     return dict(trial_id=event["id"], parent=event["parent"], candidate=event["sha256"],
                 direction=event["direction"], kind=kind, source=layers[-1], hypothesis=event["hypothesis"],
                 gain=data["gain"], depth=depth, next_test=next_test, historical=notes is not None, query=query), loss

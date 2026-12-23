@@ -1,4 +1,4 @@
-"""Codex Lead MCP adapters for read-only stdio evidence and the campaign's loopback server."""
+"""Codex optimizer MCP adapters for read-only stdio evidence and the campaign's loopback server."""
 from __future__ import annotations
 
 import json
@@ -69,7 +69,7 @@ def source_tool(policy):
 def catalog(out, trial_id, source):
     items = lead_prof.catalog(trial_id=trial_id) + lead_prof.csv_catalog(out, trial_id)
     if source:
-        items.append(source_tool("Up to three batches. Cite a read line, not a search hit."))
+        items.append(source_tool("Up to three batches. Upstream Pass calls need a read-line citation."))
     return items
 
 

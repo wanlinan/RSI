@@ -19,7 +19,7 @@ RECORD = {"diagnose": "parent", "candidate": "candidate", "reflect": "lesson", "
 DIRECTION = r"^[a-z][a-z0-9_]{1,47}$"
 
 
-def _pass_tool(local=False):
+def _candidate_tool(local=False):
     name = dict(type="string", pattern="^[A-Za-z_][A-Za-z_0-9]{0,99}$")
     fields = dict.fromkeys(profiling.PLAN, STR)
     if local:
@@ -29,12 +29,14 @@ def _pass_tool(local=False):
             "Omit for full-network-only work. Never changes the acceptance standard."))
     fields["direction"] = dict(type="string", pattern=DIRECTION,
                                description="Stable lowercase ASCII identifier, for example advance_group_2.")
-    return tool("review_pass", "When ready, submit a complete rewrite(gm) for independent review. "
-                "Explain the whole-step path, concurrent costs, propagation, joint scope and exclusions. "
-                "Anchor identifies one member, not the research scope. Declare all changed launches in "
-                "member_names including anchor, or use a named strategy_group. For a justified isolated "
-                "probe or compute rewrite omit both. No plan or prescribed inspection sequence.",
-                dict(ticket=STR, anchor=name, kind=dict(type="string", enum=["schedule", "rewrite"]),
+    return tool("submit_candidate", "Submit the complete implementation directly for validation. "
+                "Use rewrite(gm) for schedule or rewrite. For runtime supply targets = ('fx_name', ...) "
+                "and def kernel(...) matching the original pure ATen calls. Anchor is one target. "
+                "For hp_patch supply hp_edits = ((path, exact_old_text, new_text), ...) using python_api.hp_patch. "
+                "Anchor one affected parent computation. "
+                "For communication schedules declare changed launches via member_names including anchor "
+                "or a named strategy_group.",
+                dict(ticket=STR, anchor=name, kind=dict(type="string", enum=["schedule", "rewrite", "runtime", "hp_patch"]),
                      purpose=dict(type="string", enum=["improve", "probe"]),
                      strategy=dict(type="string", enum=["new", "refine"]),
                      strategy_group=STR, member_names=dict(type="array", items=name, minItems=1,
@@ -62,7 +64,7 @@ def catalog(local, autonomous):
         tool("record", "Save the required parent/candidate diagnosis, lesson or accuracy response. "
              "Copy ticket and record type from observe. answer is a JSON object encoded as a string.",
              dict(ticket=STR, record=STR, answer=STR), ["ticket", "record", "answer"]),
-        _pass_tool(local),
+        _candidate_tool(local),
         tool("strategy_map", "Whole parent FX inventory. Use family='' for counts or an exact family key "
              "for all members across layers, shapes and phases, including blocked or unpaired calls. "
              "Use launch/wait positions to inspect dependencies. Families are not binding groups. "
@@ -81,16 +83,16 @@ def catalog(local, autonomous):
         tool("experience", "Search verified and negative observations in this device scope. "
              "query='' for all or use validated / negative. Advance with next_offset.",
              dict(query=STR, offset=dict(type="integer", minimum=0)), ["query", "offset"]),
-        tool("pause", "Pause before sending a candidate if no safe experiment remains. Explain why.",
+        tool("pause", "Explain why no safe experiment remains. For unfinished measured goals Lead can "
+                      "reassess once. Pause again if unresolved. Never submit a trial just to meet a quota.",
              dict(ticket=STR, reason=STR), ["ticket", "reason"]),
         *lead_prof.catalog(trial_id="bound"),
     ]
     if local or autonomous:
         # Access to training sources is independent of proposal provenance policy.
-        policy = ("Read the source and cite a read file.py:line in observation. Only the last three batches "
-                  "with source lines count. Do not reuse RSI passes. For a native upstream Pass use rewrite, "
-                  "read the definition and full run method, and cite a line inside the class."
-                  if autonomous else "Optional research. No source citation is required for review.")
+        policy = ("Optional. For a native upstream Pass, read the class and run method, cite file.py:line "
+                  "in observation and use rewrite. Only the last three source batches count for citations."
+                  if autonomous else "Optional source research.")
         items.append(lead_mcp.source_tool(policy))
     if local:
         items.extend(lead_prof.local_tools())
@@ -103,7 +105,7 @@ def catalog(local, autonomous):
 
 def _contract(view):
     submitting = view.get("task") == "submit_pass"
-    item = _pass_tool(view.get("three_layer_screen", False)) if submitting else server.catalog("lead", view)[-1]
+    item = _candidate_tool(view.get("three_layer_screen", False)) if submitting else server.catalog("optimizer", view)[-1]
     schema = item["inputSchema"]
     fields = schema["properties"]
     if submitting:
@@ -114,9 +116,9 @@ def _contract(view):
 
 
 def _proposal(view, args):
-    # The source and scope travel together in a single, immutable Lead receipt.
+    # The source and scope travel together in a single, immutable optimizer receipt.
     author = dict(action="propose", kind=args["kind"], **{k: args[k] for k in profiling.PLAN})
-    server.check_lead(dict(view, task="propose", combined_submission=True), author)
+    server.check_optimizer(dict(view, task="propose", combined_submission=True), author)
     if not re.fullmatch(DIRECTION, author["direction"]):
         raise ValueError("direction must match [a-z][a-z0-9_]{1,47}. Correct it and reuse this ticket and source.")
     scope = dict(anchor=args["anchor"], purpose=args.get("purpose", "improve"), strategy=args.get("strategy", "new"))
@@ -125,6 +127,8 @@ def _proposal(view, args):
     if scope["strategy"] not in ("new", "refine") or (scope["strategy"] == "refine" and not view.get("refinement")):
         raise ValueError("No matching refinement reference")
     if "screen" in args:
+        if author["kind"] == "hp_patch" or view.get("hp_parent"):
+            raise ValueError("HyperParallel edits require the full network")
         if args["screen"] != "three_layer" or not view.get("three_layer_screen") or view.get("phase") != "trial":
             raise ValueError("Three-layer screening requires a bound local trial and a measured parent")
         scope["screen"] = "three_layer"
@@ -152,13 +156,13 @@ class Research:
         self.loop = controller
         self.team = controller.team
         self.out = controller.out
-        self.folder = self.team.directory / "lead"
+        self.folder = self.team.directory / "optimizer"
         self.local = controller.spec["device"].get("executor") == "local"
         self.tools = {t["name"]: t for t in catalog(self.local, controller.autonomous)}
         self.condition = threading.Condition()
         self.pending = self.answer = self.done = self.review = None
         self.process = self.transport = None
-        self.screen = None
+        self.screen = self.pause_reason = None
         self.reads = []
         self.profile = None
         self.queries = []
@@ -176,14 +180,16 @@ class Research:
         return window_index.fetch(self.out, status)
 
     def diagnose(self, status):
-        # Archive checks do not select the windows shown to the Lead.
-        note = self.loop.ask("lead", task="diagnose", parent=status["analysis_parent"],
+        # Archive checks do not select the windows shown to the optimizer.
+        note = self.loop.ask("optimizer", task="diagnose", parent=status["analysis_parent"],
                              min_gain=status["min_gain"], **self.loop.experience(status))
         self.loop.call("diagnose", dict(context_id=status["context_id"], **note))
 
     def recent_outcomes(self, status):
         """Same-parent diagnostics are optional context, never a new trial or a ranking."""
         rows = []
+        trials = {e["id"]: e for e in status["history"] if e["stage"] == "preflight"}
+        verified = {e["sha256"]: e for e in status["history"] if e["stage"] == "verify"}
         for record in reversed(status.get("candidate_analyses", [])):
             if record.get("parent") != status["analysis_parent"]:
                 continue
@@ -191,6 +197,14 @@ class Research:
             info = critical_path.brief(self.out, key)
             row = dict(trial_id=key, direction=record["direction"], historical_gain=record.get("gain"),
                        mean_prof_delta_ms=info.get("mean_delta_ms"), next_test=record.get("next_test", "")[:100])
+            if info.get("available"):
+                row.update(slowest=info["slowest"], signals=info["signals"])
+            trial = trials.get(key, {})
+            if trial.get("accuracy_diagnostic"):
+                row["accuracy_diagnostic"] = trial["accuracy_diagnostic"]
+            check = verified.get(trial.get("sha256"))
+            if check:
+                row["verification"] = {k: check[k] for k in ("decision", "gate", "windows") if k in check}
             if info.get("contemporary_parent"):
                 row["contemporary_parent"] = info["contemporary_parent"]
             rows.append(row)
@@ -199,7 +213,7 @@ class Research:
         return rows
 
     def submission(self, status):
-        """Give the Lead the ledger and tools. Resolve scope only after it submits."""
+        """Give the optimizer the ledger and tools. Resolve scope only after it submits."""
         from graph_rsi.memory import refinement
         phase = status["next_action"]
         loop = self.loop
@@ -209,13 +223,17 @@ class Research:
                         history=status["history"], rejected=loop.prior_rejections + loop.refusals,
                         previous_strategies=[r for r in loop.strategy_runs if r["parent"] == status["analysis_parent"]],
                         python_api=python_api(), **loop.experience(status))
-        # Give both roles the distribution, never a preselected target. Submission
+        # Give the optimizer the distribution, never a preselected target. Submission
         # still rebinds the declared members against the current authenticated index.
         if phase == "trial" and status.get("window_sha256") and status.get("diagnosis"):
             parent_index = self._index(status)
             if parent_index:
                 evidence["strategy_map"] = parallel_strategy.inventory(parent_index)
-        if (self.local and phase == "trial" and loop.spec.get("continuous") and status.get("best_sha256")
+        from graph_rsi.tools.graph.hp_patch import parse
+        layers = loop.parent_layers(status)
+        if any(parse(layer.encode()) for layer in layers):
+            evidence.update(hp_parent=True, hp_source_note="hp_source shows the pinned base. Apply edits in parent_source in order.")
+        if (self.local and phase == "trial" and not evidence.get("hp_parent") and loop.spec.get("continuous") and status.get("best_sha256")
                 and status["best_sha256"] == status["analysis_parent"]):
             from graph_rsi.backends.npu import screening
             evidence["three_layer_screen"] = True
@@ -232,18 +250,24 @@ class Research:
             evidence["candidate_analyses"] = analyses
             if self.local:
                 evidence["recent_outcomes"] = self.recent_outcomes(status)
-                if status.get("best_sha256"):
-                    evidence["timing_control"] = "A1 / B / A2 without Prof before diagnostic capture. " \
-                        "A1/A2 use the same parent. Diagnostic only. Historical gate and two ABBA windows unchanged."
+                evidence["timing_control"] = (
+                    "初筛 gain 相对历史记录。原图或已晋级父版均尝试在 Prof 前测 A1 / B / A2。"
+                    "用 contemporary_parent 判断同期差异和漂移，缺失或 uncertain 时避免归因。晋级仍看双组 ABBA。")
             reference = (refinement.select(self.out, status, analyses) if analyses
                          else None if loop.autonomous else refinement.seed(self.out, status))
             if reference:
                 evidence["refinement"] = {k: v for k, v in reference.items() if k != "source"}
                 evidence["revision_source"] = reference["source"]
-        kinds = ["schedule"] if phase == "draft" else ["schedule", "rewrite"]
-        author = loop.ask("lead", task="submit_pass", kinds=kinds, **evidence)
+        evidence.update(loop.revision_context(status))
+        if loop.pause_request:
+            evidence["feedback"]["pause_request"] = loop.pause_request
+            evidence["feedback"]["reassess"] = "结合 Lead 反馈自主判断，仍无可行方案时可再次暂停。"
+        kinds = ["schedule"] if phase == "draft" else ["schedule", "rewrite", "runtime", "hp_patch"]
+        author = loop.ask("optimizer", task="submit_pass", kinds=kinds, **evidence)
         if author["action"] == "pause":
+            self.pause_reason = author["reason"]
             return None
+        self.pause_reason = None
         scope = author["scope"]
         current = loop.call("inspect", {})
         if current["context_id"] != status["context_id"] or current["analysis_id"] != status["analysis_id"]:
@@ -260,12 +284,11 @@ class Research:
             group = parallel_strategy.bind(index, loop.autonomous, selection)
             if group:
                 evidence["joint_strategy"] = group
-            elif not loop.autonomous and author["kind"] != "rewrite":
+            elif not loop.autonomous and author["kind"] not in ("rewrite", "runtime", "hp_patch"):
                 raise ValueError("Use a compute rewrite or declare the affected communication launches")
             evidence["exact_window"] = window_index.neighborhood(index, anchor, any_node=True)
             if status.get("candidate_analysis"):
                 evidence["overlap_goal"] = dict(parent_profile=status["analysis_id"], min_gain=status["min_gain"])
-        layers = loop.parent_layers(status)
         if loop.autonomous:
             evidence["research_history"] = list(self.reads)
         if scope["strategy"] != "refine":
@@ -285,19 +308,20 @@ class Research:
             view = self.pending
             task = view.get("task", "accuracy")
             result = dict(state="research", ticket=self.ticket, review=self.review,
-                          record=RECORD.get(task, "pass"), contract=_contract(view))
+                          record=RECORD.get(task, "candidate_code"), contract=_contract(view))
             if task != "accuracy" and "hp_source" in self.tools:
                 result["hp_source"] = dict(revision=self.loop.spec["device"]["identity"]["hp"],
-                                           read_only=True, citation_required=self.loop.autonomous)
+                                           read_only=True, citation_required=False, upstream_pass_citation=self.loop.autonomous)
             if self.screen:
                 result["screen"] = self.screen
             if task in ("candidate", "reflect"):
                 result["trial_id"] = view["trial_id"]
             # Large FX windows or source layers should not truncate the contract or
-            # crowd the whole conversation. The Lead chooses which fields to read.
+            # crowd the whole conversation. The optimizer chooses which fields to read.
             remaining = 14000
             result.update(evidence={}, paged_fields={})
-            focus = {"recent_outcomes", "critical_path", "contemporary_parent"}
+            focus = {"objective", "guidance", "feedback", "code_review", "recent_outcomes",
+                     "critical_path", "contemporary_parent", "operator_deltas"}
             sizes = {key: len(encode(data)) for key, data in view.items()}
             for key in sorted(view, key=lambda k: (k not in focus, sizes[k])):
                 size = sizes[key]
@@ -309,7 +333,7 @@ class Research:
             return result
 
     def exchange(self, view):
-        """Wait for one receipt in the running Lead process, regardless of tool count."""
+        """Wait for one receipt in the running optimizer process, regardless of tool count."""
         if self.local and view.get("task") == "candidate":
             info = critical_path.brief(self.out, view["trial_id"])
             control = info.pop("contemporary_parent", None)
@@ -326,7 +350,7 @@ class Research:
             try:
                 while self.answer is None:
                     if self.process.poll() is not None:
-                        raise RuntimeError("持续 Lead 已退出，保留原任务并使用 --resume，详见 sessions/lead/codex.log")
+                        raise RuntimeError("持续 optimizer 已退出，保留原任务并使用 --resume，详见 sessions/optimizer/codex.log")
                     self.condition.wait(timeout=seconds_left(1))
                 return dict(result=self.answer, queries=self.queries, tools=[self.submitted_tool])
             finally:
@@ -376,7 +400,6 @@ class Research:
             if name == "strategy_map":
                 return _fragment(parallel_strategy.inventory(index, args["family"]), args["offset"])
             menu, _ = parallel_strategy.catalog(index, self.loop.autonomous)
-            menu.pop("priority", None)
             key = args["group"]
             if key != "":
                 if key not in menu["choices"]:
@@ -404,7 +427,7 @@ class Research:
             if not view or time.monotonic() >= self.team.deadline:
                 raise ValueError("No active research context. Call observe.")
             task = view.get("task", "accuracy")
-            if name not in ("review_pass", "record", "pause"):
+            if name not in ("submit_candidate", "record", "pause"):
                 if task == "accuracy":
                     raise ValueError("Only accuracy records are available")
                 result = self._read(view, name, args)
@@ -413,11 +436,11 @@ class Research:
             if args["ticket"] != self.ticket:
                 raise ValueError("Stale ticket. Call observe.")
             if name == "record" and task in RECORD and args["record"] == RECORD[task]:
-                answer = server.check_lead(view, json.loads(args["answer"]))
+                answer = server.check_optimizer(view, json.loads(args["answer"]))
                 if task == "reflect":
                     from graph_rsi.memory.bank import _check
                     _check(dict(trial_id=view["receipt"]["id"], **answer))
-            elif name == "review_pass" and task == "submit_pass":
+            elif name == "submit_candidate" and task == "submit_pass":
                 answer = _proposal(view, args)
                 if self.loop.autonomous:
                     research.origin(answer, self.reads, self.loop.revision)

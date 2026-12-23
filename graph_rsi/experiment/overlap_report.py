@@ -142,7 +142,7 @@ def render(tools, state):
             references = dict.fromkeys(f'`{r["path"]}:{r["line"]}`' for r in hypothesis["citations"])
             details.append("- 已核对上游源码 " + "、".join(references) + "。")
         if hypothesis.get("authorship"):
-            details.append(f'- [角色审查与源码摘要](authorship-{trial["sha256"]}.json) · [实际提交的完整链]({key}.py)')
+            details.append(f'- [开发凭据与源码摘要](authorship-{trial["sha256"]}.json) · [实际提交的完整链]({key}.py)')
         ref = hypothesis.get("revision_of")
         if ref:
             details.append(f"- 基于 {ref} 的反馈修订，对照本轮提交时的父版。")

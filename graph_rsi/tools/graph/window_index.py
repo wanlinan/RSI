@@ -161,7 +161,7 @@ def neighborhood(index, query, *, any_node=False):
     else:
         region = rows[left:right]
     # A release outside a legal launch interval can hide input producers
-    # from both author and reviewer. Add bounded read-only context without
+    # from the optimizer. Add bounded read-only context without
     # extending the legal scheduling bounds in site.
     if len(region) == right - left:
         lookback = min(16, 48 - len(region), left)

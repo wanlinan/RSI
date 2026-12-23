@@ -67,7 +67,7 @@ def _fingerprint(raw):
 
 
 def check_layer(raw):
-    """Only independent rewrites or a checked upstream request, including on restore."""
+    """Check independent implementations and upstream requests, including on restore."""
     from graph_rsi.tools.graph.review import review_authored
     review_authored(raw)
     if _fingerprint(raw) in _ARCHIVED_PASSES:
@@ -157,8 +157,11 @@ def reads(history):
                 yield page
 
 
-def citations(history, observation, revision):
+def citations(history, observation, revision, *, required=True):
+    """Legacy receipts required one match. New receipts authenticate every explicit reference."""
     checked = []
+    references = {(path, int(line)) for path, line in re.findall(
+        r"([A-Za-z0-9_./-]+\.py):([0-9]+)", observation)} if not required else set()
     for page in reads(history):
         name = PurePosixPath(page["path"]).name
         if page["revision"] != revision or not re.fullmatch("[0-9a-f]{64}", page["sha256"]):
@@ -170,7 +173,12 @@ def citations(history, observation, revision):
         for r in page["items"]:
             if r["line"] in matches and r["text"].strip() not in ("", "[redacted]"):
                 checked.append(dict(path=page["path"], line=r["line"], sha256=page["sha256"]))
-    if not checked:
+                for path in paths:
+                    references.discard((path, r["line"]))
+    if references:
+        path, line = min(references)
+        raise ValueError(f"无法核实源码引用 {path}:{line}，请读取对应源码行或移除引用")
+    if required and not checked:
         raise ValueError("需要在 observation 中引用已实际 read 的非空源码行，格式为文件名.py:行号")
     return checked
 
@@ -243,8 +251,9 @@ def investigate(loop, role, evidence, index):
     directory(loop)
     history = []
     for i in range(MAX_ROUNDS):
-        ready = any(reads(history))
-        result = loop.ask(role, task="research", research_catalog=loop.directory if not ready else [],
+        has_source = any(reads(history))
+        ready = role == "optimizer" or has_source
+        result = loop.ask(role, task="research", research_catalog=[] if has_source else loop.directory,
                           can_finish=ready, research_history=history,
                           rounds_left=MAX_ROUNDS-i, revision=loop.revision,
                           **{k: evidence[k] for k in ("parent", "plan", "diagnosis", "exact_window",
@@ -254,7 +263,7 @@ def investigate(loop, role, evidence, index):
         requests = query_batch(result["requests"])
         pages = execute(loop.tools, index, requests)
         history.append(dict(requests=requests, pages=pages))
-        if any(reads(history)) and i == MAX_ROUNDS - 1:
+        if (ready or any(reads(history))) and i == MAX_ROUNDS - 1:
             return history
     raise ValueError("源码查询没有返回可引用的正文，请从目录选择真实文件并读取有效行")
 
@@ -287,9 +296,19 @@ def _read_method(lines, method, end):
 
 def origin(author, history, revision):
     """Distinguish direct upstream invocations from independent graph changes."""
+    claims = citations(history, author["observation"], revision, required=False)
+    return _origin(author, history, claims)
+
+
+def _origin(author, history, claims):
+    from graph_rsi.tools.graph import hp_patch
     from graph_rsi.tools.graph.review import hp_request
-    claims = citations(history, author["observation"], revision)
+
     source = author["source"]
+    if bool(hp_patch.parse(source.encode())) != (author["kind"] == "hp_patch"):
+        raise ValueError("HyperParallel edits require kind=hp_patch and literal hp_edits")
+    if author["kind"] in ("runtime", "hp_patch"):
+        return dict(mode="authored")
     native = hp_request(ast.parse(source.removeprefix("\ufeff"))) if "hyper_parallel" in source else None
     if native is None:
         return dict(mode="authored")
@@ -313,23 +332,29 @@ def origin(author, history, revision):
     return dict(mode="hyperparallel", **native)
 
 
-def receipt(loop, role, turn, layer, chain, evidence, author, review_turn):
-    """Bind the model's unedited result and the reviewer's decision to the campaign."""
+def receipt(loop, role, turn, layer, chain, evidence, author, review_turn=None):
+    """Bind the optimizer's submitted bytes and evidence before starting validation."""
     out = loop.out
     root = loop.team.directory
-    paths = [root / role / f"{turn:04}.json", root / "reviewer" / f"{review_turn:04}.json"]
+    paths = [root / role / f"{turn:04}.json"]
+    if role != "optimizer":
+        if review_turn is None:
+            raise ValueError("Legacy submissions require an approval record")
+        paths.append(root / "reviewer" / f"{review_turn:04}.json")
     files = [{"path": f.relative_to(out).as_posix(), "sha256": sha(f.read_bytes())} for f in paths]
+    history = evidence.get("research_history", [])
+    claims = citations(history, author["observation"], loop.revision, required=role != "optimizer")
     obj = dict(role=role, parent=evidence["parent"], layer=layer, chain=chain, revision=loop.revision,
                anchor=author["scope"]["anchor"] if "scope" in author else evidence["plan"]["query"],
-               kind=author["kind"], files=files,
-               origin=origin(author, evidence["research_history"], loop.revision),
-               citations=citations(evidence["research_history"], author["observation"], loop.revision))
+               kind=author["kind"], files=files, origin=_origin(author, history, claims), citations=claims)
+    if role == "optimizer":
+        obj.update(scope=author["scope"] if "scope" in author else evidence["plan"], direction=author["direction"])
     path = out / ("authorship-" + chain + ".json")
     save(path, obj)
     return sha(path.read_bytes())
 
 
-def verify(tools, parent, chain, source, anchor, digest):
+def verify(tools, parent, chain, source, anchor, digest, *, direction=None):
     if not re.fullmatch("[a-f0-9]{64}", chain):
         raise ValueError("Invalid chain")
     out = tools.out
@@ -339,11 +364,12 @@ def verify(tools, parent, chain, source, anchor, digest):
     doc = load(path)
     revision = tools.device["identity"]["hp"]
     role = doc["role"]
-    if (role not in ("lead", "comm", "graph", "memory") or doc["chain"] != chain or doc["parent"] != parent
+    if (role not in ("optimizer", "lead", "comm", "graph", "memory") or doc["chain"] != chain or doc["parent"] != parent
             or doc["revision"] != revision or doc["layer"] != sha(source.encode()) or doc["anchor"] != anchor):
         raise ValueError("Wrong parent, revision or authored source")
     turns = []
-    for file, name in zip(doc["files"], (role, "reviewer"), strict=True):
+    roles = (role,) if role == "optimizer" else (role, "reviewer")
+    for file, name in zip(doc["files"], roles, strict=True):
         if not re.fullmatch(r"api-[a-f0-9]{32}/sessions/" + name + r"/[0-9]{4,8}\.json", file["path"]):
             raise ValueError("Invalid role receipt")
         path = out / file["path"]
@@ -351,8 +377,32 @@ def verify(tools, parent, chain, source, anchor, digest):
                 or sha(path.read_bytes()) != file["sha256"]):
             raise ValueError("Changed role record")
         turns.append(load(path))
-    developer, reviewer = turns
+    developer = turns[0]
     proposal, view = developer["result"], developer["view"]
+    history = view.get("research_history", [])
+    claims = citations(history, proposal["observation"], revision, required=role != "optimizer")
+    if (proposal.get("action") != "propose" or proposal["source"] != source or proposal["kind"] != doc["kind"]
+            or (direction is not None and proposal.get("direction") != direction)
+            or view["parent"] != parent or claims != doc["citations"]
+            or _origin(proposal, history, claims) != doc["origin"]):
+        raise ValueError("Candidate does not match the submitted model output")
+    if role == "optimizer":
+        from graph_rsi.tools.graph.review import runtime_targets
+        live = view.get("task") == "submit_pass"
+        scope = proposal.get("scope") if live else view.get("plan")
+        targets = runtime_targets(source.encode())
+        if (not developer.get("session_id") or view.get("task") not in ("propose", "submit_pass")
+                or not isinstance(scope, dict) or scope != doc.get("scope")
+                or scope.get("anchor" if live else "query") != anchor
+                or (not live and (scope.get("developer") != role or "scope" in proposal))
+                or proposal["direction"] != doc.get("direction")
+                or proposal["kind"] not in ("schedule", "rewrite", "runtime", "hp_patch")
+                or bool(targets) != (proposal["kind"] == "runtime") or (targets and anchor not in targets)):
+            raise ValueError("Invalid optimizer submission or scope")
+        return doc
+
+    # Historical campaigns retain their original two-record authorization.
+    reviewer = turns[1]
     review = reviewer["view"]
     live = role == "lead" and view.get("task") == "submit_pass"
     if live:
@@ -366,11 +416,8 @@ def verify(tools, parent, chain, source, anchor, digest):
             or developer["session_id"] == reviewer["session_id"] or review.get("layer_sha256") != doc["layer"]
             or len({file["path"].split("/")[0] for file in doc["files"]}) != 1):
         raise ValueError("Expected separate lead and reviewer sessions from the same run")
-    if (proposal.get("action") != "propose" or proposal["source"] != source or proposal["kind"] != doc["kind"]
-            or view["parent"] != parent
-            or citations(view["research_history"], proposal["observation"], revision) != doc["citations"]
-            or origin(proposal, view["research_history"], revision) != doc["origin"]
-            or review["parent"] != parent or review["proposal"] != proposal or review["chain_sha256"] != chain
+    if (proposal["kind"] not in ("schedule", "rewrite") or review["parent"] != parent
+            or review["proposal"] != proposal or review["chain_sha256"] != chain
             or reviewer["result"]["verdict"] != "approve"):
         raise ValueError("Candidate does not match the reviewed model output")
     return doc

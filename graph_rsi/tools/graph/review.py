@@ -8,6 +8,8 @@ import textwrap
 from io import BytesIO
 from tokenize import detect_encoding
 
+from graph_rsi.tools.graph import hp_patch
+
 _MARKER = "# graph-rsi-chain-v1\n"
 _IMPORTS = {"torch", "math", "operator"}
 _FROM = {"torch._subclasses.fake_tensor": "FakeTensor",
@@ -32,17 +34,25 @@ _schema arguments returns alias_info is_mutable is_write default_value
 """.split())
 _OTHER = {"operator": {"getitem", "add", "sub", "mul", "truediv", "floordiv", "neg"},
           "math": {"prod", "ceil", "floor", "sqrt", "isfinite", "isclose", "log2", "inf", "pi"}}
+# Out-of-place compute schemas in the pinned torch-npu environment.
+_NPU_COMPUTE = {"npu_add_rms_norm", "npu_rms_norm", "npu_fast_gelu", "npu_rotary_mul", "npu_swiglu"}
 _PRIVATE_ATEN = {"_to_copy", "_softmax", "_log_softmax", "_softmax_backward_data",
                  "_log_softmax_backward_data", "_unsafe_view", "_reshape_alias"}
 _RESERVED = (set(vars(builtins)) - _BUILTINS) | _IMPORTS | set(_FROM.values())
 
 
 def python_api():
-    """Project the reviewer's actual module-specific allowlists to both model roles."""
-    return dict(members=sorted(_MEMBERS), builtins=sorted(_BUILTINS),
+    """Expose the static source checks without importing or running candidate code."""
+    return dict(rewrite="rewrite(gm) 原地改图，连续调用两次结果须相同。使用 torch 时显式 import torch。"
+                        "仅返回 None 或 gm，勿返回修改数。回放检查 gm.graph，gm.recompile() 仅在真机实际编译。",
+                members=sorted(_MEMBERS), builtins=sorted(_BUILTINS),
                 torch=sorted(_TORCH | {"ops", "fx", "_ops"}), allowed_from=dict(_FROM),
                 modules={name: sorted(items) for name, items in _OTHER.items()},
-                fx=["Node", "GraphModule", "map_arg"], private_aten=sorted(_PRIVATE_ATEN))
+                fx=["Node", "GraphModule", "map_arg"], private_aten=sorted(_PRIVATE_ATEN),
+                npu_compute=[f"torch.ops.npu.{op}.default" for op in sorted(_NPU_COMPUTE)],
+                hp_patch=hp_patch.api(),
+                runtime="targets = ('fx_name', ...) and def kernel(...) matching each pure non-aliasing "
+                        "ATen call. Return equivalent outputs without RNG, mutations, out= or FX access.")
 
 
 def _fail(node, message):
@@ -64,6 +74,8 @@ def _attribute(node, aliases):
         path = parts if root in aliases else parts[2:]
         ok = (len(path) <= 2 and all((k.isascii() and not k.startswith("_")) or k in _PRIVATE_ATEN for k in path)
               and not (path and path[0] in {"save", "load", "from_file"}))
+    elif root == "torch" and parts[:2] == ["ops", "npu"]:
+        ok = len(parts) == 2 or (parts[2] in _NPU_COMPUTE and parts[3:] in ([], ["default"]))
     elif root == "torch":
         ok = ((len(parts) == 1 and parts[0] in _TORCH | {"ops", "fx", "_ops"})
               or parts in (["fx", "Node"], ["fx", "GraphModule"], ["fx", "map_arg"],
@@ -71,7 +83,7 @@ def _attribute(node, aliases):
     else:
         ok = node.attr in _MEMBERS
     if not ok:
-        _fail(node, f"不支持的属性 {node.attr}，请仅使用 FX、ATen 和张量元数据接口")
+        _fail(node, f"不支持的属性 {node.attr}，请使用 python_api 中的接口")
 
 
 def _aten_names(nodes):
@@ -143,6 +155,62 @@ def hp_request(tree: ast.Module) -> dict | None:
     return dict(module=module, name=name, config=config)
 
 
+def _runtime(tree):
+    """Distinguish a runtime implementation from a graph rewrite without importing it."""
+    declarations = [n for n in tree.body if isinstance(n, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id == "targets" for t in n.targets)]
+    if not declarations:
+        return ()
+    declaration = declarations[0]
+    if (len(declarations) != 1 or len(declaration.targets) != 1
+            or not isinstance(declaration.value, ast.Tuple) or not declaration.value.elts
+            or not all(isinstance(item, ast.Constant) and isinstance(item.value, str)
+                       and item.value.isidentifier() for item in declaration.value.elts)):
+        _fail(declaration, "targets 需要一个非空的 FX 节点名字符串元组")
+    names = tuple(item.value for item in declaration.value.elts)
+    if len(set(names)) != len(names):
+        _fail(declaration, "targets 不能包含重复节点名")
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    kernels = [n for n in functions if n.name == "kernel"]
+    if len(kernels) != 1 or any(n.name in ("rewrite", "targets") for n in functions):
+        _fail(declaration, "运行时实现需要一个 kernel 函数，不能同时提交 rewrite")
+    if not any(isinstance(n, ast.Return) and n.value and not (
+            isinstance(n.value, ast.Constant) and n.value.value is None) for n in _body(kernels[0])):
+        _fail(kernels[0], "kernel 需要返回替换算子的计算结果")
+    return names
+
+
+def runtime_targets(raw: bytes) -> tuple[str, ...]:
+    """Return declared FX names for one runtime layer, or () for a graph pass."""
+    return _runtime(ast.parse(raw.decode("utf-8-sig")))
+
+
+def _check_kernel(node):
+    # This is an additional guard for trusted code, not a sandbox. The kernel
+    # receives the FX call's actual arguments on every execution, never the graph.
+    if (isinstance(node, (ast.AugAssign, ast.ImportFrom))
+            or isinstance(node, (ast.Subscript, ast.Attribute)) and isinstance(node.ctx, ast.Store)
+            or isinstance(node, ast.keyword) and node.arg in ("out", "generator")):
+        _fail(node, "kernel 只能执行无副作用计算，不能修改输入或使用 out 参数")
+    if isinstance(node, ast.Attribute):
+        from graph_rsi.tools.profiler.fx import _RANDOM
+        if (node.attr.endswith("_") or _RANDOM.search(node.attr + ".")
+                or node.attr in {"graph", "fx", "_ops", "target", "meta", "out", "setdefault",
+                                 "update", "discard", "remove", "pop", "append", "extend"}):
+            _fail(node, "kernel 不能使用随机、原地或图修改操作")
+
+
+def _constant(node):
+    """Static data only. No calls, unpacking, mutable containers or shared state."""
+    if isinstance(node, ast.Tuple):
+        return all(_constant(item) for item in node.elts)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return (isinstance(node.operand, ast.Constant) and type(node.operand.value) in (int, float)
+                and _constant(node.operand))
+    return isinstance(node, ast.Constant) and (
+        type(node.value) in (str, int, bool, type(None)) or type(node.value) is float and math.isfinite(node.value))
+
+
 def review(raw: bytes) -> None:
     """Reject unsupported source without importing torch or running the proposed code."""
     if not isinstance(raw, bytes) or not 0 < len(raw) <= 256 * 1024:
@@ -159,22 +227,39 @@ def review(raw: bytes) -> None:
     except (SyntaxError, UnicodeError, RecursionError, OverflowError) as exc:
         raise ValueError("Pass 源码编码、语法或嵌套层数无效") from exc
 
+    # Source edits are literal data. The rank worker checks the exact changed
+    # functions against the pinned training checkout before importing them.
+    if hp_patch.parse(raw):
+        return
+
     # A native communication layer must be a single literal, audited request.
     # Never grant the native import to arbitrary generated Python.
     from graph_rsi.comm_pass import request
     if hp_request(tree) is not None or request(tree) is not None:
         return
 
-    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "rewrite"]
-    if len(functions) != 1:
-        raise ValueError("需要一个接收单个图模块的 rewrite(gm) 函数")
-    args = functions[0].args
-    if len(args.posonlyargs + args.args) != 1 or args.vararg or args.kwarg or args.kwonlyargs:
-        raise ValueError("需要一个接收单个图模块的 rewrite(gm) 函数")
+    runtime = _runtime(tree)
+    entry = "kernel" if runtime else "rewrite"
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == entry]
+    if not runtime:
+        if len(functions) != 1:
+            raise ValueError("需要一个接收单个图模块的 rewrite(gm) 函数")
+        args = functions[0].args
+        if len(args.posonlyargs + args.args) != 1 or args.vararg or args.kwarg or args.kwonlyargs:
+            raise ValueError("需要一个接收单个图模块的 rewrite(gm) 函数")
+    occupied = _BUILTINS | {"_graph_arg"} | {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
     for n in tree.body:
+        if (not runtime and isinstance(n, ast.Assign) and len(n.targets) == 1
+                and isinstance(n.targets[0], ast.Name) and n.targets[0].id not in occupied
+                and _constant(n.value)):
+            occupied.add(n.targets[0].id)
+            continue
+        if (runtime and isinstance(n, ast.Assign) and len(n.targets) == 1
+                and isinstance(n.targets[0], ast.Name) and n.targets[0].id == "targets"):
+            continue
         if not isinstance(n, (ast.Import, ast.ImportFrom, ast.FunctionDef)) and not (
                 isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)):
-            _fail(n, "顶层只能有文档字符串、受限导入和函数定义")
+            _fail(n, "请检查顶层声明，改图代码可用标量或元组常量、受限导入及函数定义")
 
     nodes = list(ast.walk(tree))
     names = _BUILTINS | _IMPORTS | set(_FROM.values())
@@ -183,6 +268,8 @@ def review(raw: bytes) -> None:
     bindings = dict(_aten_names(nodes))
     aliases = set(bindings)
     for n in nodes:
+        if runtime:
+            _check_kernel(n)
         if isinstance(n, (ast.ClassDef, ast.AsyncFunctionDef, ast.Global, ast.Nonlocal, ast.Lambda,
                           ast.Delete, ast.While, ast.Try, ast.Yield, ast.YieldFrom, ast.NamedExpr,
                           ast.Match, ast.ExceptHandler)):
@@ -196,7 +283,7 @@ def review(raw: bytes) -> None:
         if isinstance(n, (ast.FunctionDef, ast.arg)) or (isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)):
             name = n.name if isinstance(n, ast.FunctionDef) else n.arg if isinstance(n, ast.arg) else n.id
             if (name.startswith("__") or name in _RESERVED or (name in aliases and bindings[name] is not n)
-                    or (name == "rewrite" and n is not functions[0])):
+                    or (name == entry and n is not functions[0])):
                 _fail(n, f"不允许覆盖保留名称 {name}")
             names.add(name)
         if isinstance(n, ast.FunctionDef):
@@ -250,6 +337,52 @@ def _body(function):
                 break
 
 
+def _direct_torch_reads(node):
+    """Skip helpers, annotations and expressions whose execution depends on data."""
+    if isinstance(node, (ast.FunctionDef, ast.If, ast.For, ast.IfExp, ast.BoolOp, ast.Compare,
+                         ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp, ast.AnnAssign)):
+        return
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "torch":
+        yield node.lineno
+    for child in ast.iter_child_nodes(node):
+        yield from _direct_torch_reads(child)
+
+
+def check_rewrite_contract(raw: bytes, *, schedule=False) -> None:
+    """Give early feedback on new submissions only. Preserve archived source checks."""
+    tree = ast.parse(raw.decode("utf-8-sig"))
+    fn = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "rewrite"), None)
+    if fn is None or not (fn.args.posonlyargs or fn.args.args):
+        return
+    # Ignore helper bodies. A helper's local import cannot bind torch in rewrite.
+    check_torch = not any(isinstance(n, ast.Import) and any(a.name == "torch" for a in n.names)
+                          for n in [*tree.body, *_body(fn)])
+
+    # Only flag direct statements with known bindings. Leave conditional paths,
+    # helper returns and ambiguous aliases to replay and the live worker.
+    bound = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    bound.update(n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef))
+    gm = (fn.args.posonlyargs or fn.args.args)[0].arg
+    issues = []
+    for stmt in fn.body:
+        if check_torch and (line := next(_direct_torch_reads(stmt), None)):
+            issues.append(f"第 {line} 行使用 torch，源码须显式 import torch。")
+            check_torch = False
+        if isinstance(stmt, ast.Raise):
+            break
+        if isinstance(stmt, ast.Return):
+            value = stmt.value
+            if isinstance(value, ast.UnaryOp) and isinstance(value.op, (ast.UAdd, ast.USub)):
+                value = value.operand
+            if (isinstance(value, ast.Constant) and isinstance(value.value, (int, float, complex))
+                    or isinstance(value, ast.Call) and ast.unparse(value.func) == "len"
+                    and "len" not in bound and gm != "len"):
+                issues.append(f"第 {stmt.lineno} 行 rewrite 仅可返回 None 或原图模块，勿返回修改数。")
+            break
+    if issues:
+        raise ValueError("".join(issues))
+
+
 def _writes_graph(nodes):
     # FX Node.append and Python list.append share a name. Bookkeeping in
     # an otherwise read-only traversal is not evidence of an authored edit.
@@ -290,16 +423,18 @@ def _writes_graph(nodes):
 
 
 def review_authored(raw: bytes) -> None:
-    """Require a single authored layer or a literal request to a trusted HP class.
+    """Require an authored change or a literal request to a trusted HP class.
 
-    This static check requires reachable FX edits. Only replay or live preflight
-    can establish a real effect, idempotence and safety on a particular graph.
+    Graph rewrites require reachable FX edits. Runtime targets are bound by
+    the worker. Replay or live preflight checks actual effect and idempotence.
     """
     if isinstance(raw, bytes) and raw.startswith(_MARKER.encode()):
         raise ValueError("自主候选只接受一层独立源码")
     review(raw)
+    if hp_patch.parse(raw):
+        return
     tree = ast.parse(raw.decode("utf-8-sig"))
-    if hp_request(tree) is not None:
+    if _runtime(tree) or hp_request(tree) is not None:
         return
     functions = {}
     for node in ast.walk(tree):
@@ -338,10 +473,19 @@ def pack(chain: list[str]) -> bytes:
     # Keep each layer's imports/helpers local. The workers audit and execute
     # the original bytes individually, including idempotence for every layer.
     lines = [_MARKER + repr(json.dumps(chain, ensure_ascii=True)), "def rewrite(gm):"]
-    for i, text in enumerate(chain):
-        body = ast.unparse(ast.parse(text.removeprefix("\ufeff")))
-        lines.extend([f"    def _stage_{i}(_graph_arg):", textwrap.indent(body, "        "),
-                      "        rewrite(_graph_arg)", f"    _stage_{i}(gm)"])
+    if any(hp_patch.parse(text.encode()) for text in chain):
+        # Source edits must precede tracing. Never partially apply a mixed chain to an existing graph.
+        lines.append('    raise RuntimeError("HyperParallel source edits require the RSI training worker")')
+    else:
+        for i, text in enumerate(chain):
+            if runtime_targets(text.encode()):
+                # Keep the exact source identity and the same binding checks as the rank workers.
+                lines.extend(["    from graph_rsi.tools.graph.codepass import apply_source",
+                              f"    apply_source(gm, {text.encode()!r})"])
+                continue
+            body = ast.unparse(ast.parse(text.removeprefix("\ufeff")))
+            lines.extend([f"    def _stage_{i}(_graph_arg):", textwrap.indent(body, "        "),
+                          "        rewrite(_graph_arg)", f"    _stage_{i}(gm)"])
     raw = ("\n".join(lines) + "\n").encode()
     if len(raw) > 256 * 1024:
         raise ValueError("Combined Pass exceeds 256 KiB")

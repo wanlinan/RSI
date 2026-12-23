@@ -85,7 +85,7 @@ def recent(out, spec, parent):
     return sorted((r for r in records if r["parent"] == parent), key=lambda r: r["finished"])
 
 
-def run(out, spec, parent, candidate, members, direction, *, cpu_map=None):
+def run(out, spec, parent, candidate, members, direction, *, cpu_map=None, hypothesis=None):
     """Caller holds the continuous session lock and has already waited for idle devices."""
     if not parent or not candidate or spec["deadline"] <= time.time():
         raise ValueError("Missing measured parent or expired experiment")
@@ -111,6 +111,11 @@ def run(out, spec, parent, candidate, members, direction, *, cpu_map=None):
     row = dict(token=token, run=device["run"], mode=mode, parent=parent_id, candidate=digest,
                direction=direction, members=members, started=time.time(), formal_trial=False,
                request_sha256=json_sha(request))
+    if hypothesis is not None:
+        from graph_rsi.experiment.rounds import publish_layer
+        from graph_rsi.tools.graph.review import unpack
+        row.update(hypothesis=hypothesis, layer_source=f"screens/three-layer/{token}.py")
+        publish_layer(out / row["layer_source"], unpack(candidate)[-1])
     save(_root(out) / "active.json", row)
     try:
         transport.rpc(device, "start", token=token, request=request)
@@ -134,7 +139,7 @@ def positive(result):
 
 
 def screen(loop, status, author, group, chain):
-    """Called only after independent approval and full-graph coverage checks."""
+    """Called after automatic source and full-graph coverage checks."""
     ctx = loop.call("inspect", {})
     if (ctx["next_action"] != "trial" or ctx["context_id"] != status["context_id"]
             or ctx["best_sha256"] != status["analysis_parent"]):
@@ -142,8 +147,11 @@ def screen(loop, status, author, group, chain):
     layers = loop.parent_layers(status)
     parent, proposal = pack(layers), pack([*layers, author["source"]])
     if sha(parent) != status["analysis_parent"] or sha(proposal) != chain:
-        raise ValueError("Changed reviewed chain")
-    record = run(loop.out, loop.spec, parent, proposal, (group or {}).get("targets", []), author["direction"])
+        raise ValueError("Changed candidate chain")
+    hypothesis = {k: author[k] for k in ("observation", "mechanism", "falsifier")}
+    record = run(loop.out, loop.spec, parent, proposal, (group or {}).get("targets", []),
+                 author["direction"], hypothesis=hypothesis)
+    loop.tools.index_rounds()
     note = summary(record)
     loop.log.setdefault("screens", []).append(note)
     loop.team.live.screen = note

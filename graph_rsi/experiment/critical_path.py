@@ -116,9 +116,13 @@ def _compare(doc, reports, captures=None):
         signals.append("more_overlap_and_more_compute_time")
     if (delta["wait"] or 0) > 0 and delta["transit"] is not None and delta["transit"] <= 0:
         signals.append("wait_up_without_more_transit")
-    slow = [dict(step=s, parent=traces[0][1][s][1], candidate=traces[1][1][s][1],
-                 max_stage_delta_ms=cause._diff(max(after[s, r]["stage"] for r in ranks),
-                                                max(before[s, r]["stage"] for r in ranks))) for s in steps]
+    slow = []
+    for s in steps:
+        old, new = traces[0][1][s][1], traces[1][1][s][1]
+        # The critical rank can change. Compare each step's own stragglers.
+        critical = {k: cause._diff(after[s, new][k], before[s, old][k]) for k in _TRACE}
+        slow.append(dict(step=s, parent=old, candidate=new, max_stage_delta_ms=critical.pop("stage"),
+                         slowest_delta_ms=critical))
     info = dict(available=True, mean_delta_ms=delta, slowest=slow, signals=signals,
                 rank_steps=len(ranks) * len(steps))
     if captures is None:

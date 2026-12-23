@@ -19,6 +19,8 @@ from urllib.request import getproxies, proxy_bypass
 
 from graph_rsi.agents.server import ROLES, VERSION
 
+DEFAULT_MODEL = "gpt-6.2-sol"
+
 
 class BudgetExpired(TimeoutError):
     """No more role requests may start after the shared experiment deadline."""
@@ -187,10 +189,10 @@ def post(key, body):
 class Responses:
     def __init__(self, role, model):
         prefix = "GRAPH_RSI_" + role.upper() + "_"
-        self.model = os.getenv(prefix + "MODEL") or model or os.getenv("OPENAI_MODEL")
+        self.model = os.getenv(prefix + "MODEL") or model or os.getenv("OPENAI_MODEL") or DEFAULT_MODEL
         self._key = os.getenv(prefix + "API_KEY") or os.getenv("OPENAI_API_KEY")
-        if not self.model or not self._key:
-            raise ValueError(f"{role} 缺少模型名或 API Key，请检查 {prefix}MODEL 和 {prefix}API_KEY")
+        if not self._key:
+            raise ValueError(f"{role} 缺少 API Key，请检查 {prefix}API_KEY 或 OPENAI_API_KEY")
 
     def request(self, body):
         # Retry only an explicitly refused model POST, never a turn, MCP call or device action.

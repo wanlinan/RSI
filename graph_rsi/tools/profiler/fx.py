@@ -182,7 +182,7 @@ def _readers(wait, rows, users, barriers):
                 free=min(frees, default=None), aliases=len(seen) - len(readers) - len(frees))
 
 
-def _window(rows, barriers, anchor, step, dependencies):
+def _window(rows, barriers, anchor, step, dependencies, *, phase=None):
     pos = anchor
     compute = 0
     while 0 <= pos + step < len(rows):
@@ -191,7 +191,7 @@ def _window(rows, barriers, anchor, step, dependencies):
             return pos, compute, "dependency"
         if barriers[nxt]:
             return pos, compute, barriers[nxt]
-        if _phase(rows[nxt]) != _phase(rows[anchor]):
+        if _phase(rows[nxt]) != (phase or _phase(rows[anchor])):
             return pos, compute, "phase"
         if not _alias(rows[nxt]):
             compute += 1
@@ -208,7 +208,16 @@ def _opportunity(rows, inputs, users, barriers, launch, wait):
         if (prev["target"] == "prims.convert_element_type.default" and not barriers[launch - 1]
                 and users[launch - 1] == [launch] and _phase(prev) == _phase(rows[launch])):
             start -= 1
-    earliest, advance, left = _window(rows, barriers, start, -1, set(inputs[start]))
+    phase = None
+    if (start == launch and launch > 0 and wait == launch + 1
+            and rows[launch].get("comm_type") == "fsdp_all_gather_backward"
+            and rows[launch]["target"].removesuffix(".default") == "_c10d_functional.all_gather_into_tensor"
+            and _phase(rows[launch]) == _phase(rows[wait]) == ("backward", False)
+            and _phase(rows[launch - 1]) == ("backward", True) and len(inputs[launch]) == 1
+            and rows[inputs[launch][0]].get("op") == "placeholder"
+            and rows[inputs[launch][0]].get("is_param") is True):
+        phase = ("backward", True)
+    earliest, advance, left = _window(rows, barriers, start, -1, set(inputs[start]), phase=phase)
     latest, delay, right = _window(rows, barriers, wait, 1, set(users[wait]))
     windows = chain(range(earliest, start), range(wait + 1, latest + 1))
     operators = Counter(_symbol(rows[j]["target"]) for j in windows if not _alias(rows[j]))
@@ -344,6 +353,37 @@ def needs_check(gm, before):
     return regions(before, after) != regions(after, before)
 
 
+def _backward_prefetch(before, after):
+    """Recognize disjoint parameter launches advanced into pure backward recomputation.
+
+    Activation checkpointing marks the replayed math, not the FSDP fetch inserted
+    into it. Keep the wait, every other operation and all phase markers in place.
+    """
+    old, new = list(before), list(after)
+    pos = {n: i for i, n in enumerate(old)}
+    i = 0
+    while i < len(old):
+        launch = new[i]
+        j = pos[launch]
+        if i == j:
+            i += 1
+            continue
+        if (j < i or j + 1 >= len(old) or before[launch][0:2] != ("collective", (True, False))
+                or before[launch][3] != "fsdp_all_gather_backward"
+                or str(launch.target).removesuffix(".default") != "_c10d_functional.all_gather_into_tensor"):
+            return False
+        wait = old[j + 1]
+        inputs = launch.all_input_nodes
+        if (len(inputs) != 1 or inputs[0].op != "placeholder" or inputs[0].meta.get("is_param") is not True
+                or before[wait][:2] != ("wait", (True, False)) or new[j + 1] is not wait
+                or list(launch.users) != [wait] or list(wait.all_input_nodes) != [launch]
+                or new[i + 1:j + 1] != old[i:j]
+                or any(before[n][:2] != (None, (True, True)) for n in old[i:j])):
+            return False
+        i = j + 2
+    return True
+
+
 def check_schedule(gm, before):
     """Reject changes in data flow or relative effect order in a scheduling pass.
 
@@ -371,5 +411,5 @@ def check_schedule(gm, before):
 
     if effects(before) != effects(after):
         raise ValueError("Schedule changed collective launch or wait order")
-    if boundaries(before) != boundaries(after):
+    if boundaries(before) != boundaries(after) and not _backward_prefetch(before, after):
         raise ValueError("Schedule crossed storage lifetime, phase, mutation or effect boundary")

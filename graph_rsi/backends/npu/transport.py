@@ -7,7 +7,9 @@ import shlex
 import subprocess
 import sys
 import tarfile
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
@@ -94,6 +96,10 @@ def _run_local(folder, devices, payload, timeout, *, smi=False, paired=False):
             "CONDA_PREFIX", "VIRTUAL_ENV", "PYTHONPATH"}
     env = {k: v for k, v in os.environ.items()
            if k in keep or k.startswith(("ASCEND_", "CANN_", "HCCL_", "NPU_"))}
+    # Workers chdir into HP. A relative tests entry there shadows the installed torch.
+    entries = [p for p in env.pop("PYTHONPATH", "").split(os.pathsep) if os.path.isabs(p)]
+    if entries:
+        env["PYTHONPATH"] = os.pathsep.join(entries)
     command = "exec npu-smi info" if smi else "exec python -B -m graph_rsi.backends.npu.remote"
     extra = []
     if paired:
@@ -116,31 +122,76 @@ def _local(spec, payload, timeout, *, smi=False, paired=False):
         raise Disconnected("本机设备调用超时，请查询原任务") from exc
 
 
-def wait_idle(spec, wait_s, deadline):
-    """Avoid spending candidate tickets on the short gaps between shared-host jobs."""
+def _idle(spec):
+    devices = [int(x) for x in spec["devices"].split(",")]
+    try:
+        raw = (_local(spec, b"", 35, smi=True) if spec.get("executor") == "local"
+               else _ssh("npu-smi info", b"", spec=spec, timeout=35))
+    except Disconnected:
+        return False
+    try:
+        return ascend.available(raw.decode(errors="replace"), devices)
+    except (IndexError, ValueError):
+        return False
+
+
+class IdleWindow:
+    """A run of consecutive samples for one proposal. Never a device reservation."""
+    def __init__(self, spec, *, max_gap=20):
+        self.spec = dict(spec)
+        self.max_gap = max_gap
+        self.since = self.last = None
+
+    def sample(self):
+        free = _idle(self.spec)
+        now = time.monotonic()
+        if self.last is None or now - self.last > self.max_gap or not free:
+            self.since = None
+        self.last = now
+        if not free:
+            return None
+        if self.since is None:
+            self.since = now
+        return now - self.since
+
+    @contextmanager
+    def watch(self, deadline):
+        stop = threading.Event()
+        observer = threading.Thread(target=self._observe, args=(stop, deadline), daemon=True)
+        observer.start()
+        try:
+            yield self
+        finally:
+            stop.set()
+            observer.join()
+
+    def _observe(self, stop, deadline):
+        while not stop.is_set() and time.time() < deadline:
+            try:
+                self.sample()
+            except Exception:
+                # A speculative probe cannot authorize a launch or disrupt research.
+                self.since = self.last = None
+                return
+            stop.wait(15)
+
+
+def wait_idle(spec, wait_s, deadline, *, window=None):
+    """Recheck now, then wait only for the missing part of the quiet interval."""
     if not wait_s:
         return True
     stop = min(deadline, time.time() + wait_s)
-    devices = [int(x) for x in spec["devices"].split(",")]
-    # Long campaigns require consecutive quiet samples covering at least one minute.
     quiet = min(60, wait_s // 2)
-    since = None
+    if window is None or window.spec != spec:
+        window = IdleWindow(spec, max_gap=float("inf"))
     while time.time() < stop:
-        try:
-            raw = (_local(spec, b"", 35, smi=True) if spec.get("executor") == "local"
-                   else _ssh("npu-smi info", b"", spec=spec, timeout=35))
-            free = ascend.available(raw.decode(errors="replace"), devices)
-        except Disconnected:
-            free = False
+        elapsed = window.sample()
         now = time.time()
-        if free:
-            if since is None:
-                since = now
-            if now < stop and now - since >= quiet:
-                return True
-        else:
-            since = None
-        time.sleep(max(0, min(15, stop - now, quiet or 1)))
+        if now >= stop:
+            return False
+        if elapsed is not None and elapsed >= quiet:
+            return True
+        time.sleep(min(15, stop - now, (quiet or 1) - (elapsed or 0)))
     return False
 
 

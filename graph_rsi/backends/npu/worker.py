@@ -10,8 +10,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from graph_rsi.backends.npu.ascend import _COMPILE
-from graph_rsi.experiment.records import load, read_source, save, sha
-from graph_rsi.tools.graph.codepass import _fingerprint, _interface, transform
+from graph_rsi.experiment.records import json_sha, load, read_source, save, sha
+from graph_rsi.tools.graph import hp_patch
+from graph_rsi.tools.graph.codepass import _fingerprint, _interface, apply_source, transform
 from graph_rsi.tools.graph.evidence import ProfilePass
 from graph_rsi.tools.graph.review import unpack
 
@@ -162,6 +163,9 @@ def observe(probe, trainer, compiler, pipeline, acl_pass, wrapper, profile_pass,
         return original_batch(instance, micro_batch)
 
     def step(instance, *args, **kwargs):
+        if len(probe.data["steps"]) == 1 and hasattr(profile_pass, "warmup_check"):
+            with profile_pass.warmup_check(probe.data["audit"]):
+                return probe.measure(original_step, instance, npu, dist, *args, **kwargs)
         return probe.measure(original_step, instance, npu, dist, *args, **kwargs)
 
     def capture(*args, **kwargs):
@@ -185,7 +189,25 @@ def observe(probe, trainer, compiler, pipeline, acl_pass, wrapper, profile_pass,
         yield
 
 
-def main(profile_pass=ProfilePass):
+def _contract(gm):
+    """Verify graph I/O and ordered collective signatures across independently traced graphs."""
+    from graph_rsi.tools.graph.codepass import _metadata, _operation
+    from graph_rsi.tools.profiler.fx import snapshot
+
+    endpoints, protocol = [], []
+    for node, (barrier, _, _, comm_type) in snapshot(gm).items():
+        if node.op in ("placeholder", "output"):
+            endpoints.append((_metadata(node), _operation(node, _metadata)))
+        if barrier in ("collective", "other_comm") or comm_type:
+            protocol.append((_operation(node, _metadata), _metadata(node), comm_type))
+    return json_sha([_interface(gm), endpoints, protocol])
+
+
+def _baseline(gm, audit):
+    audit["hp_contract"] = _contract(gm)
+
+
+def main(profile_pass=partial(ProfilePass, apply_pass=_baseline)):
     directory = Path(os.environ["RSI_TRIAL_DIR"]).resolve(strict=True)
     request = load(directory / "request.json")
     probe = Probe(int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"]), request["spec"],
@@ -210,17 +232,27 @@ def main(profile_pass=ProfilePass):
     probe.save(directory)
 
 
-def _audit(gm, layers, digest, windows):
+def _audit(gm, layers, digest, windows, *, patch=None):
     report = transform(gm, layers)
     rows = report.pop("graph")
     if windows is not None:
         report["screen_windows"] = windows(rows)
-    if len(layers) > 1:
+    if patch:
+        # Source edits share a single import and a single observable trace.
+        # Never attribute fictitious intermediate graph fingerprints to them.
+        report["hp"] = patch
+        report["before"] = patch["original"]
+        report["layers"] = report["edits"]
+        fx_hits = iter(report["hits"])
+        report["layer_hits"] = [count or next(fx_hits) for count in patch["edits"]]
+        report["hits"] = [sum(report["layer_hits"])]
+        report["edits"] = [dict(sha256=digest, before=report["before"], after=report["after"])]
+    elif len(layers) > 1:
         # One immutable proposal with independently auditable layer effects.
         report["layers"], report["layer_hits"] = report["edits"], report["hits"]
         report["hits"] = [sum(report["layer_hits"])]
         report["edits"] = [dict(sha256=digest, before=report["before"], after=report["after"])]
-    print(f"Verified FX edits {report['hits']} using {digest}", flush=True)
+    print(f"Verified implementation edits {report['hits']} using {digest}", flush=True)
     return report, rows
 
 
@@ -228,9 +260,7 @@ def _compare(gm, layers, comparison, before):
     # Full metadata and idempotence checks belong to preflight, outside both ABBA legs.
     interface = _interface(gm)
     for layer in layers:
-        namespace = {"__name__": "graph_pass_" + sha(layer)}
-        exec(compile(layer, "frozen_pass.py", "exec", dont_inherit=True), namespace)
-        namespace["rewrite"](gm)
+        apply_source(gm, layer)
         gm.graph.lint()
         gm.recompile()
     after = _fingerprint(gm)
@@ -256,15 +286,44 @@ def run_pass(*, compare=False, windows=None):
         if mode == "A":
             raw = control
     layers = unpack(raw) if raw is not None else []
+    edits = [hp_patch.parse(layer) for layer in layers]
+    fx = [layer for layer, changes in zip(layers, edits) if not changes]
+    original = None
+    if any(edits):
+        if windows is not None:
+            raise ValueError("HyperParallel edits require a full network control")
+        root = Path(os.environ["GRAPH_RSI_PASS"]).parent.parent
+        row = load(root / "baseline" / f"rank-{int(os.environ['RANK'])}.json")
+        original = row["audit"]
 
     def apply_pass(gm, audit):
+        patch = None
+        if original is not None:
+            gm.graph.lint()
+            actual = _contract(gm)
+            if original.get("hp_contract") != actual:
+                from graph_rsi.backends.npu.contract_diagnostic import MESSAGE, explain
+                detail = explain(gm, root, original.get("hp_contract"), actual) if os.environ["RANK"] == "0" else None
+                raise ValueError(f"{MESSAGE} [{detail}]" if detail else MESSAGE)
+            patch = dict(modules=active.receipt(), original=original["before"], traced=audit["before"],
+                         edits=[len(span) or None for span in edits])
         if compare:
-            audit["comparison"] = _compare(gm, layers, comparison, audit["before"])
+            audit["comparison"] = _compare(gm, fx, comparison, audit["before"])
+            if patch:
+                audit["comparison"].update(before=original["before"], hp=patch)
             return None
-        audit["python"], rows = _audit(gm, layers, digest, windows)
+        audit["python"], rows = _audit(gm, fx, digest, windows, patch=patch)
         return rows
 
-    main(partial(ProfilePass, apply_pass=apply_pass))
+    profile = partial(ProfilePass, apply_pass=apply_pass)
+    if original is None:
+        main(profile)
+    else:
+        prior = {}
+        modules = hp_patch.prepare(Path(os.environ["HP_ROOT"]), layers, prior=prior)
+        with hp_patch.overlay(modules) as active:
+            profile.warmup_check = partial(active.record_execution, prior=prior)
+            main(profile)
 
 
 if __name__ == "__main__":

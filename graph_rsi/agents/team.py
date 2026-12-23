@@ -12,6 +12,23 @@ from graph_rsi.agents.server import ROLES
 from graph_rsi.experiment.records import save, sha
 
 
+def _role_view(role, view):
+    """Pass explicit handoffs only. Never forward optimizer traces or session histories."""
+    if role == "reviewer":
+        keys = ("mode", "task", "source", "kind", "layer_sha256", "chain_sha256", "code_context")
+    elif role == "lead":
+        keys = ("mode", "task", "objective", "parent", "progress", "recent", "diagnosis",
+                "feedback", "review", "proposal", "limits")
+    else:
+        return view
+    scoped = {key: view[key] for key in keys if key in view}
+    proposal = scoped.pop("proposal", None)
+    if isinstance(proposal, dict):
+        scoped["proposal"] = {key: proposal[key] for key in ("direction", "observation", "mechanism", "falsifier")
+                              if key in proposal}
+    return scoped
+
+
 def instructions(role):
     if role not in ROLES:
         raise ValueError("未知角色")
@@ -37,7 +54,7 @@ class Team:
         for role in ROLES:
             skill = instructions(role)
             backend = backend_type(role, args.model)
-            if role == "lead" and args.backend == "codex":
+            if role == "optimizer" and args.backend == "codex":
                 backend.campaign = args.out.resolve().parent
                 self.direct_research = hasattr(backend, "decide")
             self.sessions[role] = dict(
@@ -55,9 +72,10 @@ class Team:
 
     def ask(self, role, index, view):
         session = self.sessions[role]
+        view = _role_view(role, view)
         log = session["log"]
         folder = self.directory / role
-        profile_turn = self.direct_research and view.get("mode") == "npu"
+        profile_turn = role == "optimizer" and self.direct_research and view.get("mode") == "npu"
         if profile_turn:
             if self.profile_id != view.get("profile_id"):
                 self.profile_id = view.get("profile_id")
@@ -67,27 +85,28 @@ class Team:
         try:
             with until(self.deadline):
                 seconds_left()
-                if self.live is not None and role == "lead":
+                if self.live is not None and role == "optimizer":
                     data = self.live.exchange(view)
                 else:
                     data = turn(session["backend"], role, session["instructions"], session["history"], view, log)
                 seconds_left()
-            session["history"] = [*session["history"][-2:], data["result"]]
-            if profile_turn and role == "lead":
+            if role != "reviewer":
+                session["history"] = [*session["history"][-2:], data["result"]]
+            if profile_turn:
                 queries = data.get("queries", []) if self.live is not None else session["backend"].queries
                 data["queries"] = queries
                 if "research_catalog" in view or (self.live and view.get("task") == "submit_pass" and view["autonomous"]):
                     self.source_reads = (list(self.live.reads) if self.live else
                                          [q["result"] for q in queries if q["tool"] == "hp_source"])
                     view = dict(view, research_history=self.source_reads)
-                # Only tool evidence crosses the session boundary, never private conversation history.
+                # Carry compact evidence across optimizer turns only.
                 for query in queries:
                     if query["tool"].startswith("prof_") or query["tool"] == "wait_chain":
                         row = dict(query, trial_id=view.get("trial_id"))
                         if len(json.dumps(row, ensure_ascii=False).encode()) <= 16384:
                             self.observations = [*self.observations[-3:], row]
             log["turns"] += 1
-            prefix = "accuracy-" if role == "lead" and view.get("mode") == "accuracy" else ""
+            prefix = "accuracy-" if role == "optimizer" and view.get("mode") == "accuracy" else ""
             save(folder / f"{prefix}{index:04}.json", dict(session_id=log["session_id"], view=view, **data))
             return data["result"]
         finally:

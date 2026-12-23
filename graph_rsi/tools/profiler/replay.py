@@ -5,6 +5,7 @@ mistakes, it is not a sandbox. The projected graph is never compiled or run.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import operator
@@ -21,6 +22,60 @@ _LIMITS = ("Rank-zero FX dependency replay only. No tensor values or generated f
            "Only selected metadata, typed options kept as data. Opaque targets are "
            "barriers. Compute windows are node counts, not measured "
            "overlap, memory, correctness or speed. Live preflight and paired runs required.")
+_SOURCE = "<trusted-schedule>"
+_HINTS = {
+    "source_review_failed": ("review", "检查 rewrite(gm) 签名、允许的导入和实际改图操作。"),
+    "rewrite_failed": ("rewrite", "核对投影图提供的节点、输入依赖和可用元数据。"),
+    "invalid_return": ("return", "原地修改 gm.graph，返回 None 或原 gm，不能返回移动次数。"),
+    "graph_order": ("lint", "检查改图后每个输入是否都在使用前定义。"),
+    "unsafe_schedule": ("schedule", "保持节点语义、依赖和通信相对顺序，不能跨越释放、阶段或副作用边界。"),
+    "metadata_changed": ("metadata", "调度只能重排节点，保留原始节点元数据。"),
+    "no_effect": ("effect", "第一次执行未改变节点顺序，请检查命中条件。"),
+    "non_idempotent": ("idempotence", "第二次执行改变了顺序。识别已调度位置并跳过，保证幂等。"),
+}
+
+
+def _crossing(originals, before, graph):
+    """Show one crossed fence using only names from the original FX dump."""
+    positions = {node: i for i, node in enumerate(graph.nodes)}
+    if positions.keys() != originals.keys():
+        return None
+    # Compare successive effect positions. The first inversion identifies an
+    # actual pair, even if many other nodes have changed their absolute indices.
+    previous = None
+    for node in originals:
+        if not before[node][0]:
+            continue
+        if previous is not None and positions[previous] > positions[node]:
+            return [{"node": originals[n]["name"], "kind": before[n][0]} for n in (previous, node)]
+        previous = node
+    return None
+
+
+def _diagnostic(reason, attempt, exc, tree):
+    """Emit fixed hints and candidate line numbers only, never exception text or paths."""
+    stage, hint = _HINTS[reason]
+    detail = dict(stage=stage, hint=hint)
+    if attempt is not None:
+        detail["attempt"] = attempt
+    if reason == "invalid_return":
+        # A successful return leaves no traceback. Never guess which branch ran.
+        lines = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Return)]
+        if len(lines) == 1:
+            detail["line"] = lines[0]
+    if exc is not None:
+        frame = exc.__traceback__
+        while frame is not None:
+            if frame.tb_frame.f_code.co_filename == _SOURCE:
+                detail["line"] = frame.tb_lineno
+            frame = frame.tb_next
+        if reason == "rewrite_failed":
+            if isinstance(exc, NameError):
+                detail["hint"] = ("缺少 import torch，候选在独立命名空间中运行。" if exc.name == "torch"
+                                  else "名称未定义，请核对显式导入和局部变量赋值。")
+            elif attempt == 2:
+                detail["hint"] = "首次回放已通过。再次执行时先识别已调度位置，再检查尚未移动的窗口。"
+    return detail
 
 
 class _Opaque:
@@ -97,7 +152,7 @@ def _project(torch, rows):
         node = graph.create_node(op, target, args, kwargs, name=name)
         if set(node.all_input_nodes) != {nodes[n] for n in row["inputs"]}:
             raise ValueError("Inconsistent FX edges")
-        for key in ("comm_type", "fsdp_bucket_id", "fsdp_degree"):
+        for key in ("comm_type", "fsdp_bucket_id", "fsdp_degree", "is_param"):
             if key in row:
                 node.meta[key] = row[key]
         if row.get("phase") == "backward":
@@ -107,7 +162,9 @@ def _project(torch, rows):
         nodes[name] = node
         originals[node] = row
     graph.lint()
-    return SimpleNamespace(graph=graph), originals
+    # Recompilation has no structural effect. Never generate code for a projected
+    # graph. Like FX's PythonCode, the stand-in is not a valid rewrite return.
+    return SimpleNamespace(graph=graph, recompile=object), originals
 
 
 def _summary(rows):
@@ -131,6 +188,16 @@ def _summary(rows):
 def replay(folder: Path, raw: bytes, *, target=None) -> dict:
     """Run one explicitly trusted source twice on the same projected graph."""
     result = dict(available=False, valid=False, rank=0, measured=False, limitations=_LIMITS)
+    attempt = tree = None
+
+    def failed(reason, exc=None):
+        report = dict(result, reason=reason)
+        if target is not None and reason in _HINTS:
+            report["diagnostic"] = _diagnostic(reason, attempt, exc, tree)
+            if reason == "unsafe_schedule" and (pair := _crossing(originals, before, gm.graph)):
+                report["diagnostic"]["reversed_pair"] = pair
+        return report
+
     path = Path(folder) / "rank-0-graph.json"
     if not path.is_file():
         return dict(result, reason="missing_rank_zero_graph")
@@ -141,7 +208,7 @@ def replay(folder: Path, raw: bytes, *, target=None) -> dict:
         else:
             review(raw)
     except Exception:
-        return dict(result, reason="source_review_failed")
+        return failed("source_review_failed")
     try:
         import torch
     except (ImportError, OSError):
@@ -150,10 +217,9 @@ def replay(folder: Path, raw: bytes, *, target=None) -> dict:
     reason = "invalid_fx_dump"
     try:
         gm, originals = _project(torch, json.loads(path.read_bytes()))
-        import ast
-
         from graph_rsi.comm_pass import request
-        native = request(ast.parse(raw.decode("utf-8-sig")))
+        tree = ast.parse(raw.decode("utf-8-sig"))
+        native = request(tree)
         if native is not None:
             if native["mode"] == "grad_ready":
                 # Read-only planning with the same implementation as the live rewrite.
@@ -177,27 +243,27 @@ def replay(folder: Path, raw: bytes, *, target=None) -> dict:
         result.update(available=True, nodes=len(originals), before=_summary(list(originals.values())),
                       opaque_calls=sum(isinstance(n.target, _Opaque) for n in originals))
         reason = "rewrite_failed"
-        code = compile(raw, "<trusted-schedule>", "exec", dont_inherit=True)
-        for attempt in range(2):
+        code = compile(raw, _SOURCE, "exec", dont_inherit=True)
+        for attempt in (1, 2):
             namespace = {"__name__": "graph_schedule_replay"}
             reason = "rewrite_failed"
             exec(code, namespace)
             returned = namespace["rewrite"](gm)
             if returned is not None and returned is not gm:
-                return dict(result, reason="invalid_return")
+                return failed("invalid_return")
             reason = "graph_order"
             gm.graph.lint()
             reason = "unsafe_schedule"
             prof_fx.check_schedule(gm, before)
             if any(node.meta != annotations[node] for node in originals):
-                return dict(result, reason="metadata_changed")
+                return failed("metadata_changed")
             order = list(gm.graph.nodes)
-            if not attempt:
+            if attempt == 1:
                 first = order
                 if first == list(originals):
-                    return dict(result, reason="no_effect")
+                    return failed("no_effect")
             elif order != first:
-                return dict(result, reason="non_idempotent")
+                return failed("non_idempotent")
         reason = "invalid_fx_dump"
         positions = {node: i for i, node in enumerate(order)}
         changed = [(node, i, positions[node]) for i, node in enumerate(originals) if positions[node] != i]
@@ -234,6 +300,6 @@ def replay(folder: Path, raw: bytes, *, target=None) -> dict:
                       examples=sorted(moved, key=lambda item: -abs(item["new"] - item["old"]))[:8],
                       after=_summary(reordered))
         return result
-    except Exception:
+    except Exception as exc:
         # Never echo source literals, pathnames, torch diagnostics or tensor data.
-        return dict(result, reason=reason)
+        return failed(reason, exc)

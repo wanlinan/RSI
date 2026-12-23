@@ -47,7 +47,7 @@ def catalog():
         tool("draft", "Propose a new schedule layer before allocation. Replays dependencies only, no NPU.",
              dict(**CONTEXT, **{k: STR for k in PLAN}), ["context_id", *PLAN]),
         tool("inspect_draft", "Read the Agent's saved draft and dependency replay.", {}),
-        tool("replay_schedule", "Test a reviewed reorder-only Pass on the active FX dependency skeleton. "
+        tool("replay_schedule", "Test a reorder-only Pass on the active FX dependency skeleton. "
              "No tensors, no device training.", dict(**CONTEXT, source=STR), ["context_id", "source"])
     ]
 
@@ -90,7 +90,7 @@ def status(tools, state, result):
     due = [name for name in (*VIEWS, "graph", "profile") if name not in reads]
     if len(profiles) > 1 and "compare" not in reads:
         due.append("compare")
-    # A persistent Lead can use raw traces or Python instead of summary views.
+    # A persistent optimizer can use raw traces or Python instead of summary views.
     # _report still verifies the parent receipt and hash when a note is saved.
     # Keep the actual reads in the archive; never manufacture a read to pass a checklist.
     if getattr(tools, "persistent_lead", False):

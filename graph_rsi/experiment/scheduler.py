@@ -88,6 +88,8 @@ def status(state, config, result):
     due = [e["id"] for e in events if lesson_due(e) and e["id"] not in state.get("reflected", {})]
     result.update(lesson_ids_due=due, confirm_id=pending["id"] if pending else None)
 
+    time_only = config.get("until_deadline", False)
+
     def decide():
         if state["closed"]:
             result["stop_reason"] = state["stop_reason"]
@@ -116,13 +118,13 @@ def status(state, config, result):
             if result["seconds_left"] >= 1200:
                 return "confirm"
             result["stop_reason"] = "insufficient_verification_time"
-        elif result.get("measured_left") == 0:
+        elif not time_only and result.get("measured_left") == 0:
             result["stop_reason"] = "measured_trials"
-        elif len(losses) >= config["patience"]:
+        elif not time_only and len(losses) >= config["patience"]:
             result["stop_reason"] = "patience"
-        elif len(missed) >= config["direction_limit"]:
+        elif not time_only and len(missed) >= config["direction_limit"]:
             result["stop_reason"] = "directions"
-        elif result["attempts_left"] <= 0:
+        elif not time_only and result["attempts_left"] <= 0:
             result["stop_reason"] = "trials"
         elif result["seconds_left"] < 150:
             result["stop_reason"] = "insufficient_trial_time"
@@ -133,6 +135,9 @@ def status(state, config, result):
         return "finish"
 
     result["next_action"] = decide()
+    if time_only:
+        result["attempts_left"] = None
+        result.pop("measured_left", None)
     return result
 
 
@@ -199,12 +204,17 @@ def proposal(out, state, args, current, key):
             if (not current.get("candidate_analysis") or purpose not in ("improve", "probe")
                     or not isinstance(anchor, str) or not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]{0,99}", anchor)):
                 raise ValueError("Invalid target anchor or experiment purpose")
-            from graph_rsi.tools.graph import window_index
-            index = window_index.fetch(out, current)
-            if not index or not window_index.neighborhood(index, anchor, any_node=current.get("autonomous", False)):
-                raise ValueError("Target is not in the current parent")
-            hypothesis.update(overlap_anchor=anchor, overlap_purpose=purpose,
-                              reference_id=current["analysis_id"], index_sha256=current["window_sha256"])
+            if anchor == "__whole_model__" and current.get("autonomous"):
+                hypothesis.update(overlap_anchor=anchor, overlap_purpose=purpose,
+                                  reference_id=current["analysis_id"],
+                                  report_sha256=current["diagnosis"]["report_sha256"])
+            else:
+                from graph_rsi.tools.graph import window_index
+                index = window_index.fetch(out, current)
+                if not index or not window_index.neighborhood(index, anchor, any_node=current.get("autonomous", False)):
+                    raise ValueError("Target is not in the current parent")
+                hypothesis.update(overlap_anchor=anchor, overlap_purpose=purpose,
+                                  reference_id=current["analysis_id"], index_sha256=current["window_sha256"])
         if "revision_of" in args:
             from graph_rsi.memory import refinement
             analyses = current.get("candidate_analyses", [])
@@ -226,7 +236,9 @@ def proposal(out, state, args, current, key):
             from graph_rsi.tools import research
             research.check_parent(raw)
             doc = research.verify(DeviceTools(out), parent_sha, digest, args["source"],
-                                  hypothesis.get("overlap_anchor"), args.get("authorship"))
+                                  hypothesis.get("overlap_anchor"), args.get("authorship"), direction=direction)
+            if hypothesis.get("overlap_anchor") == "__whole_model__" and doc["kind"] not in ("hp_patch", "rewrite"):
+                raise ValueError("Schedules and runtime kernels must identify their affected nodes")
             hypothesis.update(authorship=args["authorship"], citations=doc["citations"], origin=doc["origin"])
         if any(e["sha256"] == digest for e in state["events"]):
             raise ValueError("Already tested on this parent")

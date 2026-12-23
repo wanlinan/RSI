@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from graph_rsi.backends.npu.ascend import _CHECK, ROOT, _digest, _run
-from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS
+from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS, request_contract
 from graph_rsi.experiment.judge import DSV41_PARALLELISM, baseline, evaluate, memory_check
 from graph_rsi.experiment.records import load, read_source, save, sha
 
@@ -67,25 +67,29 @@ def recipe(cfg):
 
 def records(directory, config):
     if ((directory / "exit.code").read_text().strip() != "0"
-            or (directory / "config.sha256").read_text().split()[0] != config
-            or load(directory / "request.json") != dict(spec=baseline(), contract=CONTRACT, profile=False)):
+            or (directory / "config.sha256").read_text().split()[0] != config):
         raise ValueError("Need a successful matching run")
-    return [load(directory / f"rank-{i}.json") for i in range(8)]
+    contract = request_contract(directory, profile=False)
+    return [load(directory / f"rank-{i}.json") for i in range(contract["world_size"])]
 
 
 def check_pass(rows, digest):
+    from graph_rsi.backends.npu.verify import runtime_hit
     for row in rows:
         audit = row["audit"]["python"]
         if (len(audit["edits"]) != 1 or audit["edits"][0]["sha256"] != digest
-                or audit["before"] == audit["after"] or len(audit["hits"]) != 1 or audit["hits"][0] <= 0):
+                or len(audit["hits"]) != 1 or audit["hits"][0] <= 0):
+            raise ValueError("Pass not audited on every rank")
+        if audit["before"] == audit["after"] and not (
+                runtime_hit(audit.get("hp")) and audit["hp"]["original"] == audit["before"]):
             raise ValueError("Pass not audited on every rank")
 
 
-def compare(rows, control, *, continuous=False):
-    result = evaluate(rows, baseline(), CONTRACT, control)
+def compare(rows, control, *, continuous=False, contract=CONTRACT):
+    result = evaluate(rows, baseline(), contract, control)
     if control:
-        ref = evaluate(control, baseline(), CONTRACT)
-        result["memory"] = memory_check(result, [ref], CONTRACT)
+        ref = evaluate(control, baseline(), contract)
+        result["memory"] = memory_check(result, [ref], contract)
         if continuous:
             # Match ABBA. Subtracting the ratio from one can round an exact 0.3% gain above the gate.
             result["gain"] = (ref["step_ms"] - result["step_ms"]) / ref["step_ms"]

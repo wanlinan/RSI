@@ -6,7 +6,7 @@ import sys
 
 from graph_rsi.tools.instrument import STR, serve, tool
 
-ROLES = ("lead", "reviewer")
+ROLES = ("optimizer", "reviewer", "lead")
 FOCUSES = ("comm", "memory", "graph")
 ACCURACY = ("inspect_mismatch", "query_trace", "run_locator", "save_accuracy_skill", "finish")
 VERSION = "2025-06-18"
@@ -19,16 +19,19 @@ def _choice(items):
 
 def device_catalog(role, view):
     """Provision one decision, never the credentialed device tools themselves."""
-    from graph_rsi.experiment import profiling as prof_lead
+    from graph_rsi.experiment import profiling
 
-    if role not in ROLES:
-        raise ValueError("设备任务仅允许 lead 和 reviewer")
     task = view.get("task")
-    if role == "reviewer":
-        fields = dict(verdict=_choice(["approve", "reject"]), reason=STR)
-        hint = "给出独立送测裁决和依据。"
+    if role == "reviewer" and task == "review":
+        fields = dict(comments=STR)
+        hint = "只给出具体的代码检视意见，未发现问题时如实说明。最多 4 KiB。"
+    elif role == "lead" and task == "steer":
+        fields = dict(guidance=STR)
+        hint = "根据全局目标和已有结果指出方向，必要时纠偏。最多 4 KiB。"
+    elif role != "optimizer":
+        raise ValueError("角色与任务不匹配")
     elif task == "diagnose":
-        fields = dict.fromkeys(prof_lead.NOTES, STR)
+        fields = dict.fromkeys(profiling.NOTES, STR)
         hint = "归档对父版的实测发现、可验证的优化机会、风险和否证条件。自行选择研究范围和取证方法。"
     elif task == "candidate":
         from graph_rsi.experiment import candidates
@@ -36,9 +39,9 @@ def device_catalog(role, view):
         fields["recommendation"] = _choice(candidates.options(view["evidence"]))
         hint = "对照真实父版、无采样计时和共同卡步，指出反证、瓶颈转移与下一次验证。"
     elif task == "plan":
-        fields = dict(developer=_choice(["lead", "stop"]), reason=STR, query=STR)
-        hint = ("自己实现选 lead，query 复制一个已观察到的精确 FX 节点名（最多100字符）。"
-                "在 reason 说明算子排查结论、所用经验编号及适用性、整步假设与否证条件。无安全假设选 stop，query 填无。")
+        fields = dict(developer=_choice(["optimizer", "stop"]), reason=STR, query=STR)
+        hint = ("继续开发选 optimizer，query 用一个精确 FX 节点名定位上下文（最多100字符），"
+                "reason 简述理由。停止选 stop，query 填无。")
         if view.get("overlap_goal"):
             fields["purpose"] = _choice(["improve", "probe"])
             if not view.get("autonomous"):
@@ -58,23 +61,27 @@ def device_catalog(role, view):
         fields = dict(action=_choice(options), requests=STR)
         hint = ("requests 为1至6项的单行 JSON 数组字符串。每项含 operation (tree/search/read/fx)、"
                 "path (hyper_parallel 下，fx 省略)、query、零起 offset、limit (1..120，fx 至多30)。"
-                "取得 read 正文后可选 ready，requests 填 []。")
+                "证据充分时选 ready，requests 填 []。")
     elif task == "propose":
         fields = dict(action=_choice(["propose", "stop"]), kind=_choice([*view["kinds"], ""]),
-                      **dict.fromkeys(prof_lead.PLAN, STR))
-        hint = ("按 python_api 写一层完整幂等的 rewrite(gm)，最多24KiB，纯调度选 schedule。"
+                      **dict.fromkeys(profiling.PLAN, STR))
+        hint = ("按 python_api 提交完整源码，最多24KiB。schedule 和 rewrite 使用幂等的 rewrite(gm)。"
                 "direction 匹配 [a-z][a-z0-9_]{1,47}。")
+        if "runtime" in view["kinds"]:
+            hint += "runtime 用顶层 targets = ('FX名', ...) 和 def kernel(...) 替换纯计算 ATen 节点，锚点须在其中。"
+        if "hp_patch" in view["kinds"]:
+            hint += "hp_patch 使用 python_api.hp_patch 中的 hp_edits 格式替换 HyperParallel 计算函数，锚点选受影响的计算节点。"
         if not view.get("combined_submission"):
             hint += "stop 只写 action 与 observation，其余空串。"
         if view.get("autonomous"):
-            hint += ("查阅 HyperParallel 正文，observation 必须引用实际 read 的 文件名.py:行号。"
-                     "可自写或经核实调用上游 Pass，后者选 rewrite 并阅读类定义及 run，引用类定义行。禁止复用 RSI Pass。")
+            hint += ("调用上游 Pass 时选 rewrite，阅读类定义及 run，在 observation 引用已读类内行（文件名.py:行号）。"
+                     "自主实现可按需查阅源码。禁止复用 RSI Pass。")
     elif task == "reflect":
         fields = dict.fromkeys(("trigger", "mechanism", "claim", "limits"), STR)
         hint = ("按实测区分局部与整步收益、精度或显存失败。记录适用边界及与其他改动互补或冲突的证据。"
                 "超差时按回执说明最早异常的步、卡、指标及容差。每项中文不超过400字符，不含路径或代码。")
     else:
-        raise ValueError("未知角色")
+        raise ValueError("未知优化任务")
     return [tool("read_" + role, "读取本轮授权的 DSV4.1 证据。", {}),
             tool("submit_" + role, hint, fields, fields)]
 
@@ -83,20 +90,20 @@ def catalog(role, view):
     """All fields are required. Constrain decisions to this turn's available options."""
     if view.get("mode") == "npu":
         return device_catalog(role, view)
-    if view.get("mode") != "accuracy" or role != "lead":
-        raise ValueError("只有 Lead 可以调查精度")
+    if view.get("mode") != "accuracy" or role != "optimizer":
+        raise ValueError("只有性能优化 Agent 可以调查精度")
     fields = dict(action=_choice(ACCURACY), payload=STR)
     hint = ('提交一项调查操作。payload 为单行 JSON 或受限的定位脚本。'
             'inspect_mismatch 用 {}，query_trace 用 {"offset":0}。'
             'run_locator 传 def score(row, events) 脚本或 {"skill":"名称"}，可疑行返回正分，正常行返回零。'
             'save_accuracy_skill 用 {}。finish 用 {"next_test":"collect_evidence"}，'
             '有依据可改为 preserve_accumulation、narrow_forward、check_update 或 check_collective。')
-    return [tool("read_lead", "读取已授权的数值摘要与调查进度。", {}),
-            tool("submit_lead", hint, fields, fields)]
+    return [tool("read_optimizer", "读取已授权的数值摘要与调查进度。", {}),
+            tool("submit_optimizer", hint, fields, fields)]
 
 
 def _validate(view, fields, args):
-    """The persistent Lead and isolated clients submit the same typed fields."""
+    """The persistent optimizer and isolated clients submit the same typed fields."""
     if not isinstance(args, dict) or set(args) != set(fields):
         raise ValueError
     for key, value in args.items():
@@ -114,7 +121,10 @@ def _validate(view, fields, args):
             continue
         if not isinstance(value, str) or not value.strip():
             raise ValueError
-        if key == "source" or (key == "payload" and args.get("action") == "run_locator"):
+        if key in ("comments", "guidance"):
+            if len(value.encode()) > 4096 or not value.replace("\n", "").replace("\r", "").isprintable():
+                raise ValueError
+        elif key == "source" or (key == "payload" and args.get("action") == "run_locator"):
             if "\0" in value or len(value.encode()) > (SOURCE_BYTES if key == "source" else 4096):
                 raise ValueError
         elif (len(value) > 600 or not value.isprintable()
@@ -122,8 +132,8 @@ def _validate(view, fields, args):
             raise ValueError
 
 
-def check_lead(view, answer):
-    _validate(view, catalog("lead", view)[-1]["inputSchema"]["properties"], answer)
+def check_optimizer(view, answer):
+    _validate(view, catalog("optimizer", view)[-1]["inputSchema"]["properties"], answer)
     return answer
 
 
@@ -142,8 +152,9 @@ class RoleServer:
             if params.get("protocolVersion") != VERSION:
                 raise ValueError("MCP 协议版本不匹配")
             # Only the controller owns stdin. The model can never supply initialize params.
-            self.view = params["_meta"]["graph-rsi/view"]
-            self.tools = catalog(self.role, self.view)
+            view = params["_meta"]["graph-rsi/view"]
+            self.tools = catalog(self.role, view)
+            self.view = view
             return dict(protocolVersion=VERSION, capabilities={"tools": {}},
                         serverInfo=dict(name="graph_rsi_" + self.role, version="1"))
         if self.view is None:

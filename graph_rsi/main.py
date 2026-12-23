@@ -40,16 +40,18 @@ def arguments(cmd, *, lead=False):
     else:
         cmd.add_argument("--backend", choices=("openai", "codex"), required=True,
                          help="选择 Responses API 或已登录的 Codex CLI，均会发送证据并消耗模型额度")
-        cmd.add_argument("--write-pass", action="store_true", help="允许 Lead 编写 Python Pass")
+        cmd.add_argument("--write-pass", action="store_true", help="允许性能优化 Agent 提交 Python 实现")
         cmd.add_argument("--max-rounds", type=int, help="候选提交上限，默认 4，最多 100")
-    cmd.add_argument("--model", help="默认模型，可用各角色的环境变量覆盖")
+    cmd.add_argument("--until-deadline", action="store_true", help="按时间预算持续优化，不按轮数、方向数或连续落选数停止")
+    cmd.add_argument("--workspace", type=Path, help="本地 Codex 自主开发目录，包含独立的 hyper-parallel 副本")
+    cmd.add_argument("--model", help="默认 gpt-6.2-sol，可用各角色的环境变量覆盖")
     cmd.add_argument("--trust-python", action="store_true", help="允许以训练账号的权限执行可信配置与生成的代码")
     cmd.add_argument("--resume", action="store_true", help="沿用原任务的设备、经验库与截止时间")
     cmd.add_argument("--memory", type=Path, help="可信经验库，默认与输出目录同级的 device-memory")
     cmd.add_argument("--budget-s", type=int, help="总时间预算，默认 43200 秒，上限 86400 秒")
     cmd.add_argument("--target-speedup", type=float, help="相对原图的目标加速比，默认 1.02")
-    accuracy = cmd.add_argument_group("Lead 数值诊断")
-    accuracy.add_argument("--investigate-accuracy", action="store_true", help="数值验收失败时由 Lead 调查原因")
+    accuracy = cmd.add_argument_group("性能优化 Agent 数值诊断")
+    accuracy.add_argument("--investigate-accuracy", action="store_true", help="数值验收失败时由性能优化 Agent 调查原因")
     accuracy.add_argument("--accuracy-skills", type=Path, help="保存和复用经过验证的精度定位方法")
     accuracy.add_argument("--accuracy-steps", type=int, help="每次精度调查操作上限，默认 10，范围 1 至 20")
     group = cmd.add_argument_group("DSV4.1 八卡训练")
@@ -127,6 +129,8 @@ def _check(args, spec):
     if not args.write_pass or not args.trust_python:
         required = "--trust-python" if args.cmd == "lead" else "--write-pass 和 --trust-python"
         raise ValueError(f"须显式指定 {required}")
+    if getattr(args, "until_deadline", False) and (args.resume or args.measured_trials is not None):
+        raise ValueError("续跑沿用原停止条件，新建任务请选择时间或轮次目标")
     if args.autonomous:
         if args.resume or args.profile_run:
             raise ValueError("自主模式由新任务开启，续跑沿用原任务设置，必须采集当前父版")
@@ -182,11 +186,11 @@ def execute(args, defaults):
         args.budget_s = max(1, spec["deadline"] - time.time())
     else:
         args.budget_s = 43200 if args.budget_s is None else args.budget_s
-    return run_pair(args, defaults, out, spec)
+    return run_team(args, defaults, out, spec)
 
 
-def run_pair(args, defaults, out, spec):
-    """Both NPU entry points share the same Lead and independent Reviewer."""
+def run_team(args, defaults, out, spec):
+    """Both NPU entry points run the same three isolated roles."""
     from graph_rsi.agents.team import Team
 
     folder = out / ("api-" + uuid4().hex)
@@ -200,6 +204,7 @@ def run_pair(args, defaults, out, spec):
         if spec.get("autonomous") and spec["continuous"].get("inherited"):
             from graph_rsi.tools import research
             research.check_parent((out / "inherited.py").read_bytes())
+        tools.index_rounds()
         if args.resume:
             state = load(out / "campaign.json")
             tools._check_archive(state)
@@ -221,7 +226,11 @@ def run_pair(args, defaults, out, spec):
         log = dict(backend=args.backend, status="interrupted", rejections=[])
         try:
             controller = Controller(team, tools, log, defaults)
-            if team.direct_research:
+            if (team.direct_research and spec.get("autonomous") and spec["device"].get("executor") == "local"
+                    and not getattr(team, "accuracy", None)):
+                from graph_rsi.agents.direct import run
+                status = run(controller, getattr(args, "workspace", None))
+            elif team.direct_research:
                 from graph_rsi.agents.persistent import run
                 status = run(controller)
             else:
@@ -238,9 +247,9 @@ def run_pair(args, defaults, out, spec):
 def parser():
     root = argparse.ArgumentParser(prog="python -m graph_rsi", description="HyperParallel DSV4.1 八卡静态图持续优化")
     commands = root.add_subparsers(dest="cmd", required=True)
-    cmd = commands.add_parser("api-multi", help="运行 Lead 和 Reviewer 双 Agent 优化")
+    cmd = commands.add_parser("api-multi", help="运行性能优化、Reviewer 和 Lead 三 Agent 优化")
     arguments(cmd)
-    lead = commands.add_parser("lead", help="以 Codex 运行同一双 Agent 持续优化流程")
+    lead = commands.add_parser("lead", help="以 Codex 运行同一三 Agent 持续优化流程")
     arguments(lead, lead=True)
     return root
 

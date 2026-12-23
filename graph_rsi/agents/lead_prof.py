@@ -1,4 +1,4 @@
-"""Lead access to profile summaries and to explicitly bound local Ascend exports."""
+"""Optimizer access to profile summaries and to explicitly bound local Ascend exports."""
 from __future__ import annotations
 
 import csv

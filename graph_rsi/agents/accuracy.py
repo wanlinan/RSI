@@ -1,4 +1,4 @@
-"""Lead numerical diagnostics and reusable locators backed by independent repair receipts."""
+"""Optimizer numerical diagnostics and reusable locators backed by independent repair receipts."""
 from __future__ import annotations
 
 import json
@@ -220,7 +220,7 @@ class Accuracy:
             seconds_left()
             view = dict(mode="accuracy", origin=data["origin"], remaining=self.limit - i, primary=primary,
                         trace=trace, skills=skills, validated=checked, requested_save=requested)
-            answer = team.ask("lead", team.sessions["lead"]["log"]["turns"] + 1, view)
+            answer = team.ask("optimizer", team.sessions["optimizer"]["log"]["turns"] + 1, view)
             action, payload = answer["action"], answer["payload"]
             if action == "run_locator":
                 # A bad edit must invalidate both the previous score and the save request.

@@ -1,45 +1,80 @@
 # HyperParallel Graph RSI
 
-Graph RSI 用 **Lead 和 Reviewer 两个 Agent** 优化 HyperParallel 的前向、反向联合 FX 图。当前支持裁剪版 DeepSeek V4.1（DSV4.1）在单机八张昇腾 NPU 上的训练。目标是缩短最慢卡决定的整网稳态步时，同时保持训练数值等价并控制显存增长。
+Graph RSI 用三个独立 Agent 优化裁剪版 DeepSeek V4.1（DSV4.1）在单机八张昇腾 NPU 上的训练。目标是缩短由最慢卡决定的整网无 Prof 稳态步时，同时保持训练数值等价并控制显存增长。
 
-- [Lead](graph_rsi/agents/skills/npu/lead.md) 读取源码、图和采样数据，追踪等待的原因，编写一层图改写（Pass），根据实测结果修订方案。
-- [Reviewer](graph_rsi/agents/skills/npu/reviewer.md) 在独立会话里核对源码依据、整组通信、训练语义和风险，批准送测或给出退回理由。
-- [Python 控制器](graph_rsi/controller.py) 管理预算、设备和版本。只有它能发起正式训练并依据复验结果更新最优版本。
+| 角色 | 职责和上下文 |
+| --- | --- |
+| [性能优化 Agent](graph_rsi/agents/skills/npu/optimizer.md) | 独立分析 Prof、FX 和 HyperParallel 源码，查阅当前最优实现及正负经验，自主选题、开发、送测和修订。Codex 版在同一会话中持续研究。 |
+| [Reviewer](graph_rsi/agents/skills/npu/reviewer.md) | 每次从空历史开始，只读本次增量源码、类型和摘要，给出代码检视意见。没有审批权。检视失败也不会取消实验或触发重交。 |
+| [Lead](graph_rsi/agents/skills/npu/lead.md) | 每轮对照固定的整网目标、近期实测、优化假设和检视意见判断方向。在陷入重复尝试或局部指标偏离整网收益时纠偏，只输出方向建议。 |
 
-仓库共 **67 个 Git 跟踪文件**，包括 63 个 Python 实现文件（含包入口）、2 个角色指令文件，以及根目录的 `README.md` 和 `.gitignore`。可直接跳到[使用方式](#使用方式)或[逐文件索引](#逐文件索引)。
+三个角色分别拥有自己的会话、模型调用、日志和指令。只传递上述工作成果，工具记录和私有对话留在各自会话内。只有 [Python 控制器](graph_rsi/controller.py) 可以操作设备、消耗实验预算和更新最优版本。
 
 ## 一轮优化怎么跑
 
 ```mermaid
 flowchart TD
-    A[测量原图，重测可继承的最优版本] --> B[采集当前父版的联合图与八卡性能数据]
-    B --> C[Lead 定位瓶颈，提出一层 Pass]
-    C --> D{Reviewer 独立审查}
-    D -->|退回| C
-    D -->|批准| E[控制器回放并检查整组命中]
-    E -->|检查失败| C
-    E -->|检查通过| F[可选三层预筛，再做四层正式初筛]
-    F -->|初筛通过| G{两组 ABBA 复验}
-    F -->|未通过| H[保留父版，反馈原因]
-    G -->|未通过| H
-    G -->|通过| I[保存新父版和验收证据]
-    I --> J{调度器决定下一步}
-    H --> J
-    J -->|父版已变| B
-    J -->|继续改进同一父版| C
-    J -->|结束| K[输出结果]
+    A[测原图并复测可继承的最优实现] --> B[获取父版 Prof 和 FX]
+    B --> C[性能优化 Agent 分析瓶颈]
+    C --> D[Lead 根据目标和近期结果给方向建议]
+    D --> E[性能优化 Agent 自主开发]
+    E --> F{自动检查源码和适用的整组命中}
+    F -->|未通过| E
+    F -->|通过| G[直接启动验证]
+    G --> R[Reviewer 只给代码意见]
+    G --> H{初筛和双组 ABBA}
+    H -->|通过| I[更新最优版本]
+    H -->|未通过| J[保留父版并回传实测与失败源码]
+    R --> K[性能优化 Agent 复盘并记录经验]
+    I --> K
+    J --> K
+    K -->|父版已变| B
+    K -->|继续改进| D
+    K -->|达到预算或停止条件| L[归档结果]
 ```
 
-**父版**是本轮开始时保留的图和 Pass 链，第一轮可以从原图启动。Lead 通过 `strategy_map` 查找跨层、前反向与重算中的通信，用 `wait_chain` 追踪跨组等待，并结合 `hp_source` 核对训练所用的源码。对于 FSDP 梯度归约或 EP 专家分发等联合改写，控制器检查声明的全部成员、依赖与通信顺序。
+本地训练容器使用 `--backend codex --executor local --autonomous-pass` 时，性能优化 Agent 用原生终端自主工作，可直接读原始 Prof、FX、实验索引和训练源码，编写脚本或做小网实验。它完成开发后只需保留改动并说明原因。控制器冻结代码、核验来源、安排正式训练并归档结果。失败后，同一会话拿到实测和检视意见，可继续修改或换方向。
+
+默认开发目录为实验目录同级的 `workspaces/<实验名>/`，也可用 `--workspace` 指定独立目录，续跑使用相同路径。这里的 `hyper-parallel` 是独立副本，`results.json` 记录父版、经验和最近反馈。未晋级的改动保留在工作区，下一轮按已验收父版计算完整差异。研究脚本放在 `hyper_parallel` 包外。
+
+| 提交类型 | 接口 |
+| --- | --- |
+| `schedule` | 工作区根目录的 `pass.py` 写 `rewrite(gm)`，首行 `# launches: 节点名1 节点名2`。送测前回放并核对整组覆盖。 |
+| `rewrite` | 在 `pass.py` 写幂等的 `rewrite(gm)`，可以直接改整张图，按需用 `# anchor: FX计算节点名` 指明具体计算。 |
+| `hp_patch` | 直接改动副本中已跟踪的 HyperParallel 计算模块，可同时改多个文件。控制器自动计算源码差异，按整网绑定与送测。若工作区根目录有 `pass.py`，优先送测该文件。 |
+| `runtime` | 顶层 `targets = ('节点名', ...)` 指定一个或多个无副作用、无别名的 ATen 计算节点，`def kernel(...)` 接收原调用参数并返回等价结果。运行时在 ACLGraph 捕获前绑定实现，无需编写 Pass。 |
+
+下面是 `runtime` 的接口示例。实际节点名、签名、数值和性能需要逐项实测。可用接口见 `python_api`，包含 ATen 和已登记的 NPU 融合算子。当前不编译任意原生扩展，也不改共享 HyperParallel 源码。
+
+```python
+import torch
+
+targets = ("relu_default",)
+
+def kernel(x):
+    return torch.ops.aten.clamp_min.default(x, 0)
+```
 
 | 环节 | 判断依据 |
 | --- | --- |
-| 可选预筛 | 本地常驻 Lead 已有实测父版时，可以选择 `screen="three_layer"`。八卡运行 3 层、12 步，前 4 步预热，保留首个压缩注意力层。预筛结果单独保存，不计入正式试验次数，也不能晋级。 |
-| 正式初筛 | 四层整网关闭性能采样，检查图接口、布局、幂等性及逐卡训练数值。启用候选分析且有实测父版时，本地常驻流程还会在候选前后各测一次父版。A1 → B → A2 用于诊断漂移，初筛仍以已记录的父版为对照。 |
-| 数值与显存 | 正式计时每次训练 30 步，前 8 步参与数值检查但不计入稳态步时。逐卡核对输入、有效 token 数、loss、梯度范数及抽样参数，绝对容差 `1e-5`、相对容差 `1e-4`。逐卡核对已分配和预留显存峰值，相对对照及原图的增幅均不得超过 3% 和 1024 MiB 两项上限。 |
+| 可选预筛 | 本地常驻性能优化 Agent 已有实测父版时，可以选择 `screen="three_layer"`。八卡运行 3 层、12 步，前 4 步预热，保留首个压缩注意力层。预筛结果单独保存，不计入正式试验次数，也不能晋级。 |
+| 正式初筛 | 四层整网关闭性能采样，检查图接口、布局、幂等性及逐卡训练数值。启用候选分析时，本地常驻流程尝试在候选前后各测一次父版，包括尚无晋级方案时的原图。初筛 `gain` 以历史父版为对照。`contemporary_parent` 记录 A1 → B → A2 的同期收益、漂移和不确定性，仅用于诊断。 |
+| 数值与显存 | 正式计时每次训练 30 步，前 8 步参与数值检查但不计入稳态步时。逐卡核对输入、有效 token 数、loss、梯度范数及抽样参数，绝对容差 `1e-5`、相对容差 `1e-4`。逐卡核对已分配和预留显存峰值，相对对照及原图的增幅均不得超过 10%，MiB 增量仅作诊断。历史复验沿用候选初筛时的规则，两组 ABBA 必须使用同一套规则。 |
 | 晋级 | 初筛为 `keep` 后，进行两组 A → B → B → A，A 为父版，B 为候选。两组稳态步时降幅都必须超过 `--min-gain`（默认 `0.003`，即 0.3%）及两组对照的波动，且相对原图的累计收益为正。含编译的总耗时仅作诊断。只有 `accepted` 才更新最优版本。 |
 
+性能优化 Agent 会看到最近同一父版各次初筛和相应的双组复验结果，包含同期步时、实际门槛和波动。Prof 附带每一步最慢卡的变化，以及两侧各自最慢卡的计算、重叠与暴露时间差。本地八卡 Prof 齐全时，框架还会对比相同算子类型和输入形状的耗时，要求对应卡、对应步骤的调用次数一致，优先展示输入类型改变的组。每组记录逐卡累计耗时的均值、最大值和对应卡号。单算子最慢的卡可能与整步最慢卡不同，并发时间也可能重叠。这些数据用于排查等待和竞争，晋级只看正式回执。
+
+整网初筛结束后若发现数值超差，完整且输入一致的运行会单独提供 `accuracy_diagnostic`。其中的 `observed_ms` 仅供定位性能潜力。按卡列出 loss、梯度范数和参数抽样的首个超差步，能可靠对应时附上参数名。数值失败的计时不参与晋级、父版更新或有效轮数统计。
+
+小网实验由性能优化 Agent 自行决定，只作诊断。图外计算若未改变 FX 图，须在每张卡的第二个预热步执行修改过的源码行，采样和复验须与初筛的模块摘要和命中行一致。正式结论来自八卡整网回执。
+
+远程控制、非自主模式和显式使用 `--investigate-accuracy` 的旧流程仍使用原有接口。
+
+新候选送测前检查 `rewrite(gm)` 的常见接口错误。自主调度回放失败时，能定位的源码行号、第一次或第二次回放以及修复提示会返回给优化 Agent。若指定的实测轮数尚未完成且优化 Agent 申请暂停，Lead 可以结合暂停理由再提供一次建议。仍无安全方案时，流程保留原因并暂停，不自动提交实验。
+
 ## 使用方式
+
+新建按时间运行的任务可用 `--until-deadline --budget-s 25200`。持续七小时内自主迭代，不按尝试数、连续落选数、方向数或单次达标停止。剩余时间不足时沿用原有的安全收尾与复验规则。
 
 ### 查看启动参数
 
@@ -59,14 +94,14 @@ python3 -m graph_rsi lead --help
 | 训练配方 | 在上游仓库外创建可写的绝对路径，放置可信的 `env.sh` 和 `config.yaml`。`env.sh` 要加载 CANN、导出 `HP_ROOT`，并让 `python` 能导入 PyYAML、PyTorch、torch-npu、transformers、torchdata 及 HyperParallel 的依赖。 |
 | 模型与数据 | 以上游 `hyper_parallel/compile/examples/dsv41_graph/train_demo_graph_muon.yaml` 为模板，按其说明准备裁剪模型配置、Engram 资产、tokenizer 和含 `text` 字段的 JSONL。将模型、资产、分词器、数据和缓存路径改为容器内绝对路径。 |
 | 训练约束 | 使用 4 层、16 个路由专家、30 步、序列长度 2304、TP 2、EP 2、FSDP 分片 4、全局批量 8、微批量 1、随机种子 42。开启联合图、Muon 和完整激活重计算。具体字段见 [recipe()](graph_rsi/backends/npu/experiment.py)。 |
-| 模型后端 | 在控制器所在环境安装并登录 Codex CLI，或设置 `OPENAI_API_KEY` 和 `OPENAI_MODEL`，把下方的 `--backend codex` 改成 `--backend openai`。可用 `--model` 指定模型，用 `GRAPH_RSI_LEAD_MODEL` 和 `GRAPH_RSI_REVIEWER_MODEL` 分别覆盖两个角色。 |
+| 模型后端 | 使用已登录的 Codex CLI，或设置 `OPENAI_API_KEY` 后选 `--backend openai`。三角色默认模型均为 `gpt-6.2-sol`。角色环境变量 `GRAPH_RSI_OPTIMIZER_MODEL`、`GRAPH_RSI_REVIEWER_MODEL`、`GRAPH_RSI_LEAD_MODEL` 优先，其次为 `--model`，Responses 后端还可用 `OPENAI_MODEL`。不自动回退到其他模型。 |
 | 本地性能分析 | 使用 `prof_python` 时，Linux 控制器需要 `libseccomp.so.2`。该工具在受限子进程里读取选定的 1 至 32 个采样文件。 |
 
 **执行边界**　模型会收到选定的源码片段、图和采样摘要，在线请求会消耗模型额度。生成的 Python 以训练账号权限执行。请只在可信、隔离且允许发送这些数据的作业中使用，静态检查无法提供进程隔离。
 
 ### 在训练容器里启动
 
-以下使用 Codex 常驻 Lead。它 在同一会话中反复取证和送审，Reviewer 独立审查。使用 `--backend openai` 时，由控制器按阶段调用两个角色。将示例配方路径和设备号换成实际分配值。`--out` 必须指向新目录。请记下打印出的 `RUN`，方便续跑。
+以下使用 Codex 常驻性能优化 Agent。使用 `--backend openai` 时，控制器按阶段调用同样的三个角色。将示例配方路径和设备号换成实际分配值。`--out` 必须指向新目录。请记下打印出的 `RUN`，方便续跑。
 
 ```bash
 codex login status
@@ -81,13 +116,13 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
   --max-rounds 6 --measured-trials 3 --budget-s 7200 --wait-devices-s 90
 ```
 
-- `--autonomous-pass` 要求 Lead 查询当前 HyperParallel 源码、引用读过的行，再调用已核对的上游 Pass 或独立实现 `rewrite(gm)`。它会自动开启候选分析。只想增加候选采样可单独用 `--profile-candidates`。
-- `--profile-memory` 在独立采样时记录显存。可加 `--investigate-accuracy` 让 Lead 在数值不一致时定位原因，`--accuracy-steps` 限制每次诊断的操作次数，`--accuracy-skills` 指定可复用的定位方法目录。
+- `--autonomous-pass` 自动开启候选分析，绑定性能优化 Agent 提交的源码、目标和父版。独立实现可按需阅读源码，明确引用的源码行须可核验。只想增加候选采样可单独用 `--profile-candidates`。
+- `--profile-memory` 在独立采样时记录显存。可加 `--investigate-accuracy` 让性能优化 Agent 在数值不一致时定位原因，`--accuracy-steps` 限制每次诊断的操作次数，`--accuracy-skills` 指定可复用的定位方法目录。
 - 本例最多提交 6 个候选，目标是获得 3 次有效计时，总预算 2 小时。设备阻塞、时间不足或连续失败可能提前结束。`--target-speedup` 默认 1.02，用于判断是否达标。
 - 控制器在容器外时，将 `--executor local` 换为 `--executor ssh --npu my-host --container my-train`。SSH 别名需支持非交互登录，并能在目标主机执行 `docker exec`。`--recipe` 仍指容器内路径。
 - 再开一轮独立实验时更换 `--out`，复用可信的 `--memory`。环境和配置匹配时会重测历史最优组合。用全新的经验库可从原图开始。
 
-也可以使用 `lead` 入口新建同样的双 Agent 任务。它固定使用 Codex，用 `--continuous` 开启持续优化，用 `--max-trials` 设置候选上限。与上面的启动命令任选其一。
+也可以使用 `lead` 入口新建同样的三 Agent 任务。它固定使用 Codex，用 `--continuous` 开启持续优化，用 `--max-trials` 设置候选上限。与上面的启动命令任选其一。
 
 ```bash
 python3 -m graph_rsi lead --continuous --executor local \
@@ -98,7 +133,7 @@ python3 -m graph_rsi lead --continuous --executor local \
 
 ### 续跑和读结果
 
-中断后，使用原执行方式、原输出目录和原设备环境。新终端中先把 `RUN` 设回原值。续跑保留原截止时间，先查询未完成任务，避免重复送测。Codex 从本任务的 `events.jsonl` 恢复 Lead 会话。若需继续数值诊断，续跑时也加上相应的精度选项。
+中断后，使用原执行方式、原输出目录和原设备环境。新终端中先把 `RUN` 设回原值。续跑保留原截止时间，先查询未完成任务，避免重复送测。直接开发模式只从本任务 `api-*/sessions/optimizer/direct-*.jsonl` 恢复性能优化会话。旧版 Lead 的对话不会转给新角色。历史最优链、经验和旧版验真凭据仍按原规则校验。若需继续数值诊断，续跑时也加上相应的精度选项。
 
 ```bash
 python3 -m graph_rsi api-multi --backend codex --executor local \
@@ -109,18 +144,35 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
 
 | 在 `$RUN` 下查看 | 能回答的问题 |
 | --- | --- |
+| `rounds.json` | 每轮的代码改动、修改依据、父版与候选步时、收益、检视意见及复验结果。 |
 | `summary.json` | 是否达标、为什么停止、有效计时和晋级各有几次。退出码 `0` 表示已达标，`1` 表示已有有效结果但未达标，`2` 表示运行失败、阻塞、暂停或缺少有效测量。 |
 | `mission.json`、`campaign.json` | 设备、预算和经验库如何绑定，哪个候选正在执行，每次初筛和复验如何裁决。 |
-| `<实验编号>.py`、`<实验编号>.json` | 记录候选的完整 Pass 链与对应回执。复验通过的版本还会写入经验库。 |
-| `api-*/sessions/lead/`、`api-*/sessions/reviewer/` | 两个角色分别看到了什么证据，提交了什么方案或审查意见。调用序号和实验编号分别计数。 |
+| `<实验编号>.py`、`<实验编号>.json` | 记录候选的完整实现链与对应回执。复验通过的版本还会写入经验库。 |
+| `api-*/sessions/{optimizer,reviewer,lead}/` | 三个角色各自的输入、输出及模型用量。调用序号和实验编号分别计数。 |
+| `screens/swa/` | 每次滑窗小网的源代码、假设、设备、输入配置、分块范围和逐项误差。索引在 `rounds.json` 的 `screens`，`mode` 为 `swa`。 |
 | `screens/three-layer/` | 哪些候选经过三层预筛、命中了哪些成员，以及预筛是否值得进入正式初筛。 |
 | `candidate-diagnosis-*.json`、`overlap-report.md` | 启用候选分析时，对比父版和候选的通信等待、显存与实际步时。原始训练日志和采样留在训练配方目录下的 `lead-<运行标识>/`。 |
 
+### 按轮定位代码和实测效果
+
+每次正式提交在 `rounds.json` 的 `rounds` 列表占一条。它在下发、回执、检视、复验和续跑时原子更新。基线、继承复测、Prof 和复验不另计轮次。可选三层预筛单列在 `screens`。静态失败未占用设备，保存在 `api-*/summary.json` 的 `rejections`。
+
+- `layer_source` 直接指向本轮新增的 Python 文件，`parent_source` 和 `source` 分别指向父版与候选完整代码。路径相对任务目录，原图的父版源码为空。
+- `hypothesis` 记录观察、改动机制和否证条件，`review` 保存当轮代码意见。
+- `parent_step_ms`、`step_ms`、`saved_ms`、`gain` 描述初筛，正收益表示加快，比例 `0.003` 即 0.3%。缺测值为 `null`。最终看 `decision` 和 `reason`，双组对照详见 `verify.windows`。只有 `accepted` 晋级。
+
+历史任务也可以单独重建索引。下面的命令只检查归档回执、提取增量源码并写入索引，不启动模型或设备。
+
+```bash
+python3 -m graph_rsi.experiment.rounds "$RUN"
+python3 -m unittest discover -s tests
+```
+
 ## 逐文件索引
 
-索引按目录列出全部跟踪文件。点击文件名可查看源码。角色指令由 `Team` 加载，内部模块由控制器或训练进程导入。文件数可用 `git ls-files | wc -l` 复核，运行产物不计入。
+索引按目录列出框架源码。点击文件名可查看源码。角色指令由 `Team` 加载，内部模块由控制器或训练进程导入。
 
-**读代码的顺序**　从 [命令入口](graph_rsi/main.py) 和 [控制器](graph_rsi/controller.py) 开始，沿 [常驻 Lead](graph_rsi/agents/persistent.py) 查看送审流程，再看 [状态与回执](graph_rsi/experiment/session.py)、[每卡训练](graph_rsi/backends/npu/worker.py) 和 [双 ABBA 验收](graph_rsi/backends/npu/verify.py)。训练、角色调用和受限分析分别在独立进程中执行。
+**读代码的顺序**　从 [命令入口](graph_rsi/main.py) 和 [控制器](graph_rsi/controller.py) 开始，沿 [常驻性能优化 Agent](graph_rsi/agents/persistent.py) 查看送测流程，再看 [状态与回执](graph_rsi/experiment/session.py)、[每卡训练](graph_rsi/backends/npu/worker.py) 和 [双 ABBA 验收](graph_rsi/backends/npu/verify.py)。训练、角色调用和受限分析分别在独立进程中执行。
 
 ### 入口与控制器（7）
 
@@ -130,8 +182,8 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
 | [`.gitignore`](.gitignore) | 排除本地环境、缓存、日志和实验输出 | 将新实验写在 `runs/` 下，提交前检查 `git status` |
 | [`graph_rsi/__init__.py`](graph_rsi/__init__.py) | 声明 Graph RSI Python 包 | 从仓库根目录导入 `graph_rsi` |
 | [`graph_rsi/__main__.py`](graph_rsi/__main__.py) | 接收 Python 模块启动请求 | 执行 `python3 -m graph_rsi` |
-| [`graph_rsi/main.py`](graph_rsi/main.py) | 解析参数、绑定设备、创建或恢复任务并设置退出码 | `cli()` 统一处理 `api-multi` 和 `lead`，`run_pair()` 启动双 Agent |
-| [`graph_rsi/controller.py`](graph_rsi/controller.py) | 协调 Lead 提案、独立审查、复验和复盘 | 从 `Controller.run()` 跟踪一轮决策 |
+| [`graph_rsi/main.py`](graph_rsi/main.py) | 解析参数、绑定设备、创建或恢复任务并设置退出码 | `cli()` 统一处理 `api-multi` 和 `lead`，`run_team()` 启动三 Agent |
+| [`graph_rsi/controller.py`](graph_rsi/controller.py) | 协调方向建议、直接送测、代码检视和复盘 | 从 `Controller.run()` 跟踪一轮决策 |
 | [`graph_rsi/comm_pass.py`](graph_rsi/comm_pass.py) | 提供受审的通信改写，支持预取、延迟等待、分桶与梯度提前调度 | `inspect_windows()` 查窗口，非自主模式的 Pass 按固定格式调用 `optimize_communication()` |
 
 ### 角色、模型与受限分析（10）　`graph_rsi/agents/`
@@ -140,23 +192,24 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
 | --- | --- | --- |
 | [`team.py`](graph_rsi/agents/team.py) | 加载指令，隔离每个角色的历史和用量 | 控制器用 `Team.ask()` 发起一次决策 |
 | [`client.py`](graph_rsi/agents/client.py) | 管理角色的 MCP 通道、截止时间与 Responses API 请求 | `turn()` 协调读写，`--backend openai` 选择 `Responses` |
-| [`codex_backend.py`](graph_rsi/agents/codex_backend.py) | 启动 Codex、恢复该任务的 Lead 会话，统计请求用量 | `start/stop` 管理常驻会话，`Codex.decide()` 处理单轮决策 |
+| [`codex_backend.py`](graph_rsi/agents/codex_backend.py) | 启动 Codex、恢复该任务的性能优化会话，统计请求用量 | `start/stop` 管理常驻会话，`Codex.decide()` 处理单轮决策 |
 | [`server.py`](graph_rsi/agents/server.py) | 为一个角色的一轮调用限定可读证据和提交字段 | `client.channel()` 拉起子进程，`RoleServer` 检查调用顺序 |
-| [`persistent.py`](graph_rsi/agents/persistent.py) | 维持 Lead 在整个优化任务中的状态，校验每次送审的凭据和范围 | `run()` 把 `Research` 连接到控制器 |
-| [`lead_mcp.py`](graph_rsi/agents/lead_mcp.py) | 为常驻和单轮 Lead 绑定 MCP 工具、任务权限和证据范围 | `loopback()` 提供本机服务，`configure()` 配置单轮只读查询 |
+| [`persistent.py`](graph_rsi/agents/persistent.py) | 维持性能优化 Agent 在整个任务中的状态，校验每次送测的凭据和范围 | `run()` 把 `Research` 连接到控制器 |
+| [`lead_mcp.py`](graph_rsi/agents/lead_mcp.py) | 为性能优化 Agent 绑定 MCP 工具、任务权限和证据范围 | `loopback()` 提供本机服务，`configure()` 配置单轮只读查询 |
 | [`lead_prof.py`](graph_rsi/agents/lead_prof.py) | 读取绑定的采样摘要、单卡 CSV 和 Trace，按需交给受限进程分析 | `query/csv_query` 取数，`wait_chain()` 追踪等待，`analyze()` 执行 `prof_python` |
 | [`prof_worker.py`](graph_rsi/agents/prof_worker.py) | 在 Linux 子进程中限制系统调用、CPU 时间、内存和输出 | 由 `prof_python.py` 启动，分析脚本用 `rows()` 或 `events()` 读取数据 |
-| [`accuracy.py`](graph_rsi/agents/accuracy.py) | Lead 定位数值异常，评估定位方法，通过独立修复回执后再保存复用 | 启用 `--investigate-accuracy` 后调用 `Accuracy.device()`，用 `--accuracy-skills` 指定方法库 |
+| [`accuracy.py`](graph_rsi/agents/accuracy.py) | 性能优化 Agent 定位数值异常，评估定位方法，通过独立修复回执后再保存复用 | 启用 `--investigate-accuracy` 后调用 `Accuracy.device()`，用 `--accuracy-skills` 指定方法库 |
 | [`accuracy_worker.py`](graph_rsi/agents/accuracy_worker.py) | 仅解释允许的数值表达式，限制定位方法能访问的数据和操作 | 由 `accuracy.run()` 拉起，`Program.score()` 计算每条样本的异常分数 |
 
-### 角色指令（2）　`graph_rsi/agents/skills/npu/`
+### 角色指令（3）　`graph_rsi/agents/skills/npu/`
 
 | 文件 | 作用 | 用法 |
 | --- | --- | --- |
-| [`lead.md`](graph_rsi/agents/skills/npu/lead.md) | 规定 Lead 如何定位整网瓶颈、设计联合改写并利用反证 | `Team` 创建 Lead 时加载，提交 Pass 前按此核对证据 |
-| [`reviewer.md`](graph_rsi/agents/skills/npu/reviewer.md) | 规定独立审查的数值、依赖、通信与显存检查项 | Reviewer 送测前给出 `approve` 或 `reject` 及理由 |
+| [`optimizer.md`](graph_rsi/agents/skills/npu/optimizer.md) | 分析、选题、实现及失败修订 | 性能优化会话加载 |
+| [`reviewer.md`](graph_rsi/agents/skills/npu/reviewer.md) | 代码检视 | 每次独立给出意见 |
+| [`lead.md`](graph_rsi/agents/skills/npu/lead.md) | 目标和方向 | 综合各轮结果纠偏 |
 
-### 实验与裁决（8）　`graph_rsi/experiment/`
+### 实验与裁决（9）　`graph_rsi/experiment/`
 
 | 文件 | 作用 | 用法 |
 | --- | --- | --- |
@@ -165,6 +218,7 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
 | [`judge.py`](graph_rsi/experiment/judge.py) | 定义训练配置，核对逐步数值、稳态步时和显存，并汇总逐卡压力 | `baseline()` 和 `DEFAULT` 定义基线，`evaluate/memory_check` 做验收，`pressure()` 生成诊断 |
 | [`profiling.py`](graph_rsi/experiment/profiling.py) | 把采样、FX 图、诊断和调度回放关联到指定父版 | `inspect()` 读当前图，`call()` 处理分析请求 |
 | [`overlap_report.py`](graph_rsi/experiment/overlap_report.py) | 汇总候选的通信掩盖率、步时与裁决 | 归档时自动导出，可用 `python3 -m graph_rsi.experiment.overlap_report "$RUN"` 重建 |
+| [`rounds.py`](graph_rsi/experiment/rounds.py) | 按候选合并初筛与复验、导出增量代码 | `export()` 根据任务记录重建索引 |
 | [`records.py`](graph_rsi/experiment/records.py) | 共用的文件锁、原子写入、源码校验与对照波动计算 | `exclusive()` 保护状态变更，`load/save` 读写 JSON，`read_source()` 校验 Pass |
 | [`critical_path.py`](graph_rsi/experiment/critical_path.py) | 比较父版与候选的慢卡、关键等待和跨组传播，供诊断使用 | `brief()` 返回摘要，`read()` 核对已保存的详细证据 |
 | [`candidates.py`](graph_rsi/experiment/candidates.py) | 绑定父版与候选的计时和采样，保存诊断并防止证据被替换 | `build()` 生成对比，`status()` 安排诊断，`verify()` 复核记录 |
@@ -199,7 +253,7 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
 | --- | --- | --- |
 | [`instrument.py`](graph_rsi/tools/instrument.py) | 定义工具输入格式和标准输入输出协议 | `tool()` 构造参数约束，`serve()` 为角色提供消息循环 |
 | [`hp_reader.py`](graph_rsi/tools/hp_reader.py) | 按指定 Git 版本读取 HyperParallel 的目录与源码 | 设备收到 `hp_source` 请求时调用，支持搜索和按行读取 |
-| [`research.py`](graph_rsi/tools/research.py) | 管理 Lead 自主编写 Pass 时的源码查询，核对源码引用与 Pass 来源 | `investigate()` 收集证据，`verify()` 在送测和恢复时检查 |
+| [`research.py`](graph_rsi/tools/research.py) | 管理性能优化 Agent 的源码查询，核对引用与实现来源 | `investigate()` 收集证据，`verify()` 在送测和恢复时检查 |
 
 ### 图改写与审查（10）　`graph_rsi/tools/graph/`
 

@@ -253,13 +253,18 @@ def build(tools, state, trial_id, pair):
     steps = cross["steps"]
     gaps = view["gaps"]
     hypothesis = trial.get("hypothesis", {})
-    if hypothesis.get("overlap_anchor") or hypothesis.get("operator_anchor"):
+    if hypothesis.get("overlap_anchor") == "__whole_model__" and hypothesis.get("report_sha256"):
+        if hypothesis.get("reference_id") != ref or hypothesis["report_sha256"] != state["report_sha256"][ref]:
+            raise ValueError("Changed parent profile")
+    elif hypothesis.get("overlap_anchor") or hypothesis.get("operator_anchor"):
         if (hypothesis.get("reference_id") != ref or not hypothesis.get("index_sha256")
                 or hypothesis["index_sha256"] != state.get("window_sha256", {}).get(ref)):
             raise ValueError("Changed target binding")
     if hypothesis.get("operator_anchor"):
         view["operator_anchor"] = hypothesis["operator_anchor"]
-    if hypothesis.get("overlap_anchor"):
+    if hypothesis.get("overlap_anchor") == "__whole_model__":
+        view["scope"] = "whole_model"
+    elif hypothesis.get("overlap_anchor"):
         view["target_comparison"] = overlap.compare(before, after, hypothesis, steps)
         if not view["target_comparison"]["available"]:
             gaps.append("target_attribution_unavailable")

@@ -39,6 +39,9 @@ def _sources(request, affinity):
             raise ValueError("source_digest")
         pair.append((raw, unpack(raw)))
     (parent, prior), (candidate, layers) = pair
+    from graph_rsi.tools.graph.hp_patch import parse
+    if any(parse(layer) for layer in layers):
+        raise ValueError("HyperParallel edits require a full network control")
     members = request["members"]
     if (not isinstance(members, list) or not all(isinstance(x, str) and x for x in members)
             or len(set(members)) != len(members)):

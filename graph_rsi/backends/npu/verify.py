@@ -15,12 +15,61 @@ from pathlib import Path
 from statistics import harmonic_mean, median
 
 from graph_rsi.experiment.judge import DEFAULT as CONTRACT
-from graph_rsi.experiment.judge import MIB, MemoryViolation, baseline, evaluate, memory_check
-from graph_rsi.experiment.records import load, read_source, sha, variation
+from graph_rsi.experiment.judge import LEGACY_CONTRACT, MIB, MemoryViolation, baseline, evaluate, memory_check
+from graph_rsi.experiment.records import json_sha, load, read_source, sha, variation
 
 WINDOWS = (("A1", "B1", "B2", "A2"), ("A3", "B3", "B4", "A4"))
 SHA = r"[0-9a-f]{64}"
 STEADY_METRIC = "steady_step_ms"
+
+
+def runtime_hit(hp):
+    """For an unchanged joint FX graph require actual execution in every edited module."""
+    if not isinstance(hp, dict) or not hp.get("modules") or hp.get("original") != hp.get("traced"):
+        return False
+    return _all_modules_hit(hp["modules"], hp.get("executed_lines"))
+
+
+def _all_modules_hit(modules, hits):
+    return (bool(modules) and isinstance(hits, dict) and isinstance(modules, dict) and hits.keys() == modules.keys()
+            and all(isinstance(digest, str) and re.fullmatch(SHA, digest) for digest in modules.values())
+            and all(isinstance(lines, list) and lines and all(type(n) is int and n > 0 for n in lines)
+                    and sorted(set(lines)) == lines for lines in hits.values()))
+
+
+def distinct(a, b):
+    """Compare actual FX identities and, for eager execution, loaded source identities."""
+    if a[1] != b[1]:
+        return True
+    return (runtime_hit(b[2]) and b[2]["original"] == b[0]
+            and (a[2] or {}).get("modules") != b[2]["modules"])
+
+
+def _incremental_hit(parent, child):
+    """An inherited graph change alone cannot establish that the new layer ran."""
+    a, b = parent[2], child[2]
+    if not isinstance(a, dict) or not isinstance(b, dict) or parent[:2] != child[:2]:
+        return False
+    delta = b.get("runtime_delta")
+    if (not isinstance(delta, dict) or not isinstance(delta.get("before"), dict)
+            or a.get("original") != parent[0] or b.get("original") != child[0]
+            or not isinstance(a.get("traced"), str) or not re.fullmatch(SHA, a["traced"])
+            or a["traced"] != b.get("traced") or a["traced"] == parent[0]
+            or not isinstance(a.get("modules"), dict) or not isinstance(b.get("modules"), dict)
+            or not a["modules"].keys() <= b["modules"].keys()):
+        return False
+    changes = {k: v for k, v in b["modules"].items() if a["modules"].get(k) != v}
+    before = delta["before"]
+    return (before.keys() == changes.keys()
+            and all(isinstance(v, str) and re.fullmatch(SHA, v) and v != changes[k]
+                    and a["modules"].get(k, v) == v for k, v in before.items())
+            and _all_modules_hit(changes, delta.get("lines")))
+
+
+def changed_on_device(parents, candidates):
+    pairs = list(zip(parents, candidates, strict=True))
+    return any(a[1] != b[1] for a, b in pairs) or (
+        bool(pairs) and all(distinct(a, b) or _incremental_hit(a, b) for a, b in pairs))
 
 
 def _valid_timing(data):
@@ -64,17 +113,27 @@ def _require(ok, reason):
         raise ValueError(reason)
 
 
-def _read(directory, digest, reference, *, parent, min_gain, expected):
+def known_contract(contract):
+    return json_sha(contract) in (json_sha(CONTRACT), json_sha(LEGACY_CONTRACT))
+
+
+def request_contract(directory, *, profile):
+    """Existing controls may predate the policy change. Accept only exact recorded requests."""
+    request = load(directory / "request.json")
+    contract = request.get("contract") if isinstance(request, dict) else None
+    _require(known_contract(contract), "unexpected training contract")
+    expected = dict(spec=baseline(), contract=contract, profile=profile)
+    _require(json_sha(request) == json_sha(expected), "profile or compile settings changed")
+    return contract
+
+
+def _read(directory, digest, reference, *, parent, min_gain, expected, contract):
     _require((directory / "exit.code").read_text().strip() == "0", "unsuccessful training exit")
     config = (directory / "config.sha256").read_text(encoding="utf-8").strip()
     _require(re.fullmatch(f"{SHA} [ *].+", config), "bad configuration digest")
-    request = load(directory / "request.json")
-    contract, spec = request["contract"], request["spec"]
-    _require(request["profile"] is False and spec == baseline(), "profile or compile settings changed")
-    _require(contract == CONTRACT and all(type(v) in (int, float) for v in contract.values()),
-             "unexpected training contract")
+    _require(request_contract(directory, profile=False) == contract, "mixed training contracts")
     ranks = []
-    size = CONTRACT["world_size"]
+    size = contract["world_size"]
     _require({p.name for p in directory.glob("rank-*.json")} == {f"rank-{i}.json" for i in range(size)},
              "missing or extra ranks")
     variant = directory.name[0]
@@ -86,13 +145,14 @@ def _read(directory, digest, reference, *, parent, min_gain, expected):
         _require(audit["variant"] == variant and audit["sha256"] == digest,
                  f"rank {rank} Pass digest or variant mismatch")
         _require(re.fullmatch(SHA, before) and re.fullmatch(SHA, after)
-                 and (before != after) == bool(variant == "B" or parent),
+                 and (before != after or runtime_hit(audit.get("hp"))) == bool(variant == "B" or parent),
                  f"rank {rank} unexpected graph effect")
         _require(audit["parent_sha256"] == parent and audit["min_gain"] == min_gain,
                  "parent or threshold changed")
-        _require((before, after) == expected[variant][rank], f"rank {rank} preflight graph mismatch")
+        _require((before, after, audit.get("hp")) == expected[variant][rank],
+                 f"rank {rank} preflight graph or HyperParallel implementation mismatch")
         ranks.append(row)
-    stats = evaluate(ranks, baseline(), CONTRACT, reference)
+    stats = evaluate(ranks, baseline(), contract, reference)
     return config[:64], stats
 
 
@@ -110,14 +170,14 @@ def _group(records):
                 peak_reserved_mib=max(max(row["reserved"]) for row in records) / MIB)
 
 
-def _window(names, stats, gate, noise, original):
+def _window(names, stats, gate, noise, original, contract):
     left, first, second, right = names
     controls = [stats[left], stats[right]]
     candidates = [stats[first], stats[second]]
     memory, reasons = {}, []
     for name in (first, second):
         try:
-            memory[name] = memory_check(stats[name], controls, CONTRACT)
+            memory[name] = memory_check(stats[name], controls, contract)
         except MemoryViolation as exc:
             memory[name] = exc.metrics
             reasons.append(f"{name}_memory")
@@ -130,7 +190,7 @@ def _window(names, stats, gate, noise, original):
     initial = {}
     for name in names:
         try:
-            initial[name] = memory_check(stats[name], [original], CONTRACT)
+            initial[name] = memory_check(stats[name], [original], contract)
         except MemoryViolation as exc:
             initial[name] = exc.metrics
             reasons.append(f"{name}_cumulative_memory")
@@ -153,21 +213,24 @@ def _controls(root, digest, parent, min_gain):
     config = (root / "baseline/config.sha256").read_text().split()[0]
     _require(re.fullmatch(SHA, config), "invalid original digest")
     original = records(root / "baseline", config)
-    initial = compare(original, None)
+    # The candidate preflight fixes one policy for both ABBA windows.
+    contract = request_contract(root / "preflight" / digest, profile=False)
+    initial = compare(original, None, contract=contract)
     expected = {}
     for variant, key in (("B", digest), ("A", parent)):
         if not key:
-            expected[variant] = [(before, before) for before, _ in expected["B"]]
+            expected[variant] = [(before, before, None) for before, _, _ in expected["B"]]
             continue
         ranks = records(root / "preflight" / key, config)
         check_pass(ranks, key)
-        compare(ranks, original)
+        compare(ranks, original, contract=contract)
         audits = [r["audit"]["python"] for r in ranks]
-        expected[variant] = [(a["before"], a["after"]) for a in audits]
+        expected[variant] = [(a["before"], a["after"], a.get("hp")) for a in audits]
     _require(all(a[0] == b[0] for a, b in zip(expected["A"], expected["B"])),
              "incompatible preflight graphs")
-    _require(expected["A"] != expected["B"], "candidate did not change parent")
-    return config, original, initial, expected
+    _require(changed_on_device(expected["A"], expected["B"]),
+             "candidate did not change parent")
+    return config, original, initial, expected, contract
 
 
 def verify(root: Path, pass_py: Path, *, parent_sha256="", min_gain=None):
@@ -175,14 +238,14 @@ def verify(root: Path, pass_py: Path, *, parent_sha256="", min_gain=None):
     digest = sha(read_source(pass_py))
     stats = {}
     try:
-        config, reference, original, expected = _controls(root, digest, parent_sha256, min_gain)
+        config, reference, original, expected, contract = _controls(root, digest, parent_sha256, min_gain)
     except (OSError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError, ValueError):
         return dict(status="invalid", trial="preflight", error="missing or incompatible continuous controls")
     for names in WINDOWS:
         for name in names:
             try:
-                current, stats[name] = _read(root / name, digest, reference,
-                                             parent=parent_sha256, min_gain=min_gain, expected=expected)
+                current, stats[name] = _read(root / name, digest, reference, parent=parent_sha256,
+                                             min_gain=min_gain, expected=expected, contract=contract)
                 _require(current == config, "configuration changed")
             except (OSError, KeyError, TypeError, AttributeError, ArithmeticError, UnicodeError, json.JSONDecodeError):
                 return dict(status="invalid", trial=name, error="missing or malformed evidence")
@@ -190,13 +253,13 @@ def verify(root: Path, pass_py: Path, *, parent_sha256="", min_gain=None):
                 return dict(status="invalid", trial=name, error=str(exc))
     noise = [variation(stats[left]["step_ms"], stats[right]["step_ms"]) for left, _, _, right in WINDOWS]
     gate = max(min_gain, *noise)
-    windows = [_window(names, stats, gate, delta, original) for names, delta in zip(WINDOWS, noise)]
+    windows = [_window(names, stats, gate, delta, original, contract) for names, delta in zip(WINDOWS, noise)]
     cumulative = dict(parent_sha256=parent_sha256, min_gain=min_gain, performance_metric=STEADY_METRIC,
                       original=_group([original]),
                       cumulative_gain=min(w["cumulative_gain"] for w in windows),
                       cumulative_total_gain=min(w["cumulative_total_gain"] for w in windows))
     return dict(status="accepted" if all(w["accepted"] for w in windows) else "rejected",
-                pass_sha256=digest, config_sha256=config, contract=CONTRACT,
+                pass_sha256=digest, config_sha256=config, contract=contract,
                 gate=gate, gain=min(w["gain"] for w in windows), windows=windows,
                 max_error=_errors(stats.values()),
                 measurements={name: dict(_group([row]), compile_ms=row["compile_ms"], max_error=row["max_error"])

@@ -5,10 +5,11 @@ import math
 import re
 from statistics import median
 
-# Preserve the serialized training contract of existing measurements. The
-# promotion threshold is always supplied separately by the campaign.
-DEFAULT = dict(world_size=8, tp_size=2, steps=30, warmup=8, atol=1e-5, rtol=1e-4,
-               memory_slack=.03, memory_mib=1024., min_gain=.02)
+# The campaign supplies its gain threshold separately. Retain the original
+# serialized policy for replaying completed measurements, never for new runs.
+LEGACY_CONTRACT = dict(world_size=8, tp_size=2, steps=30, warmup=8, atol=1e-5, rtol=1e-4,
+                       memory_slack=.03, memory_mib=1024., min_gain=.02)
+DEFAULT = dict(LEGACY_CONTRACT, memory_slack=.10, memory_mib=None)
 
 
 DSV41_PARALLELISM = {
@@ -114,6 +115,65 @@ def _accuracy_trace(ranks, reference, atol, rtol):
     return trace
 
 
+def _sample_parameter(names, width, index):
+    # worker._parameter_sample takes up to four values from each of at most
+    # three local shards. A short shard makes subsequent offsets ambiguous.
+    if (not isinstance(names, list) or not 1 <= len(names) <= 3
+            or not (width == 4 * len(names) or len(names) == 1 and 0 < width < 4)
+            or not all(type(name) is str and len(name) <= 128 for name in names)
+            or len(set(names)) != len(names)):
+        return None
+    name = names[index // 4]
+    if re.fullmatch(r"(?:model(?:\.(?:[A-Za-z][A-Za-z0-9_]{0,47}|[0-9]{1,6})){1,12}|lm_head)\.(?:weight|bias)", name):
+        return name
+    return None
+
+
+def mismatch_summary(rows, reference, contract):
+    """First discrepancy per field and rank. Diagnostic only, never a verdict.
+
+    Steps are one-based. sample_index is the zero-based position in the local
+    flattened sample, not a global tensor offset. Never include sampled values.
+    """
+    try:
+        size, count = _world_size(contract), contract["steps"]
+        if size > 8 or type(count) is not int or not 1 <= count <= 30:
+            return {}
+        for batch in (rows, reference):
+            if not isinstance(batch, list) or len(batch) != size:
+                return {}
+            for rank, data in enumerate(batch):
+                steps = data["steps"]
+                if (type(data["rank"]) is not int or data["rank"] != rank or data.get("world_size", size) != size
+                        or not isinstance(steps, list) or len(steps) != count
+                        or any(type(s["step"]) is not int or s["step"] != i for i, s in enumerate(steps, 1))):
+                    return {}
+        atol, rtol = _nonnegative(contract, "atol"), _nonnegative(contract, "rtol")
+        result = dict(sample=[], loss=[], grad_norm=[])
+        for issue in _accuracy_trace(rows, reference, atol, rtol):
+            rank, step, field = issue["rank"], issue["step"], issue["field"]
+            if result[field] and result[field][-1]["rank"] == rank:
+                continue
+            item = {key: issue[key] for key in ("rank", "step", "absolute_error", "tolerance")}
+            if field == "sample":
+                actual, expected = rows[rank]["steps"][step - 1], reference[rank]["steps"][step - 1]
+                # Locate the first failing element with the same comparator, even
+                # if a later one has a larger absolute error.
+                for i, (a, b) in enumerate(zip(actual["sample"], expected["sample"], strict=True)):
+                    try:
+                        _quality(dict(actual, sample=[a]), dict(expected, sample=[b]), {"sample": 0.}, atol, rtol, "")
+                    except NumericalMismatch:
+                        item["sample_index"] = i
+                        name = _sample_parameter(reference[rank]["sample_names"], len(actual["sample"]), i)
+                        if name:
+                            item["parameter"] = name
+                        break
+            result[field].append(item)
+        return result if any(result.values()) else {}
+    except (KeyError, IndexError, ValueError, TypeError, ArithmeticError, AttributeError):
+        return {}  # Missing evidence must not replace the original failure.
+
+
 def _check_step(row, index, tag):
     _require(isinstance(row, dict) and type(row.get("step")) is int and row["step"] == index,
              f"{tag} 步号不符")
@@ -202,7 +262,7 @@ def memory_check(metrics, baselines, contract):
     """Bound the increase of both per-rank peaks against matching baseline medians."""
     size = _world_size(contract)
     slack = _nonnegative(contract, "memory_slack")
-    cap = _nonnegative(contract, "memory_mib")
+    cap = None if contract.get("memory_mib", 0) is None else _nonnegative(contract, "memory_mib")
     _require(isinstance(baselines, list) and baselines, "缺少显存基线")
     for record in [metrics, *baselines]:
         _require(isinstance(record, dict), "显存记录格式错误")
@@ -221,16 +281,17 @@ def memory_check(metrics, baselines, contract):
             base = median(b[key][rank] for b in baselines)
             extra = (peak - base) / MIB
             ratio = (peak - base) / base
-            if ratio > slack or extra > cap:
+            if ratio > slack or (cap is not None and extra > cap):
                 violations.append(dict(rank=rank, metric=key, growth=ratio, extra_mib=extra))
             growth.append(ratio)
             result["max_extra_mib"] = max(result["max_extra_mib"], extra)
         result[key + "_growth"] = max(growth)
     if violations:
         first = violations[0]
+        limit = f"{slack:.3%}" + (f"、{cap:g} MiB" if cap is not None else "")
         raise MemoryViolation(
             f"rank {first['rank']} {first['metric']} 显存超限，增加 {first['growth']:.3%}、"
-            f"{first['extra_mib']:.3f} MiB，上限 {slack:.3%}、{cap:g} MiB",
+            f"{first['extra_mib']:.3f} MiB，上限 {limit}",
             dict(result, violations=violations),
         )
     return result

@@ -51,6 +51,9 @@ def _audit(rows, candidate):
     prints = [{k: a[k] for k in ("before", "after")} for a in audits]
     if not all(re.fullmatch(verify.SHA, v) for pair in prints for v in pair.values()):
         raise ValueError("Invalid audit")
+    for audit, pair in zip(audits, prints):
+        if "hp" in audit:
+            pair["hp"] = audit["hp"]
     return audits, hits, prints
 
 
@@ -89,6 +92,75 @@ def _rejected_measurement(root, stage, config, digest, parent):
         return {}
 
 
+def mismatch_diagnostic(root, config, digest, parent, mismatch):
+    """Recover complete but numerically *invalid* timing for investigation only."""
+    from graph_rsi.experiment.judge import mismatch_summary
+
+    if not (isinstance(mismatch, dict) and re.fullmatch(verify.SHA, digest)
+            and (not parent or re.fullmatch(verify.SHA, parent))):
+        return None
+    try:
+        directory = root / "preflight" / digest
+        contract = verify.request_contract(directory, profile=False)
+        rows = experiment.records(directory, config)
+        experiment.check_pass(rows, digest)
+        _audit(rows, True)
+        actual = evaluate(rows, experiment.baseline(), contract)
+        # Check all inputs even though the first mismatch aborted the live comparator.
+        for key in ("", parent) if parent else ("",):
+            baseline = root / "preflight" / key if key else root / "baseline"
+            ref = experiment.records(baseline, config)
+            if key:
+                experiment.check_pass(ref, key)
+            prior = evaluate(ref, experiment.baseline(), contract)
+            for rank, control in zip(rows, ref, strict=True):
+                if (rank["sample_names"] != control["sample_names"]
+                        or any(r["tokens"] != c["tokens"] or r["input_hash"] != c["input_hash"]
+                               or len(r["sample"]) != len(c["sample"])
+                               for r, c in zip(rank["steps"], control["steps"], strict=True))):
+                    return None
+            summary = mismatch_summary(rows, ref, contract)
+            if not summary:
+                continue
+            # Only the original mismatch can bind this diagnostic to a receipt.
+            errors = [item for item in summary.get(mismatch["field"], []) if item["rank"] == mismatch["rank"]]
+            if not errors or any(errors[0][k] != mismatch[k] for k in ("step", "absolute_error", "tolerance")):
+                return None
+            return dict(diagnostic_only=True, numerically_valid=False, reference=key or "original",
+                        observed_ms=actual["step_ms"], reference_ms=prior["step_ms"], first_by_rank=summary)
+    except (OSError, ValueError, TypeError, ArithmeticError, KeyError, IndexError, AttributeError):
+        pass
+    return None
+
+
+def _pass_diagnostic(data):
+    """Extract only candidate line numbers and known failure classes, never log text."""
+    pattern = r'File "(?:frozen_pass\.py|<graph_pass_[a-f0-9]{64}>)", line (\d{1,6})'
+    frames = list(re.finditer(pattern, data))
+    lines = sorted({int(frame[1]) for frame in frames})[:8]
+    hints = {
+        "NameError": "名称未定义。核对显式导入和局部变量，独立候选没有预置 torch。",
+        "KeyError": "缺少键。核对当前父图节点、元数据及第二次改图时的节点状态。",
+        "AttributeError": "属性不可用。核对 FX 对象类型与方法。",
+        "TypeError": "核对调用签名、参数类型、重载和返回值。",
+        "IndexError": "检查参数或节点序列的长度与索引。",
+    }
+    for frame in reversed(frames):
+        tail = data[frame.end():frame.end() + 512]
+        match = re.match(r'[^\n]*\n(?:\[rank\d+\]:\s*)?([A-Za-z]+Error):', tail)
+        if match and match[1] in hints:
+            return lines, dict(stage="pass", line=int(frame[1]), error=match[1], hint=hints[match[1]])
+    from graph_rsi.backends.npu.contract_diagnostic import FIELDS, HINTS, MESSAGE
+    if "ValueError: " + MESSAGE in data:
+        note = dict(stage="hp_contract", error="GraphContractMismatch",
+                    hint="HP 图接口、布局或通信签名变化。候选未进入有效计时，不能判定精度或性能。")
+        match = re.search(re.escape("ValueError: " + MESSAGE) + r" \[([a-z]+):(\d{1,6}):([a-z_]+)\]", data)
+        if match and match[1] in HINTS and match[3] in (*FIELDS, "metadata", "count", "structure"):
+            note.update(section=match[1], index=int(match[2]), field=match[3], hint=HINTS[match[1]])
+        return lines, note
+    return lines, None
+
+
 def _failure(root, stage, exc):
     reason = "experiment_failed"
     if isinstance(exc, MemoryViolation):
@@ -101,7 +173,7 @@ def _failure(root, stage, exc):
         reason = "inputs_changed"
     elif isinstance(exc, (KeyError, FileNotFoundError, ValueError)):
         reason = "invalid_evidence"
-    items, lines = [], []
+    items, lines, diagnostic = [], [], None
     if (root / stage).is_dir():
         items = evidence(root, stage, "failure")["items"]
         log = root / stage / "train.log"
@@ -109,11 +181,10 @@ def _failure(root, stage, exc):
             with log.open("rb") as stream:
                 stream.seek(max(0, log.stat().st_size - 262144))
                 data = stream.read().decode("utf8", errors="replace")
-            pattern = r'File "(?:frozen_pass\.py|<graph_pass_[a-f0-9]{64}>)", line (\d{1,6})'
-            lines = sorted(set(map(int, re.findall(pattern, data))))[:8]
+            lines, diagnostic = _pass_diagnostic(data)
         if reason == "experiment_failed":
             reason = next((issue for item in items for issue in item["issues"]), reason)
-    details = {}
+    details = dict(pass_diagnostic=diagnostic) if diagnostic else {}
     if isinstance(exc, NumericalMismatch) and exc.detail:
         details["mismatch"] = exc.detail
         if getattr(exc, "trace", None):
@@ -151,8 +222,11 @@ def _measure(root, stage, config, digest, *, parent, min_gain, restore=False):
         metrics.update(gain=incremental["gain"], parent_memory=incremental["memory"],
                        parent_max_error=incremental["max_error"])
     metrics["pressure"] = pressure(rows, control, incumbent)
-    if parent and all(a["after"] == b["after"] for a, b in zip(prior, prints, strict=True)):
-        return _reply("discard", reason="no_effect", **metrics)
+    if parent:
+        def identities(rows):
+            return [(a["before"], a["after"], a.get("hp")) for a in rows]
+        if not verify.changed_on_device(identities(prior), identities(prints)):
+            return _reply("discard", reason="no_effect", **metrics)
     if metrics["cumulative_gain"] <= 0 or metrics["gain"] <= cutoff:
         return _reply("discard", reason="insufficient_gain", **metrics)
     return _reply("keep", **metrics)
@@ -171,9 +245,9 @@ def _check_capture(folder, digest, control):
     """Verify a completed all-rank diagnostic against its unprofiled training audit."""
     from graph_rsi.tools.profiler.time import _exports
     if (folder.resolve() != folder or (folder / "exit.code").read_text().strip() != "0"
-            or load(folder / "request.json") != dict(spec=experiment.baseline(), contract=verify.CONTRACT, profile=True)
             or set(_exports(folder)) != set(range(8))):
         raise ValueError("Incomplete eight-rank capture")
+    verify.request_contract(folder, profile=True)
     config = sha((folder / "config.yaml").read_bytes())
     if (folder / "config.sha256").read_text().split()[0] != config:
         raise ValueError("Profile configuration changed")
@@ -184,7 +258,7 @@ def _check_capture(folder, digest, control):
         if digest:
             experiment.check_pass([row], digest)
             actual = row["audit"]["python"]
-            if any(actual[k] != control[rank][k] for k in ("before", "after")):
+            if any(actual.get(k) != control[rank].get(k) for k in ("before", "after", "hp")):
                 raise ValueError("Profile graph does not match the timed graph")
     return config
 
@@ -306,6 +380,11 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
             # Unpack validates the wrapper and reviews each original source.
             # Every ordinary trial may append exactly one layer to its control.
             layers = unpack(raw)
+            from graph_rsi.tools.graph.hp_patch import prepare
+            try:
+                prepare(Path(os.environ["HP_ROOT"]), layers)
+            except (ValueError, SyntaxError) as exc:
+                return _reply("failed", reason="hp_patch_invalid", errors=[str(exc)[:240]])
             if action != "profile-pass" and not restore:
                 prefix = sha(pack([v.decode() for v in layers[:-1]])) if len(layers) > 1 else ""
                 if parent != prefix:
@@ -367,6 +446,10 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
         return measured
     except (Exception, SystemExit) as exc:
         result = _failure(root, stage, exc)
+        if isinstance(exc, NumericalMismatch) and stage == f"preflight/{digest}":
+            diagnostic = mismatch_diagnostic(root, config, digest, parent, exc.detail)
+            if diagnostic:
+                result["metrics"]["accuracy_diagnostic"] = diagnostic
         if isinstance(exc, MemoryViolation):
             verified = _rejected_measurement(root, stage, config, digest, parent)
             result["metrics"].update(verified)
