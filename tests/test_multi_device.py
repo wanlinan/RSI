@@ -117,6 +117,20 @@ class MultiDeviceTest(TestCase):
                     self.assertEqual(sha(turn["view"]["proposal"]["source"].encode()), turn["view"]["layer_sha256"])
         self.assertEqual(len(ids), 2)
 
+    def test_continuous_lead_command_uses_the_same_reviewer(self):
+        out = self.root / "continuous"
+        self.reviews = ["reject", "approve"]
+        self.proposals = [FIRST, SECOND]
+        with patch("shutil.which", return_value="codex"), patch("graph_rsi.agents.lead._session") as solo:
+            result = cli(["lead", "--trust-python", "--continuous", "--npu", "test", *DEVICE,
+                          "--max-trials", "1", "--out", str(out)])
+            self.assertIn(result, (0, 1))
+            self.assertEqual(cli(["lead", "--trust-python", "--resume", "--out", str(out)]), result)
+            solo.assert_not_called()
+        self.assert_pair("continuous")
+        self.assertEqual([task for task, _ in self.views].count("review"), 2)
+        self.assertEqual(sum(t["stage"] == "preflight" for t in self.starts.values()), 1)
+
     def test_inherit_archive_review_recapture_rollback(self):
         self.assertEqual(self.launch("first", "--investigate-accuracy"), 0)
         self.assert_pair("first")

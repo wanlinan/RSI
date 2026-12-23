@@ -13,9 +13,9 @@
 
 ## 在 Linux 训练容器中直接启动
 
-在已准备好 [DSV4.1 八卡环境](../docs/graph-rsi-autonomous.md#启动与续跑)的容器里，用运行控制器的账号登录 Codex CLI。容器里的 Python 进程会调度多个独立角色并直接启动训练任务，无需 SSH、Docker 客户端或另一台电脑。模型推理仍需联网。
+在已准备好 [DSV4.1 八卡环境](../docs/graph-rsi-autonomous.md#启动与续跑)的容器里，用运行控制器的账号登录 Codex CLI。容器里的 Python 进程会调度主 Agent 和独立 Reviewer 并直接启动训练任务，无需 SSH、Docker 客户端或另一台电脑。模型推理仍需联网。
 
-以下命令会执行生成的 Python，并向模型发送选定的源码片段、图与采样摘要。仅在可信隔离的作业中使用。先进入仓库根目录，将示例路径和卡号换成实际分配的值。
+以下命令会执行生成的 Python，并向模型发送选定的源码片段、图、采样摘要及按需查询的 Prof 数据。仅在可信隔离的作业中使用。先进入仓库根目录，将示例路径和卡号换成实际分配的值。
 
 ```bash
 codex login status
@@ -63,34 +63,31 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 
 ## 各个 Agent 怎么做决定
 
-**Python 负责安排下一步，Agent 根据当时的证据提出判断。** 例如通信与计算同时执行的时间增加了，最慢卡却没有更早完成。Profiler 要查延迟转移到了哪里，Planner 决定是否再试，只有实验控制器能把候选改成下一轮的父版。这里的父版指本轮开始时保留的训练图和 Pass 组合。
+**Python 负责安排下一步，Agent 根据当时的证据提出判断。** 例如通信与计算同时执行的时间增加了，最慢卡却没有更早完成。八卡主 Agent 要查延迟转移到了哪里，判断是否值得再试，只有实验控制器能把候选改成下一轮的父版。这里的父版指本轮开始时保留的训练图和 Pass 组合。
 
 | 模式 | 可用角色 | 循环入口 |
 |---|---|---|
 | `api-multi` 配置模拟 | 七个角色，开发者从已有选项选一项 | [本地循环](agents/local.py) |
 | `--write-pass` 本地 CPU | Profiler、Planner、Graph、Reviewer、Reflection，只有 Graph 提交图代码 | [CPU 源码循环](backends/cpu/authoring.py) |
 | CPU 再加 `--investigate-prof` | 同五个角色，Profiler 可查询数据、写受限分析脚本 | [分析控制器](agents/analysis/__init__.py) |
-| `--executor local` 容器内八卡训练，或用 `--npu` 连接远端 | 七个角色，Planner 每轮选 Comm、Graph、Memory 中的一个开发者 | [控制器](controller.py) |
+| `--executor local` 容器内八卡训练，或用 `--npu` 连接远端 | 主 Agent 负责优化，独立 Reviewer 负责送测审查 | [控制器](controller.py) |
 
-可选的 [Accuracy 诊断](agents/accuracy)通过 `--investigate-accuracy` 启用，帮助定位数值失败。诊断结果不能更改验收结论。
+可选的 [Accuracy 诊断](agents/accuracy)通过 `--investigate-accuracy` 启用，八卡任务由主 Agent 定位数值失败，CPU 任务由独立 Accuracy 会话处理。诊断结果不能更改验收结论。
 
 ### 模型收到哪些提示
 
-[Team 初始化](agents/team.py)按模式读取对应角色的 Markdown。每个角色拥有独立会话，模型每次看到固定角色指令、自己最近三次已校验的结果、本次允许查看的数据和提交格式。Profiler 在调查中还能看到本轮查询记录。其他角色仅收到控制器明确交接的内容。API 密钥可共用或分开，证据和工具的访问由框架控制。
+[Team 初始化](agents/team.py)按模式读取对应角色的 Markdown。每个角色拥有独立会话，模型每次看到固定角色指令、自己最近三次已校验的结果、本次允许查看的数据和提交格式。CPU Profiler 在调查中还能看到本轮查询记录。其他角色仅收到控制器明确交接的内容。API 密钥可共用或分开，证据和工具的访问由框架控制。
 
-[API 后端](agents/client.py)将角色文本放入 `instructions`，通过 `read_<角色>` 读取本轮证据，再用 `submit_<角色>` 提交结构化结果。[Codex 后端](agents/codex_backend.py)由本地代理完成读写，把同一角色文本、证据与输出格式传给临时会话。[离线后端](agents/offline.py)使用确定性的 Python 决策程序，不调用大模型。离线模式能验证工具调用和反馈路径，无法证明模型遵守提示词。
+[API 后端](agents/client.py)将角色文本放入 `instructions`，通过 `read_<角色>` 读取本轮证据，再用 `submit_<角色>` 提交结构化结果。[Codex 后端](agents/codex_backend.py)每次决策启动临时 CLI 会话，由 Team 保存历史并传入当前角色的指令、证据与提交格式。[离线后端](agents/offline.py)使用确定性的 Python 决策程序，不调用大模型。离线模式能验证工具调用和反馈路径，无法证明模型遵守提示词。
 
-下表以八卡模式为例。点击角色名查看角色指令。三个开发角色还会加载同一份[源码调查和提交要求](agents/skills/npu/developer.md)。最后一列是模拟和 CPU 模式的指令。
+八卡模式只加载两份简短指令。[任务协议](agents/server.py)按当前步骤提供提交字段。模拟和 CPU 继续使用[各自的指令](agents/skills)。
 
-| 角色和 NPU 提示词 | 这次需要回答什么 | 要交给控制器的结果 | 模拟和 CPU 提示词 |
-|---|---|---|---|
-| [Profiler](agents/skills/npu/profiler.md) | 每一步谁最慢？关键等待发生在哪？新候选把开销转移到哪里了？ | 父版的发现、机会、风险、否证条件，或候选的瓶颈变化、反证与下一次实验建议 | [摘要](agents/skills/profiler/SKILL.md) · [多轮调查](agents/skills/profiler-investigation/SKILL.md) |
-| [Planner](agents/skills/npu/planner.md) | 上次的预测成立吗？剩余预算下哪个假设值得测试？ | 一个开发者、真实 FX 节点名和选择依据。允许时选择修订 `refine` 或换方案 `new` | [规划](agents/skills/planner/SKILL.md) |
-| [Graph](agents/skills/npu/graph.md) | 输入、计算和梯度是否等价？哪些重复工作可以安全消除？ | 一层图改写或调度代码、证据、原理和推翻假设的条件 | [图改写](agents/skills/graph/SKILL.md) |
-| [Comm](agents/skills/npu/comm.md) | 通信输入何时就绪？首个消费者是谁？能否保持各卡通信顺序？ | 一层通信相关改动，说明实际等待和额外显存风险 | [通信模拟](agents/skills/comm/SKILL.md) |
-| [Memory](agents/skills/npu/memory.md) | 哪些张量同时存活？什么时候可以释放？哪张卡的峰值会增加？ | 一层存储相关改动，区分分析估算和逐卡实测峰值 | [显存模拟](agents/skills/memory/SKILL.md) |
-| [Reviewer](agents/skills/npu/reviewer.md) | 实现有源码依据吗？会破坏别名、同步、梯度或训练量吗？ | `approve` 只允许送测，`reject` 要给出具体原因 | [审查](agents/skills/reviewer/SKILL.md) |
-| [Reflection](agents/skills/npu/reflection.md) | 哪个预测成立了？哪些代价仍未解释？ | 写入 `trigger`、`mechanism`、`claim`、`limits`，记录适用条件、机制、实测结论和边界 | [复盘](agents/skills/reflection/SKILL.md) |
+| NPU 角色 | 本轮职责 | 交给控制器的结果 |
+|---|---|---|
+| [主 Agent（lead）](agents/skills/npu/lead.md) | 查 Prof 和 FX 图，选可验证的假设，核对源码，写一层 Pass，比较候选与父版并复盘 | 诊断、目标节点、候选代码、反证和经验。通信、图和显存由同一主 Agent 综合判断 |
+| [Reviewer](agents/skills/npu/reviewer.md) | 独立核对计划、证据、代码来源、语义、同步与逐卡显存风险 | `reject` 给出理由，`approve` 仅允许继续验证 |
+
+使用 Codex 时，主 Agent 可在一次决策中多次调用[只读查询工具](agents/lead_mcp.py)，查看[采样摘要、等待原因、FX 邻域和候选差异](agents/lead_prof.py)。在 `--executor local` 下有对应采样回执时，还能[按卡查原始 CSV](agents/lead_raw.py)。例如先用 `prof_csv_files` 确认可用文件和列名，再用 `prof_csv_query` 查看慢卡上耗时最长的核。Reviewer 只接收控制器提供的证据和提案，使用独立的会话历史。
 
 ### 八卡实验如何循环
 
@@ -99,19 +96,19 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 ```mermaid
 flowchart TD
     A["测原图，需要时重新验证历史父版"] --> B["采集父版 prof 和 FX 图"]
-    B --> C["Profiler 查最慢卡和关键依赖"]
-    C --> D["Planner 选一个节点、假设和开发者"]
-    D --> E["Graph、Comm 或 Memory 提交一层改动"]
-    E --> F{"代码检查与独立审查"}
+    B --> C["主 Agent 查最慢卡和关键依赖"]
+    C --> D["选择目标节点和假设"]
+    D --> E["提交一层改动及验证依据"]
+    E --> F{"代码检查与 Reviewer 独立审查"}
     F -->|拒绝且仍有预算| D
     F -->|允许送测| G["无采样训练初筛，合规候选另行采样"]
-    G --> H["Profiler 比较候选与实际父版，指出收益和反证"]
+    G --> H["主 Agent 比较候选与实际父版，指出收益和反证"]
     H --> I{"初筛结果"}
     I -->|通过| J["父版与候选交替独立复验"]
     I -->|失败| K["保留父版"]
     J -->|未通过| K
     J -->|通过| L["候选成为新父版"]
-    K --> M["Reflection 记录证据及适用边界"]
+    K --> M["主 Agent 记录证据及适用边界"]
     L --> M
     M -->|父版没变，继续探索| D
     M -->|父版已变，重新定位瓶颈| B
@@ -119,11 +116,11 @@ flowchart TD
 ```
 
 1. **从实际父版出发。** 初次测原图。有历史最佳组合时先在当前环境重跑。父版没有改变时可以复用它的采样。晋级后重新采集。候选和父版要使用同一配置比较。
-2. **按证据开发。** 新任务加 `--autonomous-pass` 会启用候选采样。开发者可用 [源码查询工具](tools/research.py) 进行最多三轮调查，每轮一至六个只读请求，查看目录、搜索、阅读具体源码或查询 FX。提交时要引用实际读取的文件和行号。可以直接调用经核实的 HyperParallel 上游 Pass，或独立实现 `rewrite(gm)`。直接调用要读到类定义和 `run` 方法体，只允许受限的配置与调用形式。自主模式禁止复制 RSI 示例，历史父版同样受检查。
-3. **分开看解释与裁决。** `--profile-candidates` 对符合条件的候选增加独立采样。Profiler 可以建议继续修订、换方向、送复验或补证据。实际验收看无采样的训练步时、总耗时、训练数值及逐卡显存。初筛 `keep` 还要经过独立复验，只有 `accepted` 才晋级。
-4. **把失败送回下一轮。** Planner 能看到最近的实验、候选对比、未通过原因和剩余预算。修订时，开发者从同一个父版替换失败层，针对一个关键原因作改动。新的假设可以换节点或开发者。达到有效测量次数、总轮数、时间或连续失败上限时，控制器停止继续提出候选。设备阻塞和证据缺失也可能中止实验。
+2. **按证据开发。** 新任务加 `--autonomous-pass` 会启用候选采样。主 Agent 可用 [源码查询工具](tools/research.py) 进行最多三轮调查，每轮一至六个只读请求，查看目录、搜索、阅读具体源码或查询 FX。提交时要引用实际读取的文件和行号。可以直接调用经核实的 HyperParallel 上游 Pass，或独立实现 `rewrite(gm)`。直接调用要读到类定义和 `run` 方法体，只允许受限的配置与调用形式。自主模式禁止复制 RSI 示例，历史父版同样受检查。
+3. **分开看解释与裁决。** `--profile-candidates` 对符合条件的候选增加独立采样。主 Agent 可以建议继续修订、换方向、送复验或补证据。实际验收看无采样的训练步时、总耗时、训练数值及逐卡显存。初筛 `keep` 还要经过独立复验，只有 `accepted` 才晋级。
+4. **把失败送回下一轮。** 主 Agent 能看到最近的实验、候选对比、未通过原因和剩余预算。修订时，主 Agent 从同一个父版替换失败层，针对一个关键原因作改动。新的假设可以换节点或机制。达到有效测量次数、总轮数、时间或连续失败上限时，控制器停止继续提出候选。设备阻塞和证据缺失也可能中止实验。
 
-**用三轮真实记录看反馈。** [历史八卡实验](../docs/graph-rsi-overlap-validation.md)启用了候选分析，未启用后续新增的自主源码调查。父版为 1526.588 ms/步，入围要求为步时改善超过 0.5%。第二轮掩盖率继续上升，整步改善反而缩小，Planner 因而在第三轮换了方向。三次都没有晋级。
+**用三轮真实记录看反馈。** [历史八卡实验](../docs/graph-rsi-overlap-validation.md)沿用当时的多角色分工，启用了候选分析，未启用后续新增的自主源码调查。父版为 1526.588 ms/步，入围要求为步时改善超过 0.5%。第二轮掩盖率继续上升，整步改善反而缩小，Planner 因而在第三轮换了方向。三次都没有晋级。
 
 | 轮次 | 唯一变化或待检验方案 | 通信计算掩盖率变化 | 相对父版步时改善 | 下一步 |
 |---|---|---:|---:|---|
@@ -142,7 +139,7 @@ flowchart TD
 ### 如何追踪一次改稿
 
 - 模拟和 CPU 任务先看 `summary.json`。将 `sessions/reflection/0001.json` 与 `sessions/planner/0002.json` 对照，检查建议和下一轮决定。CPU 多轮调查另有 `investigations/0001/step-*.json` 和 `feedback.json`。
-- 八卡任务先看 `campaign.json` 的实验编号，再对照 `api-*/sessions/<角色>/<调用编号>.json` 中的证据和提交。调用编号与实验编号各自计数。候选分析保存为 `candidate-diagnosis-<实验编号>.json`，汇总见 `overlap-report.md`。原始 Prof、日志和训练数据只保留在实验环境。
+- 八卡任务先看 `campaign.json` 的实验编号，再对照 `api-*/sessions/lead/` 和 `api-*/sessions/reviewer/` 下按调用编号保存的记录。主 Agent 的 `view.task` 标明步骤，`queries` 记录 Codex 的直接查询。调用编号与实验编号各自计数。候选分析保存为 `candidate-diagnosis-<实验编号>.json`，汇总见 `overlap-report.md`。原始 Prof 文件保留在实验环境，查询结果会进入模型输入和会话记录。
 
 ## 八卡实验怎样验收
 

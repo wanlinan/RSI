@@ -132,22 +132,22 @@ AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一�
 
 ## Graph RSI 多 Agent 如何改进训练图
 
-**已经在 Linux 训练容器里？** 按[容器内启动指南](docs/graph-rsi-autonomous.md#启动与续跑)拉取代码、登录 Codex，指定 DSV4.1 配方与八张已分配的 NPU。用 `--backend codex --executor local` 让一个 Python 控制器在容器里调度多个角色和训练任务。控制器无需 SSH 或 Docker 命令，调用在线模型仍需联网。
+**已经在 Linux 训练容器里？** 按[容器内启动指南](docs/graph-rsi-autonomous.md#启动与续跑)拉取代码、登录 Codex，指定 DSV4.1 配方与八张已分配的 NPU。用 `--backend codex --executor local` 让一个 Codex 主 Agent 直接查 Prof、写 Pass 和复盘，独立 Reviewer 审查，Python 控制器负责调度和验收。控制器无需 SSH 或 Docker 命令，调用在线模型仍需联网。
 
 **想读源码，可以沿着一轮实验往下看。** 从[主循环](graph_rsi/controller.py)进入[角色会话](graph_rsi/agents/team.py)，再看[实验调度](graph_rsi/experiment/scheduler.py)和[经验库](graph_rsi/memory/experience.py)。[源码导读](docs/graph-rsi-code-map.md)用一轮未能晋级的八卡实验串起这几步。
 
 一次真实的 CPU 实验中，Graph Agent 发现三个张量拼接可以合并。第一版代码算出的输入梯度与参考值有微小差异，Python 拒绝了它。下一轮，Graph Agent 收到失败记录，保留了一条分支，只合并另一条。第二版的损失、梯度和参数更新都与参考值一致，**性能复测仍有波动**。这是理解这个项目的好起点。
 
-**想知道某个 Agent 究竟看到了什么？** [Graph RSI 手册](graph_rsi/README.md#各个-agent-怎么做决定)逐个链接到七份 NPU 提示词，说明谁能查源码、谁能送测，以及失败原因如何传回下一轮。
+**想知道某个 Agent 究竟看到了什么？** [Graph RSI 手册](graph_rsi/README.md#各个-agent-怎么做决定)链接到两份 NPU 角色说明，说明谁能查源码、谁能送测，以及失败原因如何传回下一轮。
 
 | 想验证的事 | 从哪里开始 | 下一轮继承什么 |
 |---|---|---|
 | 模拟一次显存超限，观察 Planner 换人 | [离线模拟](#一条命令看完整流程) | 本轮观测、复盘建议和已验收的配置 |
 | 让 Profiler 查表、写分析脚本，再换一张图复用 | [CPU 双闭环](docs/graph-rsi-profiler-loop.md) | 验证通过的分析方法和实验记录，保存在 `--analysis-skills` |
-| 让开发角色研究 HyperParallel 源码并提交 Pass | [八卡自主优化与源码核验](docs/graph-rsi-autonomous.md) | 经复测的父版、候选归因、历史测量与风险 |
+| 让主 Agent 自查 Prof、研究 HyperParallel 源码并提交 Pass | [八卡自主优化与源码核验](docs/graph-rsi-autonomous.md) | 经复测的父版、候选归因、历史测量与风险 |
 | 看一次局部指标改善却没有晋级的实验 | [三轮八卡实测](docs/graph-rsi-overlap-validation.md) | 第一次继续修订，第二次换方向，第三次回退 |
 
-**每一轮会传下去什么？** Python 保留通过验收的父版和测量事实，复盘角色记录下一步建议，开发角色保留自己的最近提案。模型权重、基础角色提示词和验收门槛保持固定。启用 CPU 调查模式后，框架还可以把新分析脚本与验证结果打包成独立的 Skill，供后续任务重新检验。
+**每一轮会传下去什么？** Python 保留通过验收的父版和测量事实，八卡主 Agent 结合最近提案与回执总结经验。模型权重、基础角色提示词和验收门槛保持固定。启用 CPU 调查模式后，框架还可以把新分析脚本与验证结果打包成独立的 Skill，供后续任务重新检验。
 
 ### 一条命令看完整流程
 
@@ -179,7 +179,7 @@ flowchart TD
     I -->|测量事实和保留的父版| A
 ```
 
-每轮只选一个开发角色。下表展示配置模拟和 CPU 的权限。CPU 源码模式启用 Profiler、Planner、Graph、Reviewer 和 Reflection 五个角色。八卡模式的三个开发角色都能提交源码，详见[七份 NPU 提示词与循环图](graph_rsi/README.md#各个-agent-怎么做决定)。
+每轮只选一个开发角色。下表展示配置模拟和 CPU 的权限。CPU 源码模式启用 Profiler、Planner、Graph、Reviewer 和 Reflection 五个角色。八卡模式由主 Agent 提交源码，详见[两份 NPU 角色说明与循环图](graph_rsi/README.md#各个-agent-怎么做决定)。
 
 | 角色与 Skill | 允许读取的证据 | MCP 工具及允许提交的内容 |
 |---|---|---|

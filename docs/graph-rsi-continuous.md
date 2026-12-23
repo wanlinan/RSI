@@ -1,5 +1,7 @@
 # 在 DSV4.1 上让 Codex 持续优化静态图
 
+新建 `lead --npu ... --continuous` 任务会自动开启 Prof 分析，和八卡 `api-multi` 共用[主 Agent 与独立 Reviewer](graph-rsi-autonomous.md#主-agent-怎样直接查-prof)。已启动的旧任务沿用原配方和开关，无 Prof 分析的旧任务续跑仍使用原入口。下文实测数据来自改造前的单会话实验。
+
 [读取已有 prof、设计和回放通信调度 Pass](ascend-prof-analysis.md) · [真机数据](../examples/hyperinfrarsi/dsv41/continuous-evidence.json) · [持续模式 Skill](../.agents/skills/graph-rsi/references/continuous.md) · [单次模式和设备准备](graph-rsi-npu-lead.md)
 
 一个任务中有两条基线。**原图**回答训练输入、数值和显存是否还在允许范围内。**当前最优组合**回答新增这一层 Pass 究竟有没有贡献。比如原图每步 1690 毫秒，父版本每步 1560 毫秒，叠加后每步 1570 毫秒，虽然仍比原图快，工具会丢弃新增层。

@@ -107,6 +107,8 @@ class LeadMCPTest(TestCase):
             svc.call("prof_view", dict(view="communication"))
 
     def test_no_ambient_tools_or_source_outside_proposal(self):
+        with self.assertRaisesRegex(ValueError, "Profile changed"):
+            lead_mcp.configure([], self.folder, self.out, dict(self.view, profile_id="previous"))
         cmd = []
         lead_mcp.configure(cmd, self.folder, self.out, self.view)
         svc = lead_mcp.Evidence(Path(settings(cmd)["args"][-1]))
@@ -116,6 +118,28 @@ class LeadMCPTest(TestCase):
         svc.rows = [{}] * lead_mcp.LIMIT
         with self.assertRaises(ValueError):
             svc.call("prof_compare", {})
+
+    def test_disallow_unbound_tool_events_for_both_roles(self):
+        def model(cmd, **kwargs):
+            Path(cmd[cmd.index("--output-last-message") + 1]).write_text("{}")
+            event = dict(type="item.started", item=dict(type="mcp_tool_call", server=lead_mcp.SERVER,
+                                                         tool="trial" if settings(cmd) else "prof_view"))
+            return SimpleNamespace(returncode=0, stdout=json.dumps(event).encode())
+
+        with patch.object(subprocess, "run", side_effect=model):
+            for role in ("lead", "reviewer"):
+                with self.subTest(role=role), self.assertRaisesRegex(RuntimeError, "外部工具"):
+                    self.team.ask(role, 1, self.view)
+
+    def test_accuracy_is_a_lead_task_and_does_not_replace_proposal(self):
+        folder = self.folder / "sessions/lead"
+        save(folder / "0001.json", {"proposal": True})
+        with patch.object(self.team.sessions["lead"]["backend"], "decide",
+                          return_value=dict(action="inspect_mismatch", payload="{}")):
+            self.team.ask("lead", 1, dict(mode="accuracy"))
+        self.assertEqual(load(folder / "0001.json"), {"proposal": True})
+        self.assertEqual(load(folder / "accuracy-0001.json")["session_id"], self.team.sessions["lead"]["log"]["session_id"])
+        self.assertEqual(set(self.team.sessions), {"lead", "reviewer"})
 
     def test_source_queries_survive_in_the_actual_proposal_receipt(self):
         def model(cmd, **kwargs):

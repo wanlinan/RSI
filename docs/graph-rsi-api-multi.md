@@ -133,7 +133,7 @@ export OPENAI_MODEL=gpt-6.3-astra
 | API 密钥 | `GRAPH_RSI_<ROLE>_API_KEY` → `OPENAI_API_KEY` |
 | Codex 模型 | `GRAPH_RSI_<ROLE>_MODEL` → `--model` → CLI 默认值 |
 
-例如设置 `GRAPH_RSI_GRAPH_MODEL` 可只改变代码开发角色，其余角色仍用全局模型。可选角色为 `PROFILER`、`PLANNER`、`COMM`、`MEMORY`、`GRAPH`、`REVIEWER`、`REFLECTION`。各角色可以共用一个 Key。支持 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 等支持 Responses 严格工具调用的模型。Key 配置参考 [OpenAI 快速入门](https://developers.openai.com/api/docs/quickstart)。
+八卡模式的模型变量是 `GRAPH_RSI_LEAD_MODEL` 与 `GRAPH_RSI_REVIEWER_MODEL`。以下为 CPU 和模拟模式。例如设置 `GRAPH_RSI_GRAPH_MODEL` 可只改变代码开发角色，其余角色仍用全局模型。可选角色为 `PROFILER`、`PLANNER`、`COMM`、`MEMORY`、`GRAPH`、`REVIEWER`、`REFLECTION`。各角色可以共用一个 Key。支持 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 等支持 Responses 严格工具调用的模型。Key 配置参考 [OpenAI 快速入门](https://developers.openai.com/api/docs/quickstart)。
 
 直连客户端固定访问 `api.openai.com/v1/responses`。需要网络代理时，支持 `HTTPS_PROXY=http://代理主机:端口` 建立 CONNECT 隧道，并尊重 `NO_PROXY`。保持 TLS 校验，不跟随重定向，不打印完整错误体。MCP 进程、CPU 训练进程和 SSH 启动参数都不需要模型凭据。
 
@@ -162,11 +162,11 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 新建 NPU 任务加 `--profile-candidates` 即可启用。使用 `--measured-trials 10 --max-rounds 30` 时，目标是完成 10 个有实际图变化的有效计时，允许额外尝试以弥补编译失败等情况。预算耗尽或触发其他停止条件仍会提前结束。旧任务续跑保留原开关和状态机。
 
 1. **先计时，再诊断。** 在已验收的版本上追加一层。用无 Prof 的训练检查稳态步时、吞吐、数值和逐卡显存。图有变化且数值通过时，即使收益不足，也单独采集候选的八卡 Prof。新部署的多 Agent 模式对完成训练、逐卡审计有效但显存增长超标的候选也做独立诊断，维持淘汰决定。真实 OOM、输入或数值不符、缺卡、采样失败时报告证据缺口，不推算缺失值。
-2. **每个候选都经过 Profiler。** 控制器收到初筛回执后进入 `diagnose_candidate`，以该次初筛 ID 配对当时父版。Profiler 看候选源码和假设、两侧共同卡步、最慢卡通信等待、上下游通信组、异步流、热点核以及显存生命周期。它要解释哪一段改善、代价转到哪里、哪些证据与假设相反，再给可证伪的下一步。只有两步采样时，标明方向是否一致。证据不足写 `insufficient`。若候选进入复核，Reflection 还要对照两组 ABBA 判定是否成立。
-3. **按证据修订。** Planner、开发者和 Reviewer 能看到最近三条候选诊断。Planner 可选 `refine`，要求开发者基于一个有潜力的落选末层源码改动一个变量，也可选 `new` 换机制。修订时只把修改后的层接到已验收的父版上。每条分支最多修订两次。数值或显存不合格、无实际改图、缺少采样文件或来源无法核验的候选不能作为修订源码。首次提案还可从同一上级目录下最近的兼容已关闭任务找正向落选样本，检查设备、经验库、父版图指纹、代码和评审回执。
-4. **用实测验收。** Profiler 的建议不能批准发布。低于门槛就保留原父版并写入经验。通过初筛的仍要独立复验，只有复验全部通过才切换父版并重新采集。假如一个候选的重叠率提高了 3 个百分点，整步只快了 0.4%，在 0.5% 门槛下可以继续改它，但下一轮对照仍是已验收版本。
+2. **主 Agent 诊断候选。** 控制器收到初筛回执后进入 `diagnose_candidate`，以该次初筛 ID 配对当时父版。主 Agent 看候选源码和假设、两侧共同卡步、最慢卡通信等待、上下游通信组、异步流、热点核以及显存生命周期。它要解释哪一段改善、代价转到哪里、哪些证据与假设相反，再给可证伪的下一步。只有两步采样时，标明方向是否一致。证据不足写 `insufficient`。若候选进入复核，主 Agent 还要对照两组 ABBA 判定是否成立。
+3. **按证据修订。** 主 Agent 和 Reviewer 能看到最近三条候选诊断。主 Agent 可选 `refine`，基于一个有潜力的落选末层源码改动一个变量，也可选 `new` 换机制。修订时只把修改后的层接到已验收的父版上。每条分支最多修订两次。数值或显存不合格、无实际改图、缺少采样文件或来源无法核验的候选不能作为修订源码。首次提案还可从同一上级目录下最近的兼容已关闭任务找正向落选样本，检查设备、经验库、父版图指纹、代码和评审回执。
+4. **用实测验收。** 主 Agent 的建议不能批准发布。低于门槛就保留原父版并写入经验。通过初筛的仍要独立复验，只有复验全部通过才切换父版并重新采集。假如一个候选的重叠率提高了 3 个百分点，整步只快了 0.4%，在 0.5% 门槛下可以继续改它，但下一轮对照仍是已验收版本。
 
-查看 `candidate-evidence-<初筛ID>.json` 和 `candidate-diagnosis-<初筛ID>.json` 可复查前后证据及建议。`campaign.json` 的 `candidate_diagnoses` 保存诊断，修订回执的 `hypothesis.revision_of` 指明参考来源。查看 `api-*/sessions/planner` 里的 `view.candidate_analyses` 及 `result` 能核对下一轮实际收到了哪些诊断，以及为何采用或放弃。诊断与证据会按摘要校验，断线后复用已保存的证据。
+查看 `candidate-evidence-<初筛ID>.json` 和 `candidate-diagnosis-<初筛ID>.json` 可复查前后证据及建议。`campaign.json` 的 `candidate_diagnoses` 保存诊断，修订回执的 `hypothesis.revision_of` 指明参考来源。查看 `api-*/sessions/lead` 中 `view.task=plan` 记录的 `view.candidate_analyses` 及 `result` 能核对下一轮实际收到了哪些诊断，以及为何采用或放弃。诊断与证据会按摘要校验，断线后复用已保存的证据。
 
 ## 接入已有的 NPU 实验控制器
 
@@ -185,13 +185,13 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 
 准备直接在训练机运行时，使用[容器内八卡启动命令](graph-rsi-autonomous.md#启动与续跑)。[原 SSH 实验设计](graph-rsi-overlap-design.md)介绍父版定位、梯度归约提前发起、同一目标复盘和自动生成的 `overlap-report.md`。
 
-[启动器](../graph_rsi/experiment/launch.py)复用 `lead.prepare`、`DeviceTools`、设备经验库和最优链。[控制器](../graph_rsi/controller.py)决定何时采样、恢复、试验、复测和收尾。[设备角色说明](../graph_rsi/agents/skills/npu)要求 Profiler 分析采样与关键路径，Planner 在 Comm、Memory、Graph 中选择一个开发者。三者均可提交新源码。Reviewer 通过后才允许回放或试验。Reflection 记录适用条件、机制、结论及边界。候选失败时继续从已验收父版出发。
+[启动器](../graph_rsi/experiment/launch.py)复用 `lead.prepare`、`DeviceTools`、设备经验库和最优链。[控制器](../graph_rsi/controller.py)负责采样、恢复、试验、复测和收尾。[主 Agent](../graph_rsi/agents/skills/npu/lead.md)诊断、选题、写 Pass 和复盘，Codex 支持[直接查 Prof](graph-rsi-autonomous.md#主-agent-怎样直接查-prof)。[独立 Reviewer](../graph_rsi/agents/skills/npu/reviewer.md) 批准后才允许回放或送测。候选失败时继续从已验收父版出发。
 
 - CPU 与 NPU 使用不同的经验目录和验收标准。持续任务从 `--memory` 读取设备经验和最佳链。`--inherit-run` 用于已关闭的旧版单轮任务，`--profile-run` 用于兼容的已关闭持续采样任务。
-- 设备任务默认预算为 43200 秒，可用 `--budget-s`、`--max-rounds`、`--measured-trials` 等控制。未设置有效测量目标时，连续 3 次提案被拒会暂停。指定 `--measured-trials` 且还没达到轮数时，允许连续尝试最多 12 次被拒的提案。此限制只用于阻止反复提交无效方案，规划者或开发者仍可提前停止。静态拒绝不计入实测轮数。中断后保持原执行方式和 `--out`，加 `--resume`。控制器保留原始预算，先检查在途任务，避免重复启动。
-- 设备控制器可以读取同一运行目录内预先生成的 `index-<采样编号>.json`，把 rank 0 上的通信窗口分组提供给规划者。按发起节点名查询时，开发者还会收到对应局部子图和输入。索引须匹配父版、采样编号及报告摘要，没有索引时使用常规 MCP 查询。候选可移动范围来自静态依赖，仍需回放和八卡实测。
-- 在首次启动时增加 `--profile-candidates`，会自动拉取本次父版的通信窗口索引，给合规候选增加独立八卡采样。复盘角色拿到实际父版与候选的差异，规划角色看到最近同一父版的诊断变化和反证。内存分析可同时用 `--profile-memory`，两侧开关保持一致。额外采样会增加时间与磁盘占用，未采样的显存和步时决定验收结果。断线续跑无需重传开关。详见[采样与决策](ascend-prof-analysis.md#候选采样与决策)。
-- 新建任务时可以加 `--autonomous-pass`。系统会启用候选采样，要求开发角色阅读当前设备版本的 HyperParallel 源码并提供可核对的引用。它可以直接调用满足条件的 HyperParallel 上游 Pass，或独立写一个新 Pass。使用独立的 `--memory` 目录，以免载入不符合自主模式要求的旧样例。不能同时传旧采样 `--profile-run`。续跑时沿用原任务设置，无需重新传该选项。源码片段会发给模型，使用前需确认外发权限。
+- 设备任务默认预算为 43200 秒，可用 `--budget-s`、`--max-rounds`、`--measured-trials` 等控制。未设置有效测量目标时，连续 3 次提案被拒会暂停。指定 `--measured-trials` 且还没达到轮数时，允许连续尝试最多 12 次被拒的提案。此限制只用于阻止反复提交无效方案，主 Agent 仍可提前停止。静态拒绝不计入实测轮数。中断后保持原执行方式和 `--out`，加 `--resume`。控制器保留原始预算，先检查在途任务，避免重复启动。
+- 设备控制器可以读取同一运行目录内预先生成的 `index-<采样编号>.json`，把 rank 0 上的通信窗口分组提供给主 Agent。按发起节点名查询时，主 Agent 还会收到对应局部子图和输入。索引须匹配父版、采样编号及报告摘要，没有索引时使用常规 MCP 查询。候选可移动范围来自静态依赖，仍需回放和八卡实测。
+- 在首次启动时增加 `--profile-candidates`，会自动拉取本次父版的通信窗口索引，给合规候选增加独立八卡采样。主 Agent 拿到实际父版与候选的差异，结合最近同一父版的诊断变化和反证。内存分析可同时用 `--profile-memory`，两侧开关保持一致。额外采样会增加时间与磁盘占用，未采样的显存和步时决定验收结果。断线续跑无需重传开关。详见[采样与决策](ascend-prof-analysis.md#候选采样与决策)。
+- 新建任务时可以加 `--autonomous-pass`。系统会启用候选采样，要求主 Agent 阅读当前设备版本的 HyperParallel 源码并提供可核对的引用。它可以直接调用满足条件的 HyperParallel 上游 Pass，或独立写一个新 Pass。使用独立的 `--memory` 目录，以免载入不符合自主模式要求的旧样例。不能同时传旧采样 `--profile-run`。续跑时沿用原任务设置，无需重新传该选项。源码片段会发给模型，使用前需确认外发权限。
 - 角色记录在 `api-<会话编号>/sessions`，最终判断以设备任务自身的实验回执为准。只有目标被确认且经验归档完成才能视为达标。
 
 上面的 SSH 示例可用以下命令继续。容器内任务改用[本机续跑命令](graph-rsi-autonomous.md#第四步续跑或开启下一次实验)。

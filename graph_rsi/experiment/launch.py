@@ -121,10 +121,9 @@ def _exit_status(status):
 
 
 def execute(args, defaults):
-    from graph_rsi.agents.team import Team
-
     _check(args)
     out = args.out.resolve()
+    spec = None
     if args.resume:
         _, spec = lead.prepare(Namespace(out=out, resume=True, trust_python=True))
         device = spec.get("device", {})
@@ -136,9 +135,16 @@ def execute(args, defaults):
         args.budget_s = max(1, spec["deadline"] - time.time())
     else:
         args.budget_s = args.budget_s or 43200
+    return run_pair(args, defaults, out, spec)
+
+
+def run_pair(args, defaults, out, spec):
+    """Both continuous NPU entry points use the same submission and review boundary."""
+    from graph_rsi.agents.team import Team
+
     folder = out / ("api-" + uuid4().hex)
     team = Team(Namespace(**{**vars(args), "out": folder}))
-    if not args.resume:
+    if spec is None:
         _, spec = lead.prepare(Namespace(**vars(args), continuous=True, analyze_prof=True,
                                          seed_pass=None, max_trials=args.max_rounds,
                                          candidate_analysis=bool(getattr(args, "profile_candidates", False))))

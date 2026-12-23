@@ -81,12 +81,14 @@ def catalog(role, view):
         if role not in ("accuracy", "lead") or view.get("mode") != "accuracy":
             raise ValueError("精度调查角色不匹配")
         fields = dict(action=_choice(ACCURACY), payload=dict(type="string"))
-        return [tool("read_" + role, "读取已授权的数值摘要与调查进度。", {}),
-                tool("submit_" + role, 'inspect_mismatch 用 {}，query_trace 用 {"offset":0}。'
+        hint = "提交一项调查操作。payload 为单行 JSON 或受限的定位脚本。"
+        if role == "lead":
+            hint += ('inspect_mismatch 用 {}，query_trace 用 {"offset":0}。'
                      'run_locator 传 def score(row, events) 脚本或 {"skill":"名称"}，可疑行返回正分，正常行返回零。'
                      'save_accuracy_skill 用 {}。finish 用 {"next_test":"collect_evidence"}，'
-                     '有依据可改为 preserve_accumulation、narrow_forward、check_update 或 check_collective。'
-                     'payload 为单行 JSON 字符串或受限定位脚本。', fields, fields)]
+                     '有依据可改为 preserve_accumulation、narrow_forward、check_update 或 check_collective。')
+        return [tool("read_" + role, "读取已授权的数值摘要与调查进度。", {}),
+                tool("submit_" + role, hint, fields, fields)]
     if view.get("mode") == "npu":
         return device_catalog(role, view)
     line = dict(type="string")

@@ -1,4 +1,4 @@
-"""One Codex session for a local or allocated Ascend campaign."""
+"""Codex entry point for local, one-shot and reviewed continuous Ascend campaigns."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ SKILL = ROOT / ".agents/skills/graph-rsi"
 
 
 def arguments(sub):
-    p = sub.add_parser("lead", help="启动一个 Codex 会话，按 Skill 主导 CPU 或八卡实验")
+    p = sub.add_parser("lead", help="Codex 主导 CPU 或八卡实验，八卡持续优化配独立 Reviewer")
     p.add_argument("--npu", metavar="SSH_ALIAS", help="授权在指定 SSH 主机执行 DSV4.1 实验")
     p.add_argument("--container", help="已运行的 Ascend Docker 容器名")
     p.add_argument("--recipe", help="容器中包含受信任的 env.sh 和 config.yaml 的实验根目录")
@@ -121,7 +121,17 @@ def execute(args):
     exe = shutil.which("codex")
     if not exe:
         raise ValueError("需要已登录的 Codex CLI")
+    if not args.resume and args.npu and args.continuous:
+        args.analyze_prof = True
     out, spec = prepare(args)
+    if spec.get("continuous") and spec.get("analyze_prof"):
+        from argparse import Namespace
+        from graph_rsi.experiment import launch
+        from graph_rsi.experiment.contract import DEFAULT
+
+        options = Namespace(backend="codex", model=None, write_pass=True, npu=spec["device"]["host"],
+                            resume=args.resume, budget_s=max(1, spec["deadline"] - time.time()))
+        return launch.run_pair(options, DEFAULT, out, spec)
     # A dropped CLI connection must not create another training job. The next
     # session sees the existing pending token, deadline, tests and hypotheses.
     if "device" in spec:

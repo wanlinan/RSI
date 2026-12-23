@@ -34,10 +34,12 @@ def configure(cmd, folder, out, view):
     """Only the broker gets the campaign path and the optional candidate binding."""
     trial = view.get("trial_id")
     source = view["task"] == "propose" and view["autonomous"]
+    status = DeviceTools(out).call("inspect", {})
+    if view.get("profile_id") and view["profile_id"] != status.get("analysis_id"):
+        raise ValueError("Profile changed since the decision was requested")
     names = [item["name"] for item in catalog(out, trial, source)]
     config = folder / "binding.json"
-    save(config, dict(out=str(out), trial_id=trial, source=source,
-                      context=DeviceTools(out).call("inspect", {})["context_id"]))
+    save(config, dict(out=str(out), trial_id=trial, source=source, context=status["context_id"]))
     options = dict(command=sys.executable, cwd=str(Path(__file__).resolve().parents[2]),
                    args=["-B", "-E", "-s", "-m", __name__, str(config)], required=True,
                    tool_timeout_sec=180, enabled_tools=names, default_tools_approval_mode="approve")

@@ -9,12 +9,12 @@ description: 用 Codex 分析 HyperParallel graph_trainer 的静态图训练性�
 
 ## 选择实验
 
-- 用户要求在 DSV4.1 上由多个独立角色自行查 Prof、阅读 HyperParallel 源码和提交变换，或禁止复用 RSI Pass 时，优先采用 [自主 NPU 实验](../../../docs/graph-rsi-autonomous.md) 的 `api-multi --autonomous-pass`。可直接调用经源码核实的上游类，或独立编写新 Pass，逐轮标注来源。若历史库含 RSI 现成实现，隔离旧库并从原图重测。自主任务的续跑只用同一控制器的 `--resume`。不要把内置方案、旧示例或具体优化建议加入角色提示词。下列普通模式的操作不适用于此路径。
+- 新建 DSV4.1 八卡持续优化任务时，优先使用[双角色流程](../../../docs/graph-rsi-autonomous.md)的 `api-multi --backend codex --executor local --autonomous-pass`。主 Agent 直接查 Prof、FX 和训练源码，写 Pass 并复盘，独立 Reviewer 审查。复用兼容的经验库、设备标识与历史任务父目录。原任务用同一入口和原目录续跑。
 
 - 已有 Ascend prof、通信计算重叠或跨卡分析使用 [ascend-prof-analysis](../ascend-prof-analysis/SKILL.md)。在持续模式加 `--profile-run <已归档持续任务>` 从历史采样开始。只看新采样时用 `--analyze-prof`。已连接 MCP 时按 next_action 先完成诊断与回放。
 - 用户要求在 DSV4.1 上持续优化、叠加 Pass 或继承最优版本时，如已连接 MCP，先 inspect。若返回 continuous=true，读取 [设备操作](references/npu-lead.md) 和 [持续模式](references/continuous.md)，以持续模式的顺序和终止条件为准，不再启动其他会话。
 
-- 未连接 MCP 时，未结束的原任务用 `python -m graph_rsi lead --trust-python --out <原目录> --resume`。新任务用 `lead --npu ... --continuous`，保留原配置和 `--memory`，改用新 `--out`。首次从已结案的单次模式任务导入用 `--inherit-run <旧目录>`。详见[持续运行](../../../docs/graph-rsi-continuous.md)。核对初始 inherited 摘要，空值表示从原图开始。
+- 旧版单会话 lead 模式未连接 MCP 时，未结束的原任务用 `python -m graph_rsi lead --trust-python --out <原目录> --resume`。新任务用 `lead --npu ... --continuous`，保留原配置和 `--memory`，改用新 `--out`。首次从已结案的单次模式任务导入用 `--inherit-run <旧目录>`。详见[持续运行](../../../docs/graph-rsi-continuous.md)。核对初始 inherited 摘要，空值表示从原图开始。
 
 - 单次模式已有 `graph_rsi` MCP 的 `profile` 和 `wait` 时，仅按 [NPU lead](references/npu-lead.md) 执行。用户要求自动进行八卡 DSV4.1 闭环时，使用 `lead --npu`。以下手动和离线流程不适用。
 

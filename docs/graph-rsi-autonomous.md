@@ -7,9 +7,9 @@
 ```mermaid
 flowchart TD
     A[原图或已复验的父版] --> B[无采样计时，再单独采集八卡 Prof]
-    B --> C[Profiler 对齐卡和步，找等待和关键路径]
-    C --> D[Planner 提出可证伪假设并选取图节点]
-    D --> E[开发角色查询 FX 图和本次训练用的 HyperParallel 源码]
+    B --> C[主 Agent 对齐卡和步，找等待和关键路径]
+    C --> D[主 Agent 提出可证伪假设并选取图节点]
+    D --> E[主 Agent 查询 FX 图和本次训练用的 HyperParallel 源码]
     E --> F{模型提交的源码来自哪里}
     F -->|上游| G[核实公开类、配置和源码证据]
     F -->|独立实现| H[检查图改写及其来源]
@@ -18,14 +18,34 @@ flowchart TD
     I -->|有反例| D
     I -->|允许上卡| J[真机数值、命中、计时和逐卡显存检查]
     J --> K[采集有效候选的 Prof，与提交时父版比较]
-    K --> L[Profiler 检验预测和瓶颈转移，达标候选交替复验]
-    L --> M[Reflection 写下证据、失败原因和适用条件]
+    K --> L[主 Agent 检验预测和瓶颈转移，达标候选交替复验]
+    L --> M[主 Agent 写下证据、失败原因和适用条件]
     M -->|复验通过| A
     M -->|继续修改或换假设，保持父版| D
     M -->|预算耗尽| N[归档结果和经验]
 ```
 
-角色用隔离会话工作。Python 从 [NPU 角色说明](../graph_rsi/agents/skills/npu) 加载每个角色的指令，通过只读工具返回证据并校验提交。通信、图、显存三个开发角色由 Planner 按轮选择一个。开发角色的指令由[角色职责与公共要求](../graph_rsi/agents/team.py)合并，通用约束见 [developer.md](../graph_rsi/agents/skills/npu/developer.md)。开发者可以发起最多三轮取证，每轮至多六个请求，包括列目录、搜索、按行读取和查询图节点。模型不能通过这个通道执行命令、访问别的仓库或随意读取训练机文件。
+八卡 `api-multi` 只创建 [Lead](../graph_rsi/agents/skills/npu/lead.md) 和 [Reviewer](../graph_rsi/agents/skills/npu/reviewer.md) 两个会话。Lead 从父版诊断一路负责到写 Pass 和复盘。Reviewer 只能批准送测或否决，收到提案、引用、关键观测与当前实验约束，不能继承 Lead 的会话历史。启用精度调查时也由 Lead 完成。
+
+### 主 Agent 怎样直接查 Prof
+
+每次决策从控制器收到当前证据和提交格式，Codex 可以在返回结果前多次调用 [只读工具](../graph_rsi/agents/lead_mcp.py)。一次决策最多记录 16 次成功查询。只有控制器可以提交训练、判定通过和写入经验。
+
+| 需要回答的问题 | 工具和范围 |
+|---|---|
+| 哪些卡和步骤有等待，前序计算有什么差异 | `prof_view` 按视图查当前报告，`prof_query` 对摘要行筛选、分组与排序。 |
+| 这些现象对应图上的哪一处 | `prof_graph` 查节点和依赖，`prof_windows` 查通信窗口，`prof_profile` 查算子和核的分页数据。 |
+| 两次采样有什么变化 | `prof_compare` 查相邻父版。候选诊断和复盘可用 `prof_candidate` 和 `prof_pressure` 查绑定候选及逐卡压力。 |
+| 原始记录是否支持判断 | 容器内 `--executor local` 可用 `prof_csv_files` 查看指定 rank 的 CSV 文件与列名，再用 `prof_csv_query` 查询。仅开放本次已记录的父版和已绑定的候选采样，SSH 或归档起步阶段仍可查报告。 |
+| 提案依据的源码是什么 | 自主模式写 Pass 时通过 `hp_source` 查当前训练版本的 HyperParallel 或 FX 图，最多 3 批，每批 6 项。须引用实际读取的源码行。 |
+
+例如先查 `sample=parent`、`rank=0`，确认存在 `kernel_details.csv`，再指定该文件，传入以下 `script` 字符串。对其他卡使用相同的条件。每次 CSV 查询最多返回 20 行和 16 KiB。并发核的累计耗时不能直接作为可节省的整步时间。
+
+```json
+{"group_by":"Type","agg":"sum","field":"Duration(us)","sort":"-value","limit":10}
+```
+
+原始查询结果和已选源码片段会作为证据发给模型。工具只接受结构化参数，不能执行任意脚本。API 直连后端沿用结构化证据及分轮源码查询。
 
 自主模式不向角色发送 RSI 内置变换菜单、旧方案排序或起步源码。候选分析会回到下一轮，允许根据反证修改本任务已提交的候选。失败层不能直接叠加到已接受的版本。跨任务测量摘要只取匹配训练环境和父版、且能核对原始回执的记录。要从原图开始并隔离所有旧代码，使用全新经验库，省略 `--inherit-run`。要延续本次自主实验，后续任务可复用这份独立库。
 
@@ -75,7 +95,7 @@ from graph_rsi.agents.codex_backend import Codex
 
 schema = dict(type="object", properties={"status": {"type": "string", "enum": ["OK"]}},
               required=["status"], additionalProperties=False)
-print(Codex("graph", None).decide(
+print(Codex("lead", None).decide(
     "Return status OK", [], "{}", dict(description="OK", inputSchema=schema),
     dict(input_tokens=0, output_tokens=0, responses=0)))
 PY
@@ -100,7 +120,7 @@ NPU_DEVICES=0,1,2,3,4,5,6,7
 
 确认打印的提交与上表相同，源码状态检查没有输出，且所选设备均空闲。配方中的模型、数据、分词器和 Engram 资源还会在启动时检查。
 
-### 第三步，启动多 Agent 优化
+### 第三步，启动双角色优化
 
 以下命令会消耗模型额度和八卡训练资源。角色会收到图和 Prof 摘要、选定的训练源码片段、候选源码及实测反馈。确认这些内容允许发送给模型。`--trust-python` 会以当前用户的权限运行审查后的代码。请使用可信隔离的作业环境。
 
@@ -114,7 +134,7 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
   --max-rounds 6 --measured-trials 3 --budget-s 7200 --wait-devices-s 90
 ```
 
-- `--backend codex` 调用已登录的 Codex CLI。每次请求使用独立只读临时会话，传入 `--ignore-user-config`。模型按 `GRAPH_RSI_<角色>_MODEL`、`--model`、CLI 内置默认值的顺序选择。兼容 Codex CLI 0.162.1，遇到不识别 `--no-subagents` 的参数错误时，改用 `--disable multi_agent` 禁用子 Agent。
+- `--backend codex` 调用已登录的 Codex CLI。控制器维护两个独立的逻辑会话，每轮带入各自最近三次回答，按决策启动只读临时进程，传入 `--ignore-user-config`。模型按 `GRAPH_RSI_LEAD_MODEL` 或 `GRAPH_RSI_REVIEWER_MODEL`、`--model`、CLI 内置默认值的顺序选择。兼容 Codex CLI 0.162.1，遇到不识别 `--no-subagents` 的参数错误时，改用 `--disable multi_agent` 禁用子 Agent。
 - `--executor local` 在当前容器内直接运行，不需要 SSH、Docker 命令、`--npu` 或 `--container`。若训练在另一台机器上，保留[远端启动方式](graph-rsi-api-multi.md#接入已有的-npu-实验控制器)。
 - `--autonomous-pass` 自动开启候选采样，`--profile-memory` 增加独立采样时的显存跟踪。无采样训练决定验收结果。
 - 本例最多提交 6 个候选，目标是拿到 3 次有效计时，总预算 2 小时。设备忙时按 90 秒的等待窗口检查，时间不足、设备阻塞或连续失败都可能提前停止。控制器需要持续运行，断开交互终端前可由作业管理器或 `tmux` 托管进程。
@@ -148,8 +168,8 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
 
 ## 如何读结果
 
-1. 看 `mission.json` 中的 `autonomous`、`continuous.inherited` 和设备版本。继承为空表示原图起跑。看 `api-*/sessions/*/session.json` 的模型配置和实际响应次数。`codex-default` 表示模型由 CLI 选择，文件中没有记录具体型号。启用某个角色不等于它参与了本轮。
-2. 看 `authorship-*.json` 里记录的两个角色文件、引用行号和来源。开发记录的 `view.research_history` 是它主动查询到的源码和图，`result.source` 是未经改写的提交文本。`t*.py` 保留实际提交的完整链。审查拒绝记录在 `api-*/rejections.json`。
+1. 看 `mission.json` 中的 `autonomous`、`continuous.inherited` 和设备版本。继承为空表示原图起跑。看 `api-*/sessions/*/session.json` 的模型配置和实际响应次数。`codex-default` 表示模型由 CLI 选择，文件中没有记录具体型号。审查回执保存在 `api-*/sessions/reviewer`。
+2. 看 `authorship-*.json` 里记录的两个角色文件、引用行号和来源。在 `api-*/sessions/lead/*.json` 中，`queries` 记录本次 Codex 工具查询，`view.research_history` 保留写 Pass 时查阅的源码和图，`result.source` 是未经改写的提交文本。`t*.py` 保留实际提交的完整链。审查拒绝记录在 `api-*/rejections.json`。
 3. 看 `candidate-evidence-*.json` 中同卡同步的 `cross_rank` 和 `timed`。掩盖率用共同卡步的重叠时间之和除以通信时间之和。还要看未掩盖的绝对时间、慢卡和各步方向。采样有扰动，单次变化只提供线索。
 4. 看 `overlap-report.md` 和 `summary.json`。控制器按训练收益、逐卡显存和数值复验保留最优版本。判断是否同时改善通算掩盖，另查同父版的成对采样。缺少采样时不能声称掩盖率提高。可用 `python3 -m graph_rsi.experiment.overlap_report "$RUN"` 重新核对并生成报告。
 
