@@ -21,9 +21,14 @@ RECORD = {"diagnose": "parent", "candidate": "candidate", "reflect": "lesson", "
 DIRECTION = r"^[a-z][a-z0-9_]{1,47}$"
 
 
-def _pass_tool():
+def _pass_tool(local=False):
     name = dict(type="string", pattern="^[A-Za-z_][A-Za-z_0-9]{0,99}$")
     fields = dict.fromkeys(profiling.PLAN, STR)
+    if local:
+        fields["screen"] = dict(type="string", enum=["two_layer"], description=(
+            "Optional two-layer, 12-step paired screen before the full run. Use for hypotheses that "
+            "apply unchanged on both graphs. Only a measured positive, safe result advances. "
+            "Omit for full-network-only work. Never changes the acceptance standard."))
     fields["direction"] = dict(type="string", pattern=DIRECTION,
                                description="Stable lowercase ASCII identifier, for example advance_group_2.")
     return tool("review_pass", "When ready, submit a complete rewrite(gm) for independent review. "
@@ -58,7 +63,7 @@ def catalog(local, autonomous):
         tool("record", "Save the required parent/candidate diagnosis, lesson or accuracy response. "
              "Copy ticket and record type from observe. answer is a JSON object encoded as a string.",
              dict(ticket=STR, record=STR, answer=STR), ["ticket", "record", "answer"]),
-        _pass_tool(),
+        _pass_tool(local),
         tool("strategies", "Optional rank-zero discovery. Use group='' for the catalog or an exact group "
              "ID for members and checks. Concatenate JSON fragments via next_offset, starting at zero.",
              dict(group=STR, offset=dict(type="integer", minimum=0)), ["group", "offset"]),
@@ -90,12 +95,19 @@ def catalog(local, autonomous):
                           dict(sample=dict(type="string", enum=["parent", "candidate"]),
                                rank=dict(type="integer", minimum=0, maximum=7)), ["sample", "rank"]))
         items.append(descriptor())
+        items.append(tool("wait_chain", "Trace possible waiting peers and prior collectives on different "
+                          "groups in the same step. query='' uses the largest local wait gap or specify an "
+                          "exact HCCL name, optionally with @group. Hypotheses only, no clock alignment.",
+                          dict(sample=dict(type="string", enum=["parent", "candidate"]),
+                               step=dict(type="integer", minimum=0), rank=dict(type="integer", minimum=0, maximum=7),
+                               query=dict(type="string", maxLength=128), depth=dict(type="integer", minimum=1, maximum=6)),
+                          ["sample", "step", "rank", "query", "depth"]))
     return items
 
 
 def _contract(view):
     if view.get("task") == "submit_pass":
-        item = _pass_tool()
+        item = _pass_tool(view.get("two_layer_screen", False))
         schema = item["inputSchema"]
         schema["properties"]["kind"]["enum"] = view["kinds"]
         if not view.get("refinement"):
@@ -117,6 +129,10 @@ def _proposal(view, args):
         raise ValueError("Invalid implementation kind or purpose")
     if scope["strategy"] not in ("new", "refine") or (scope["strategy"] == "refine" and not view.get("refinement")):
         raise ValueError("No matching refinement reference")
+    if "screen" in args:
+        if args["screen"] != "two_layer" or not view.get("two_layer_screen") or view.get("phase") != "trial":
+            raise ValueError("Two-layer screening requires a bound local trial and a measured parent")
+        scope["screen"] = "two_layer"
     if "strategy_group" in args:
         if not isinstance(args["strategy_group"], str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,99}", args["strategy_group"]):
             raise ValueError("Invalid strategy identifier")
@@ -147,6 +163,7 @@ class Research:
         self.condition = threading.Condition()
         self.pending = self.answer = self.done = self.review = None
         self.process = self.transport = None
+        self.screen = None
         self.reads = []
         self.profile = None
         self.queries = []
@@ -180,6 +197,13 @@ class Research:
                         history=status["history"], rejected=loop.prior_rejections + loop.refusals,
                         previous_strategies=[r for r in loop.strategy_runs if r["parent"] == status["analysis_parent"]],
                         python_api=python_api(), **loop.experience(status))
+        if (self.local and phase == "trial" and loop.spec.get("continuous") and status.get("best_sha256")
+                and status["best_sha256"] == status["analysis_parent"]):
+            from graph_rsi.backends.npu import screening
+            evidence["two_layer_screen"] = True
+            outcomes = screening.recent(self.out, loop.spec, status["analysis_parent"])
+            if outcomes:
+                evidence["screen_history"] = [screening.summary(r) for r in outcomes[-6:]]
         if getattr(self.team, "accuracy", None) and self.team.accuracy.last:
             evidence["accuracy"] = self.team.accuracy.last
         if status.get("draft_sha256") and status["analysis_parent"] == status["inherited"]:
@@ -239,6 +263,8 @@ class Research:
             task = view.get("task", "accuracy")
             result = dict(state="research", ticket=self.ticket, review=self.review,
                           record=RECORD.get(task, "pass"), contract=_contract(view))
+            if self.screen:
+                result["screen"] = self.screen
             if task in ("candidate", "reflect"):
                 result["trial_id"] = view["trial_id"]
             # Large FX windows or source layers should not truncate the contract or
@@ -280,6 +306,8 @@ class Research:
             return _fragment(view[args["key"]], args["offset"])
         if name == "experience":
             return self.loop.call("inspect_experience", args)
+        if name == "wait_chain":
+            return lead_raw.wait_chain(self.out, trial, args)
         if name == "prof_files":
             rank = args["rank"]
             capture = lead_raw._captures(self.out, trial).get(args["sample"])
@@ -365,7 +393,7 @@ class Research:
                 answer = _proposal(view, args)
                 if self.loop.autonomous:
                     research.origin(answer, self.reads, self.loop.revision)
-                self.review = None
+                self.review = self.screen = None
             elif name == "pause" and task == "submit_pass":
                 reason = args["reason"]
                 if not isinstance(reason, str) or not reason.strip() or len(reason) > 600 or not reason.isprintable():

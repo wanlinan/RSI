@@ -540,6 +540,17 @@ class Controller:
                 return "waiting_for_devices"
             if self.spec.get("wait_devices_s") and self.call("inspect", {})["next_action"] == "finish":
                 return None
+            if live and binding.get("screen") == "two_layer":
+                from graph_rsi.backends.npu import screening
+                # Same approved chain. A screen has no DeviceTools ticket and cannot promote a parent.
+                if not screening.screen(self, status, author, evidence.get("joint_strategy"), chain):
+                    return None
+                if not self.wait_for_slot():
+                    return "waiting_for_devices"
+                current = self.call("inspect", {})
+                if (current["next_action"] != "trial" or current["context_id"] != ctx["context_id"]
+                        or current["best_sha256"] != status["analysis_parent"]):
+                    return None
             # Never retry this call on transport failure. The controller may have persisted pending.
             if self.autonomous:
                 fields["authorship"] = research.receipt(self, "lead", author_turn, digest, chain,

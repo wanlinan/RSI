@@ -225,3 +225,27 @@ def query(out, name, args, *, trial_id=None):
     if len(json.dumps(result, allow_nan=False).encode()) > 16384:
         raise ValueError("CSV result exceeds 16 KiB, reduce limit or select fewer columns")
     return result
+
+def wait_chain(out, trial, args):
+    """Resolve all paths and steps from authenticated receipts, never MCP arguments."""
+    from graph_rsi.experiment.source import sha
+    from graph_rsi.tools.profiler.wait_chain import trace
+    capture = _captures(out, trial).get(args["sample"])
+    if not capture:
+        raise ValueError("No such measured profile in this research context")
+    key, folder = capture
+    report = _plain(out / ("prof-" + key + ".json"))
+    if sha(report.read_bytes()) != load(out / "campaign.json")["report_sha256"].get(key):
+        raise ValueError("Changed profiling report")
+    steps = load(report).get("collective_wait", {}).get("common_steps", [])
+    exports = {}
+    for rank in range(8):
+        path = _files(folder, rank, include_json=True).get("communication.json")
+        if not path:
+            return dict(available=False, profile_id=key, missing_rank=rank)
+        for db in path.parent.glob("ascend_pytorch_profiler_*.db"):
+            if not _plain(db).is_file() or db.stat().st_nlink != 1:
+                raise ValueError("Expected a single regular Prof database")
+        exports[rank] = path.parent
+    return dict(profile_id=key, **trace(exports, steps, step=args["step"], rank=args["rank"],
+                                        query=args["query"], depth=args["depth"]))

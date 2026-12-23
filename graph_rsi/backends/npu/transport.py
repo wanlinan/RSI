@@ -108,7 +108,7 @@ def rpc(spec, action, **data):
             time.sleep(2 ** attempt)
 
 
-def deploy(spec, *, defer_idle=False):
+def deploy(spec, *, defer_idle=False, screen_only=False):
     remote = _validate(spec)
     files = {}
     for path in (ROOT / "graph_rsi").rglob("*.py"):
@@ -120,7 +120,8 @@ def deploy(spec, *, defer_idle=False):
     else:
         _deploy_ssh(spec, remote, files)
     sources = {name: sha(data) for name, data in files.items()}
-    return rpc(spec, "init", sources=sources, defer_idle=defer_idle)
+    return rpc(spec, "init", sources=sources, defer_idle=defer_idle,
+               **({"screen_only": True} if screen_only else {}))
 
 
 def _deploy_ssh(spec, remote, files):
@@ -134,11 +135,13 @@ def _deploy_ssh(spec, remote, files):
     _ssh(f"mkdir {remote}; cd {remote}; tar -xzf -", buffer.getvalue(), spec=spec)
 
 
-def bind(recipe, devices, host, container, *, defer_idle=False, executor="ssh"):
+def bind(recipe, devices, host, container, *, defer_idle=False, executor="ssh", screen_only=False):
+    if screen_only and executor != "local":
+        raise ValueError("Screening is available only for local paired experiments")
     spec = dict(host=host, container=container, recipe=recipe.rstrip("/"), run=uuid4().hex, devices=devices)
     if executor != "ssh":
         spec["executor"] = executor
     _validate(spec)
-    identity = deploy(spec, defer_idle=defer_idle)
+    identity = deploy(spec, defer_idle=defer_idle, **({"screen_only": True} if screen_only else {}))
     scope = sha(json.dumps([host, container, identity], sort_keys=True).encode())
     return dict(spec, identity=identity, scope=scope)

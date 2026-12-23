@@ -94,7 +94,7 @@ class Team:
                     view = dict(view, research_history=self.source_reads)
                 # Only tool evidence crosses the session boundary, never private conversation history.
                 for query in queries:
-                    if query["tool"].startswith("prof_"):
+                    if query["tool"].startswith("prof_") or query["tool"] == "wait_chain":
                         row = dict(query, trial_id=view.get("trial_id"))
                         if len(json.dumps(row, ensure_ascii=False).encode()) <= 16384:
                             self.observations = [*self.observations[-3:], row]
