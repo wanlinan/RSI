@@ -1,0 +1,48 @@
+{
+  "after_event": "t44-f0282ef5",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "Include prior same-parent timing and profile deltas in direct optimizer context",
+  "changed_at": 1798057667.852152,
+  "campaign_files": {
+    "campaign.json": "d535b35ce54952bc2c68c2ab29bf7cfa5e75713458398b971ca73cc3fe31dc84",
+    "mission.json": "bee4d2847cc1aa0b7763347d3c8284fa863ad95c530f0ad99df6d074eea10de4",
+    "rounds.json": "c340b407dcd2fb2a6468fb06f73a67a05858f9b776f1996c0143ab5c83dbcbbc"
+  },
+  "old_binding": "0b772d8b5e4cd7f088e98389244e1e2b52c51617df09cb504371452aeddc140b",
+  "new_binding": "2b54a7bd91f3a34bb75f5cc31e50c6456b4e6fe2e88fe00e4b703983b64bbb43",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-7424fd59cac94351bbd0a6defd3d0b78",
+  "old_revision": "3c52b60",
+  "new_revision": "e413348",
+  "sources_changed": [
+    "graph_rsi/agents/direct.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "inherited": "",
+    "origin_id": null,
+    "until_deadline": true
+  }
+}

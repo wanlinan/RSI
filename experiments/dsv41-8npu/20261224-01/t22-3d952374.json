@@ -1,0 +1,79 @@
+{
+  "id": "t22-3d952374",
+  "stage": "preflight",
+  "sha256": "474d6e6d311714d8a141b664c6a0befb93998dbb04fab84a5e5ec2a49fae27cb",
+  "hypothesis": {
+    "observation": "已在 `npu-host` 的工作副本保留 `hyper_parallel/core/optimizer/muon.py` 的改动，供控制器自动验证。 Muon 的原生 Newton–Schulz 路径现在跳过单个连续张量的拼接，并在形状一致时直接将转置结果写回目标视图。两处改动旨在减少广播前的内存搬运和临时分配，计算公式与通信顺序保持原样。 63 项优化器单测通过，20 个 CPU FP32/BF16 对照用例逐元素完全一致。八卡无 Prof 稳态步时、训练数值和逐卡显存仍待正式验证。",
+    "mechanism": "已在 `npu-host` 的工作副本保留 `hyper_parallel/core/optimizer/muon.py` 的改动，供控制器自动验证。 Muon 的原生 Newton–Schulz 路径现在跳过单个连续张量的拼接，并在形状一致时直接将转置结果写回目标视图。两处改动旨在减少广播前的内存搬运和临时分配，计算公式与通信顺序保持原样。 63 项优化器单测通过，20 个 CPU FP32/BF16 对照用例逐元素完全一致。八卡无 Prof 稳态步时、训练数值和逐卡显存仍待正式验证。",
+    "falsifier": "以同期整网对照为准，精度、显存或任一组稳态收益不达标均不晋级",
+    "overlap_anchor": "__whole_model__",
+    "overlap_purpose": "improve",
+    "reference_id": "t01-6419355c",
+    "index_sha256": "e8e2eedbb46a25114dc77912c4aa6089c30a8c9475b3135c61e36c984ab97dba",
+    "authorship": "c27750eef50a7d43aadc9862f4307afdecc397a82abbb41bea77233c50cf1418",
+    "citations": [],
+    "origin": {
+      "mode": "authored"
+    }
+  },
+  "parent": "",
+  "restore": false,
+  "direction": "hp_muon",
+  "decision": "failed",
+  "metrics": {
+    "stage": "preflight/474d6e6d311714d8a141b664c6a0befb93998dbb04fab84a5e5ec2a49fae27cb",
+    "reason": "no_effect",
+    "errors": [
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ERR99999"
+        ]
+      },
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ChildFailedError"
+        ]
+      },
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ERR99999",
+          "ERR99999"
+        ]
+      },
+      {
+        "file": "train.log",
+        "issues": [
+          "no_effect"
+        ],
+        "codes": [
+          "ValueError"
+        ]
+      }
+    ],
+    "pass_lines": [],
+    "contemporary_parent": {
+      "diagnostic_only": true,
+      "parent_sha256": "",
+      "candidate_sha256": "474d6e6d311714d8a141b664c6a0befb93998dbb04fab84a5e5ec2a49fae27cb",
+      "available": false,
+      "stages": {
+        "A1": {
+          "start": 1798042619.5536125,
+          "end": 1798042744.2227385,
+          "step_ms": 1697.5005729999998
+        },
+        "B": {
+          "start": 1798042745.8931777
+        }
+      },
+      "queued_before": [],
+      "reason": "no_matched_window"
+    }
+  }
+}

@@ -1,0 +1,4144 @@
+{
+  "trial": "t52-5cd5fe11",
+  "diagnostic": {
+    "stage": "hp_contract",
+    "error": "GraphContractMismatch",
+    "hint": "有序通信签名变化。核对通信类型、组、顺序及输入输出元数据。",
+    "section": "protocol",
+    "index": 466,
+    "field": "shape"
+  },
+  "baseline_only": true,
+  "graphs": {
+    "original": {
+      "index": 10893,
+      "fx": [
+        {
+          "name": "unsqueeze_297",
+          "op": "call_function",
+          "target": "aten.unsqueeze.default",
+          "args": [
+            {
+              "node": "getitem_496"
+            },
+            1
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            1
+          ],
+          "phase": "backward",
+          "recomputed": true,
+          "inputs": [
+            "getitem_496"
+          ],
+          "users": [
+            "expand_413"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "expand_413",
+          "op": "call_function",
+          "target": "aten.expand.default",
+          "args": [
+            {
+              "node": "unsqueeze_297"
+            },
+            [
+              -1,
+              32
+            ]
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1,
+            0
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            32
+          ],
+          "phase": "backward",
+          "recomputed": true,
+          "inputs": [
+            "unsqueeze_297"
+          ],
+          "users": [
+            "gather_12"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "gather_12",
+          "op": "call_function",
+          "target": "aten.gather.default",
+          "args": [
+            {
+              "node": "view_560"
+            },
+            0,
+            {
+              "node": "expand_413"
+            }
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            32
+          ],
+          "phase": "backward",
+          "recomputed": false,
+          "inputs": [
+            "view_560",
+            "expand_413"
+          ],
+          "users": [
+            "all_to_all_single_25"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "all_to_all_single_25",
+          "op": "call_function",
+          "target": "_c10d_functional.all_to_all_single.default",
+          "args": [
+            {
+              "node": "gather_12"
+            },
+            [
+              {
+                "node": "_local_scalar_dense_7"
+              },
+              {
+                "node": "_local_scalar_dense_8"
+              }
+            ],
+            [
+              {
+                "node": "_local_scalar_dense_5"
+              },
+              {
+                "node": "_local_scalar_dense_6"
+              }
+            ],
+            "3"
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u7 + u8"
+            },
+            32
+          ],
+          "phase": "backward",
+          "recomputed": false,
+          "inputs": [
+            "gather_12",
+            "_local_scalar_dense_7",
+            "_local_scalar_dense_8",
+            "_local_scalar_dense_5",
+            "_local_scalar_dense_6"
+          ],
+          "users": [
+            "wait_tensor_99"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "wait_tensor_99",
+          "op": "call_function",
+          "target": "_c10d_functional.wait_tensor.default",
+          "args": [
+            {
+              "node": "all_to_all_single_25"
+            }
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u7 + u8"
+            },
+            32
+          ],
+          "phase": "backward",
+          "recomputed": false,
+          "inputs": [
+            "all_to_all_single_25"
+          ],
+          "users": [
+            "embedding_dense_backward"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "sub_45",
+          "op": "call_function",
+          "target": "aten.sub.Tensor",
+          "args": [
+            {
+              "node": "wait_tensor_13"
+            },
+            0
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u7 + u8"
+            }
+          ],
+          "phase": "backward",
+          "recomputed": true,
+          "inputs": [
+            "wait_tensor_13"
+          ],
+          "users": [
+            "embedding_dense_backward"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        }
+      ],
+      "entry": [
+        {
+          "op": "call_function",
+          "target": "_c10d_functional.all_to_all_single.default",
+          "args": [
+            {
+              "node": {
+                "dtype": "torch.bfloat16",
+                "requires_grad": false,
+                "device": "npu:0",
+                "stride": [
+                  32,
+                  1
+                ],
+                "offset": 0,
+                "shape": [
+                  27648,
+                  32
+                ],
+                "phase": "backward",
+                "recomputed": false
+              }
+            },
+            [
+              {
+                "node": {
+                  "phase": "forward",
+                  "recomputed": false
+                }
+              },
+              {
+                "node": {
+                  "phase": "forward",
+                  "recomputed": false
+                }
+              }
+            ],
+            [
+              {
+                "node": {
+                  "phase": "forward",
+                  "recomputed": false
+                }
+              },
+              {
+                "node": {
+                  "phase": "forward",
+                  "recomputed": false
+                }
+              }
+            ],
+            "3"
+          ],
+          "kwargs": {}
+        },
+        {
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u7 + u8"
+            },
+            32
+          ],
+          "phase": "backward",
+          "recomputed": false
+        },
+        null
+      ],
+      "forward": [
+        {
+          "name": "all_to_all_single_6",
+          "op": "call_function",
+          "target": "_c10d_functional.all_to_all_single.default",
+          "args": [
+            {
+              "node": "embedding_1"
+            },
+            [
+              {
+                "node": "_local_scalar_dense_5"
+              },
+              {
+                "node": "_local_scalar_dense_6"
+              }
+            ],
+            [
+              {
+                "node": "_local_scalar_dense_7"
+              },
+              {
+                "node": "_local_scalar_dense_8"
+              }
+            ],
+            "3"
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u5 + u6"
+            },
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "embedding_1",
+            "_local_scalar_dense_5",
+            "_local_scalar_dense_6",
+            "_local_scalar_dense_7",
+            "_local_scalar_dense_8"
+          ],
+          "users": [
+            "wait_tensor_14"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "wait_tensor_14",
+          "op": "call_function",
+          "target": "_c10d_functional.wait_tensor.default",
+          "args": [
+            {
+              "node": "all_to_all_single_6"
+            }
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u5 + u6"
+            },
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "all_to_all_single_6"
+          ],
+          "users": [
+            "zeros_like_3",
+            "scatter_add__4"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "zeros_like_3",
+          "op": "call_function",
+          "target": "aten.zeros_like.default",
+          "args": [
+            {
+              "node": "wait_tensor_14"
+            }
+          ],
+          "kwargs": {
+            "pin_memory": false
+          },
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u5 + u6"
+            },
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "wait_tensor_14"
+          ],
+          "users": [
+            "scatter_add__4"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "unsqueeze_30",
+          "op": "call_function",
+          "target": "aten.unsqueeze.default",
+          "args": [
+            {
+              "node": "getitem_64"
+            },
+            1
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            1
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "getitem_64"
+          ],
+          "users": [
+            "expand_12"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "expand_12",
+          "op": "call_function",
+          "target": "aten.expand.default",
+          "args": [
+            {
+              "node": "unsqueeze_30"
+            },
+            [
+              -1,
+              32
+            ]
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1,
+            0
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "unsqueeze_30"
+          ],
+          "users": [
+            "scatter_add__4"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "scatter_add__4",
+          "op": "call_function",
+          "target": "aten.scatter_add_.default",
+          "args": [
+            {
+              "node": "zeros_like_3"
+            },
+            0,
+            {
+              "node": "expand_12"
+            },
+            {
+              "node": "wait_tensor_14"
+            }
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u5 + u6"
+            },
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "zeros_like_3",
+            "expand_12",
+            "wait_tensor_14"
+          ],
+          "users": [
+            "view_44"
+          ],
+          "mutable": true,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "view_44",
+          "op": "call_function",
+          "target": "aten.view.default",
+          "args": [
+            {
+              "node": "scatter_add__4"
+            },
+            [
+              1,
+              1152,
+              24,
+              32
+            ]
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            884736,
+            768,
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            1,
+            1152,
+            24,
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "scatter_add__4"
+          ],
+          "users": [
+            "view_45"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "view_45",
+          "op": "call_function",
+          "target": "aten.view.default",
+          "args": [
+            {
+              "node": "view_44"
+            },
+            [
+              1,
+              1152,
+              768
+            ]
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            884736,
+            768,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            1,
+            1152,
+            768
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "view_44"
+          ],
+          "users": [
+            "matmul_14",
+            "matmul_backward_42"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        }
+      ]
+    },
+    "parent": {
+      "index": 10771,
+      "fx": [
+        {
+          "name": "unsqueeze_297",
+          "op": "call_function",
+          "target": "aten.unsqueeze.default",
+          "args": [
+            {
+              "node": "getitem_496"
+            },
+            1
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            1
+          ],
+          "phase": "backward",
+          "recomputed": true,
+          "inputs": [
+            "getitem_496"
+          ],
+          "users": [
+            "expand_413"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "expand_413",
+          "op": "call_function",
+          "target": "aten.expand.default",
+          "args": [
+            {
+              "node": "unsqueeze_297"
+            },
+            [
+              -1,
+              32
+            ]
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1,
+            0
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            32
+          ],
+          "phase": "backward",
+          "recomputed": true,
+          "inputs": [
+            "unsqueeze_297"
+          ],
+          "users": [
+            "gather_12"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "gather_12",
+          "op": "call_function",
+          "target": "aten.gather.default",
+          "args": [
+            {
+              "node": "view_488"
+            },
+            0,
+            {
+              "node": "expand_413"
+            }
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            32
+          ],
+          "phase": "backward",
+          "recomputed": false,
+          "inputs": [
+            "view_488",
+            "expand_413"
+          ],
+          "users": [
+            "all_to_all_single_25"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "all_to_all_single_25",
+          "op": "call_function",
+          "target": "_c10d_functional.all_to_all_single.default",
+          "args": [
+            {
+              "node": "gather_12"
+            },
+            [
+              {
+                "node": "_local_scalar_dense_7"
+              },
+              {
+                "node": "_local_scalar_dense_8"
+              }
+            ],
+            [
+              {
+                "node": "_local_scalar_dense_5"
+              },
+              {
+                "node": "_local_scalar_dense_6"
+              }
+            ],
+            "3"
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u7 + u8"
+            },
+            32
+          ],
+          "phase": "backward",
+          "recomputed": false,
+          "inputs": [
+            "gather_12",
+            "_local_scalar_dense_7",
+            "_local_scalar_dense_8",
+            "_local_scalar_dense_5",
+            "_local_scalar_dense_6"
+          ],
+          "users": [
+            "wait_tensor_99"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "wait_tensor_99",
+          "op": "call_function",
+          "target": "_c10d_functional.wait_tensor.default",
+          "args": [
+            {
+              "node": "all_to_all_single_25"
+            }
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u7 + u8"
+            },
+            32
+          ],
+          "phase": "backward",
+          "recomputed": false,
+          "inputs": [
+            "all_to_all_single_25"
+          ],
+          "users": [
+            "embedding_dense_backward"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "sub_45",
+          "op": "call_function",
+          "target": "aten.sub.Tensor",
+          "args": [
+            {
+              "node": "wait_tensor_13"
+            },
+            0
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u7 + u8"
+            }
+          ],
+          "phase": "backward",
+          "recomputed": true,
+          "inputs": [
+            "wait_tensor_13"
+          ],
+          "users": [
+            "embedding_dense_backward"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        }
+      ],
+      "entry": [
+        {
+          "op": "call_function",
+          "target": "_c10d_functional.all_to_all_single.default",
+          "args": [
+            {
+              "node": {
+                "dtype": "torch.bfloat16",
+                "requires_grad": false,
+                "device": "npu:0",
+                "stride": [
+                  32,
+                  1
+                ],
+                "offset": 0,
+                "shape": [
+                  27648,
+                  32
+                ],
+                "phase": "backward",
+                "recomputed": false
+              }
+            },
+            [
+              {
+                "node": {
+                  "phase": "forward",
+                  "recomputed": false
+                }
+              },
+              {
+                "node": {
+                  "phase": "forward",
+                  "recomputed": false
+                }
+              }
+            ],
+            [
+              {
+                "node": {
+                  "phase": "forward",
+                  "recomputed": false
+                }
+              },
+              {
+                "node": {
+                  "phase": "forward",
+                  "recomputed": false
+                }
+              }
+            ],
+            "3"
+          ],
+          "kwargs": {}
+        },
+        {
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u7 + u8"
+            },
+            32
+          ],
+          "phase": "backward",
+          "recomputed": false
+        },
+        null
+      ],
+      "forward": [
+        {
+          "name": "all_to_all_single_6",
+          "op": "call_function",
+          "target": "_c10d_functional.all_to_all_single.default",
+          "args": [
+            {
+              "node": "embedding_1"
+            },
+            [
+              {
+                "node": "_local_scalar_dense_5"
+              },
+              {
+                "node": "_local_scalar_dense_6"
+              }
+            ],
+            [
+              {
+                "node": "_local_scalar_dense_7"
+              },
+              {
+                "node": "_local_scalar_dense_8"
+              }
+            ],
+            "3"
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u5 + u6"
+            },
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "embedding_1",
+            "_local_scalar_dense_5",
+            "_local_scalar_dense_6",
+            "_local_scalar_dense_7",
+            "_local_scalar_dense_8"
+          ],
+          "users": [
+            "wait_tensor_14"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "wait_tensor_14",
+          "op": "call_function",
+          "target": "_c10d_functional.wait_tensor.default",
+          "args": [
+            {
+              "node": "all_to_all_single_6"
+            }
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u5 + u6"
+            },
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "all_to_all_single_6"
+          ],
+          "users": [
+            "zeros_like_3",
+            "scatter_add__4"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "zeros_like_3",
+          "op": "call_function",
+          "target": "aten.zeros_like.default",
+          "args": [
+            {
+              "node": "wait_tensor_14"
+            }
+          ],
+          "kwargs": {
+            "pin_memory": false
+          },
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u5 + u6"
+            },
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "wait_tensor_14"
+          ],
+          "users": [
+            "scatter_add__4"
+          ],
+          "mutable": false,
+          "alias_inputs": [],
+          "aliases": false
+        },
+        {
+          "name": "unsqueeze_30",
+          "op": "call_function",
+          "target": "aten.unsqueeze.default",
+          "args": [
+            {
+              "node": "getitem_64"
+            },
+            1
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            1
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "getitem_64"
+          ],
+          "users": [
+            "expand_12"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "expand_12",
+          "op": "call_function",
+          "target": "aten.expand.default",
+          "args": [
+            {
+              "node": "unsqueeze_30"
+            },
+            [
+              -1,
+              32
+            ]
+          ],
+          "kwargs": {},
+          "dtype": "torch.int64",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            1,
+            0
+          ],
+          "offset": 0,
+          "shape": [
+            27648,
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "unsqueeze_30"
+          ],
+          "users": [
+            "scatter_add__4"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "scatter_add__4",
+          "op": "call_function",
+          "target": "aten.scatter_add_.default",
+          "args": [
+            {
+              "node": "zeros_like_3"
+            },
+            0,
+            {
+              "node": "expand_12"
+            },
+            {
+              "node": "wait_tensor_14"
+            }
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            {
+              "SymInt": "u5 + u6"
+            },
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "zeros_like_3",
+            "expand_12",
+            "wait_tensor_14"
+          ],
+          "users": [
+            "view_44"
+          ],
+          "mutable": true,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "view_44",
+          "op": "call_function",
+          "target": "aten.view.default",
+          "args": [
+            {
+              "node": "scatter_add__4"
+            },
+            [
+              1,
+              1152,
+              24,
+              32
+            ]
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            884736,
+            768,
+            32,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            1,
+            1152,
+            24,
+            32
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "scatter_add__4"
+          ],
+          "users": [
+            "view_45"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        },
+        {
+          "name": "view_45",
+          "op": "call_function",
+          "target": "aten.view.default",
+          "args": [
+            {
+              "node": "view_44"
+            },
+            [
+              1,
+              1152,
+              768
+            ]
+          ],
+          "kwargs": {},
+          "dtype": "torch.bfloat16",
+          "requires_grad": false,
+          "device": "npu:0",
+          "stride": [
+            884736,
+            768,
+            1
+          ],
+          "offset": 0,
+          "shape": [
+            1,
+            1152,
+            768
+          ],
+          "phase": "forward",
+          "recomputed": false,
+          "inputs": [
+            "view_44"
+          ],
+          "users": [
+            "matmul_14",
+            "matmul_backward_42"
+          ],
+          "mutable": false,
+          "alias_inputs": [
+            "self"
+          ],
+          "aliases": true
+        }
+      ]
+    }
+  },
+  "rows": [
+    {
+      "rank": 0,
+      "step": 9,
+      "windows": [
+        [
+          [
+            1798059351651675.8,
+            "LinearIndex",
+            0.0112,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059351651688.0,
+            "Sort",
+            0.042820000000000004,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059351651732.5,
+            "ScatterAddWithSorted",
+            0.22936,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059351651963.2,
+            "hcom_allGather_",
+            0.68548,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352174656.8,
+            "Cast",
+            0.007200000000000001,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174664.0,
+            "Slice",
+            0.0033,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174667.2,
+            "GatherV2",
+            0.028579999999999998,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352174697.0,
+            "hcom_alltoallv_",
+            0.03126,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352372255.2,
+            "LinearIndex",
+            0.01098,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059352372299.2,
+            "Sort",
+            0.0425,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059352372343.8,
+            "ScatterAddWithSorted",
+            0.22663999999999998,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352372571.5,
+            "hcom_allGather_",
+            0.49807999999999997,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352843847.5,
+            "Cast",
+            0.00726,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843855.0,
+            "Slice",
+            0.00348,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843858.5,
+            "GatherV2",
+            0.028460000000000003,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352843888.0,
+            "hcom_alltoallv_",
+            0.056780000000000004,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 0,
+      "step": 10,
+      "windows": [
+        [
+          [
+            1798059353311847.0,
+            "LinearIndex",
+            0.01114,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353311876.5,
+            "Sort",
+            0.0427,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353311921.0,
+            "ScatterAddWithSorted",
+            0.22702000000000003,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353312149.0,
+            "hcom_allGather_",
+            0.45454000000000006,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353780825.8,
+            "Cast",
+            0.00718,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780833.0,
+            "Slice",
+            0.00322,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780836.2,
+            "GatherV2",
+            0.028260000000000004,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353780865.8,
+            "hcom_alltoallv_",
+            0.047920000000000004,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353979857.0,
+            "LinearIndex",
+            0.01102,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353979869.0,
+            "Sort",
+            0.04208,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353979912.8,
+            "ScatterAddWithSorted",
+            0.22669999999999998,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353980140.8,
+            "hcom_allGather_",
+            0.99556,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059354506311.0,
+            "Cast",
+            0.00932,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506320.2,
+            "Slice",
+            0.00314,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506323.5,
+            "GatherV2",
+            0.02822,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059354506352.8,
+            "hcom_alltoallv_",
+            0.1105,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 1,
+      "step": 9,
+      "windows": [
+        [
+          [
+            1798059351651675.5,
+            "LinearIndex",
+            0.010740000000000001,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059351651687.5,
+            "Sort",
+            0.0423,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059351651731.5,
+            "ScatterAddWithSorted",
+            0.22454,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059351651957.2,
+            "hcom_allGather_",
+            0.9451,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352174636.8,
+            "Cast",
+            0.00644,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174643.2,
+            "Slice",
+            0.00328,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174646.5,
+            "GatherV2",
+            0.03002,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352174677.8,
+            "hcom_alltoallv_",
+            0.050640000000000004,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352372236.2,
+            "LinearIndex",
+            0.01044,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059352372270.2,
+            "Sort",
+            0.0423,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059352372314.2,
+            "ScatterAddWithSorted",
+            0.22554,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352372540.8,
+            "hcom_allGather_",
+            0.51406,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352843876.5,
+            "Cast",
+            0.00642,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843883.0,
+            "Slice",
+            0.00336,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843886.2,
+            "GatherV2",
+            0.03074,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352843918.0,
+            "hcom_alltoallv_",
+            0.0263,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 1,
+      "step": 10,
+      "windows": [
+        [
+          [
+            1798059353311988.8,
+            "LinearIndex",
+            0.01068,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353312000.5,
+            "Sort",
+            0.042640000000000004,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353312045.0,
+            "ScatterAddWithSorted",
+            0.22313999999999998,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353312269.2,
+            "hcom_allGather_",
+            0.37013999999999997,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353780852.5,
+            "Cast",
+            0.006500000000000001,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780859.0,
+            "Slice",
+            0.00332,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780862.2,
+            "GatherV2",
+            0.030100000000000002,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353780893.5,
+            "hcom_alltoallv_",
+            0.02002,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353979857.8,
+            "LinearIndex",
+            0.0107,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353979869.5,
+            "Sort",
+            0.04256,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353979914.0,
+            "ScatterAddWithSorted",
+            0.22430000000000003,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353980139.5,
+            "hcom_allGather_",
+            1.91182,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059354506395.2,
+            "Cast",
+            0.0064,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506401.8,
+            "Slice",
+            0.0033,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506405.0,
+            "GatherV2",
+            0.02956,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059354506435.5,
+            "hcom_alltoallv_",
+            0.027100000000000003,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 2,
+      "step": 9,
+      "windows": [
+        [
+          [
+            1798059351651927.8,
+            "LinearIndex",
+            0.00934,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059351651946.8,
+            "Sort",
+            0.042639,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059351651991.5,
+            "ScatterAddWithSorted",
+            0.223916,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059351652216.8,
+            "hcom_allGather_",
+            0.427151,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352174627.0,
+            "Cast",
+            0.00756,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174634.5,
+            "Slice",
+            0.00318,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174637.8,
+            "GatherV2",
+            0.030279,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352174669.2,
+            "hcom_alltoallv_",
+            0.02172,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352372370.8,
+            "LinearIndex",
+            0.0089,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059352372410.0,
+            "Sort",
+            0.042199,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059352372454.2,
+            "ScatterAddWithSorted",
+            0.224196,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352372679.5,
+            "hcom_allGather_",
+            0.378012,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352843813.5,
+            "Cast",
+            0.00774,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843821.2,
+            "Slice",
+            0.00292,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843824.2,
+            "GatherV2",
+            0.02954,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352843854.8,
+            "hcom_alltoallv_",
+            0.034279000000000004,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 2,
+      "step": 10,
+      "windows": [
+        [
+          [
+            1798059353311841.8,
+            "LinearIndex",
+            0.008960000000000001,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353311851.8,
+            "Sort",
+            0.042699,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353311896.5,
+            "ScatterAddWithSorted",
+            0.224276,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353312122.2,
+            "hcom_allGather_",
+            0.48719,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353780749.8,
+            "Cast",
+            0.00752,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780757.5,
+            "Slice",
+            0.00318,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780760.8,
+            "GatherV2",
+            0.02986,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353780791.8,
+            "hcom_alltoallv_",
+            0.06941800000000001,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353979728.5,
+            "LinearIndex",
+            0.00918,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353979739.2,
+            "Sort",
+            0.042499,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353979783.5,
+            "ScatterAddWithSorted",
+            0.224035,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353980008.5,
+            "hcom_allGather_",
+            1.060139,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059354506249.2,
+            "Cast",
+            0.0074800000000000005,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506256.8,
+            "Slice",
+            0.0029,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506259.8,
+            "GatherV2",
+            0.029719000000000002,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059354506290.5,
+            "hcom_alltoallv_",
+            0.103258,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 3,
+      "step": 9,
+      "windows": [
+        [
+          [
+            1798059351651793.0,
+            "LinearIndex",
+            0.00926,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059351651803.8,
+            "Sort",
+            0.041621000000000005,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059351651847.0,
+            "ScatterAddWithSorted",
+            0.223724,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059351652072.0,
+            "hcom_allGather_",
+            0.9137190000000001,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352174646.2,
+            "Cast",
+            0.005941,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174652.2,
+            "Slice",
+            0.00294,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174655.2,
+            "GatherV2",
+            0.03034,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352174686.8,
+            "hcom_alltoallv_",
+            0.033720999999999994,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352372453.2,
+            "LinearIndex",
+            0.00912,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059352372463.5,
+            "Sort",
+            0.04190100000000001,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059352372507.8,
+            "ScatterAddWithSorted",
+            0.223724,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352372732.8,
+            "hcom_allGather_",
+            0.349267,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352843882.8,
+            "Cast",
+            0.00574,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843888.5,
+            "Slice",
+            0.00286,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843891.2,
+            "GatherV2",
+            0.030961,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352843923.5,
+            "hcom_alltoallv_",
+            0.0222,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 3,
+      "step": 10,
+      "windows": [
+        [
+          [
+            1798059353311749.0,
+            "LinearIndex",
+            0.00948,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353311759.8,
+            "Sort",
+            0.041981000000000004,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353311803.5,
+            "ScatterAddWithSorted",
+            0.223224,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353312027.8,
+            "hcom_allGather_",
+            0.659654,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353780894.5,
+            "Cast",
+            0.005900000000000001,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780900.5,
+            "Slice",
+            0.003,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780903.5,
+            "GatherV2",
+            0.030140999999999998,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353780934.5,
+            "hcom_alltoallv_",
+            0.020701,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353979829.0,
+            "LinearIndex",
+            0.00958,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353979839.5,
+            "Sort",
+            0.042501,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353979883.5,
+            "ScatterAddWithSorted",
+            0.226445,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353980111.2,
+            "hcom_allGather_",
+            1.760715,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059354506455.0,
+            "Cast",
+            0.005940000000000001,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506461.0,
+            "Slice",
+            0.00318,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506464.2,
+            "GatherV2",
+            0.030521000000000003,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059354506495.8,
+            "hcom_alltoallv_",
+            0.02066,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 4,
+      "step": 9,
+      "windows": [
+        [
+          [
+            1798059351652129.5,
+            "LinearIndex",
+            0.00982,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059351652140.2,
+            "Sort",
+            0.042301000000000005,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059351652184.5,
+            "ScatterAddWithSorted",
+            0.22326400000000002,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059351652408.8,
+            "hcom_allGather_",
+            0.24402500000000002,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352174672.2,
+            "Cast",
+            0.00734,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174679.5,
+            "Slice",
+            0.00304,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174682.5,
+            "GatherV2",
+            0.027541,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352174711.0,
+            "hcom_alltoallv_",
+            0.02996,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352372186.2,
+            "LinearIndex",
+            0.009481,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059352372197.2,
+            "Sort",
+            0.041960000000000004,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059352372241.0,
+            "ScatterAddWithSorted",
+            0.22306399999999998,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352372465.0,
+            "hcom_allGather_",
+            0.611272,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352843888.2,
+            "Cast",
+            0.00732,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843895.8,
+            "Slice",
+            0.00302,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843898.8,
+            "GatherV2",
+            0.027981000000000002,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352843927.8,
+            "hcom_alltoallv_",
+            0.03038,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 4,
+      "step": 10,
+      "windows": [
+        [
+          [
+            1798059353312045.0,
+            "LinearIndex",
+            0.00922,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353312076.8,
+            "Sort",
+            0.042040999999999995,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353312120.5,
+            "ScatterAddWithSorted",
+            0.223645,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353312345.0,
+            "hcom_allGather_",
+            0.37006700000000003,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353780833.2,
+            "Cast",
+            0.0070999999999999995,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780840.2,
+            "Slice",
+            0.00304,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780843.2,
+            "GatherV2",
+            0.028201,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353780872.8,
+            "hcom_alltoallv_",
+            0.090082,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353979721.5,
+            "LinearIndex",
+            0.0094,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353979731.8,
+            "Sort",
+            0.042360999999999996,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353979776.2,
+            "ScatterAddWithSorted",
+            0.223405,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353980000.8,
+            "hcom_allGather_",
+            1.165963,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059354506366.5,
+            "Cast",
+            0.007201,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506373.8,
+            "Slice",
+            0.0029,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506376.5,
+            "GatherV2",
+            0.027920000000000004,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059354506405.5,
+            "hcom_alltoallv_",
+            0.13548300000000002,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 5,
+      "step": 9,
+      "windows": [
+        [
+          [
+            1798059351652296.2,
+            "LinearIndex",
+            0.009640000000000001,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059351652322.5,
+            "Sort",
+            0.04262,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059351652367.0,
+            "ScatterAddWithSorted",
+            0.22390000000000002,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059351652592.0,
+            "hcom_allGather_",
+            0.44116000000000005,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352174645.5,
+            "Cast",
+            0.006900000000000001,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174652.2,
+            "Slice",
+            0.0027400000000000002,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174655.0,
+            "GatherV2",
+            0.028300000000000002,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352174684.5,
+            "hcom_alltoallv_",
+            0.045200000000000004,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352372172.8,
+            "LinearIndex",
+            0.0097,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059352372198.0,
+            "Sort",
+            0.042159999999999996,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059352372241.8,
+            "ScatterAddWithSorted",
+            0.22516,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352372468.0,
+            "hcom_allGather_",
+            0.58348,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352843862.0,
+            "Cast",
+            0.0067599999999999995,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843868.8,
+            "Slice",
+            0.0030600000000000002,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843872.0,
+            "GatherV2",
+            0.02852,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352843901.5,
+            "hcom_alltoallv_",
+            0.03218,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 5,
+      "step": 10,
+      "windows": [
+        [
+          [
+            1798059353312058.5,
+            "LinearIndex",
+            0.0097,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353312069.2,
+            "Sort",
+            0.04278,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353312113.5,
+            "ScatterAddWithSorted",
+            0.22336000000000003,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353312337.8,
+            "hcom_allGather_",
+            0.31892000000000004,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353780852.5,
+            "Cast",
+            0.00684,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780859.2,
+            "Slice",
+            0.0030800000000000003,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780862.2,
+            "GatherV2",
+            0.0286,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353780892.0,
+            "hcom_alltoallv_",
+            0.0274,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353979676.0,
+            "LinearIndex",
+            0.00974,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353979687.0,
+            "Sort",
+            0.04248,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353979731.2,
+            "ScatterAddWithSorted",
+            0.22440000000000002,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353979957.0,
+            "hcom_allGather_",
+            2.04204,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059354506416.2,
+            "Cast",
+            0.0068200000000000005,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506423.0,
+            "Slice",
+            0.00316,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506426.2,
+            "GatherV2",
+            0.02856,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059354506455.8,
+            "hcom_alltoallv_",
+            0.027280000000000002,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 6,
+      "step": 9,
+      "windows": [
+        [
+          [
+            1798059351651703.5,
+            "LinearIndex",
+            0.00926,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059351651714.0,
+            "Sort",
+            0.04232,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059351651757.8,
+            "ScatterAddWithSorted",
+            0.22406,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059351651982.8,
+            "hcom_allGather_",
+            0.66286,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352174654.5,
+            "Cast",
+            0.00578,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174660.2,
+            "Slice",
+            0.00304,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174663.5,
+            "GatherV2",
+            0.027379999999999998,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352174691.8,
+            "hcom_alltoallv_",
+            0.023739999999999997,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352372402.5,
+            "LinearIndex",
+            0.009460000000000001,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059352372422.5,
+            "Sort",
+            0.042140000000000004,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059352372466.5,
+            "ScatterAddWithSorted",
+            0.22247999999999998,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352372690.0,
+            "hcom_allGather_",
+            0.37616000000000005,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352843831.0,
+            "Cast",
+            0.005940000000000001,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843837.0,
+            "Slice",
+            0.0028799999999999997,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843840.0,
+            "GatherV2",
+            0.027920000000000004,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352843869.0,
+            "hcom_alltoallv_",
+            0.03656,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 6,
+      "step": 10,
+      "windows": [
+        [
+          [
+            1798059353311972.0,
+            "LinearIndex",
+            0.00922,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353312011.2,
+            "Sort",
+            0.0423,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353312055.0,
+            "ScatterAddWithSorted",
+            0.22426,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353312280.5,
+            "hcom_allGather_",
+            0.37076,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353780806.5,
+            "Cast",
+            0.006,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780812.5,
+            "Slice",
+            0.00304,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780815.5,
+            "GatherV2",
+            0.02768,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353780844.5,
+            "hcom_alltoallv_",
+            0.05006,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353980600.2,
+            "LinearIndex",
+            0.0091,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353980610.2,
+            "Sort",
+            0.042159999999999996,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353980654.0,
+            "ScatterAddWithSorted",
+            0.22224000000000002,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353980877.2,
+            "hcom_allGather_",
+            0.24278,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059354506307.5,
+            "Cast",
+            0.005860000000000001,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506313.5,
+            "Slice",
+            0.0029,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506316.2,
+            "GatherV2",
+            0.027760000000000003,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059354506345.0,
+            "hcom_alltoallv_",
+            0.10048,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 7,
+      "step": 9,
+      "windows": [
+        [
+          [
+            1798059351651707.8,
+            "LinearIndex",
+            0.0096,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059351651718.5,
+            "Sort",
+            0.042180999999999996,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059351651762.5,
+            "ScatterAddWithSorted",
+            0.225344,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059351651989.0,
+            "hcom_allGather_",
+            1.016021,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352174668.8,
+            "Cast",
+            0.007341,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174676.0,
+            "Slice",
+            0.00318,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352174679.2,
+            "GatherV2",
+            0.027960000000000002,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352174708.2,
+            "hcom_alltoallv_",
+            0.022721,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352372284.2,
+            "LinearIndex",
+            0.00922,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059352372294.5,
+            "Sort",
+            0.042161000000000004,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059352372338.5,
+            "ScatterAddWithSorted",
+            0.224344,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352372564.0,
+            "hcom_allGather_",
+            0.46777,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059352843869.5,
+            "Cast",
+            0.00718,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843876.8,
+            "Slice",
+            0.00326,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059352843880.0,
+            "GatherV2",
+            0.028101,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059352843909.2,
+            "hcom_alltoallv_",
+            0.02668,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    },
+    {
+      "rank": 7,
+      "step": 10,
+      "windows": [
+        [
+          [
+            1798059353311878.2,
+            "LinearIndex",
+            0.0094,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353311888.8,
+            "Sort",
+            0.042421,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353311932.8,
+            "ScatterAddWithSorted",
+            0.22554400000000002,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353312159.2,
+            "hcom_allGather_",
+            0.53255,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353780877.2,
+            "Cast",
+            0.0071600000000000006,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780884.5,
+            "Slice",
+            0.00304,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059353780887.5,
+            "GatherV2",
+            0.02798,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353780916.8,
+            "hcom_alltoallv_",
+            0.026341000000000003,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059353980857.5,
+            "LinearIndex",
+            0.009640000000000001,
+            "27648;2",
+            "27648",
+            "INT64;INT32",
+            "47",
+            "INT32"
+          ],
+          [
+            1798059353980886.0,
+            "Sort",
+            0.042461,
+            "27648",
+            "27648;27648",
+            "FLOAT",
+            "47",
+            "FLOAT;INT32"
+          ],
+          [
+            1798059353980930.0,
+            "ScatterAddWithSorted",
+            0.224684,
+            "27648,32;27648,32;27648;27648",
+            "27648,32",
+            "DT_BF16;DT_BF16;INT32;INT32",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059353981155.8,
+            "hcom_allGather_",
+            0.99546,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ],
+        [
+          [
+            1798059354506448.8,
+            "Cast",
+            0.007021,
+            "27648",
+            "27648",
+            "INT32",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506456.0,
+            "Slice",
+            0.003,
+            "27648;1;1",
+            "27648",
+            "INT64;INT64;INT64",
+            "47",
+            "INT64"
+          ],
+          [
+            1798059354506459.0,
+            "GatherV2",
+            0.027940000000000003,
+            "27648,32;27648;1",
+            "27648,32",
+            "DT_BF16;INT64;INT64",
+            "47",
+            "DT_BF16"
+          ],
+          [
+            1798059354506488.0,
+            "hcom_alltoallv_",
+            0.021321000000000003,
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A",
+            "N/A"
+          ]
+        ]
+      ]
+    }
+  ]
+}

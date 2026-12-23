@@ -1,0 +1,299 @@
+{
+  "id": "t37-7c8c46f9",
+  "stage": "profile-pass",
+  "sha256": "ba604d6f17c09900723fdf1ca6c3dcc89bbbeb25a17fa22faac8fa5072bd194d",
+  "hypothesis": {},
+  "parent": "",
+  "restore": false,
+  "direction": "",
+  "decision": "ok",
+  "metrics": {
+    "stage": "profile-pass",
+    "view": "profile",
+    "ops": [
+      {
+        "name": "BatchMatMulV2",
+        "us": 437285.74,
+        "count": 550,
+        "share": 0.1789823280601338
+      },
+      {
+        "name": "MatMulV3",
+        "us": 295695.02,
+        "count": 508,
+        "share": 0.12102883363035766
+      },
+      {
+        "name": "Cast",
+        "us": 184924.42,
+        "count": 3172,
+        "share": 0.07569010415654069
+      },
+      {
+        "name": "GroupedMatmul",
+        "us": 141419.66,
+        "count": 112,
+        "share": 0.05788347907314011
+      },
+      {
+        "name": "Mul",
+        "us": 129717.82,
+        "count": 4582,
+        "share": 0.05309388185053871
+      },
+      {
+        "name": "Transpose",
+        "us": 93194.42,
+        "count": 1194,
+        "share": 0.03814474776564609
+      },
+      {
+        "name": "Slice",
+        "us": 88487.32,
+        "count": 944,
+        "share": 0.036218118014555066
+      },
+      {
+        "name": "SelectV2",
+        "us": 83080.16,
+        "count": 216,
+        "share": 0.03400495166480482
+      },
+      {
+        "name": "Add",
+        "us": 80123.04,
+        "count": 5460,
+        "share": 0.03279459382886628
+      },
+      {
+        "name": "Muls",
+        "us": 79835.84,
+        "count": 818,
+        "share": 0.032677042031684714
+      },
+      {
+        "name": "ReduceSum",
+        "us": 74471.22,
+        "count": 4716,
+        "share": 0.03048128742793762
+      },
+      {
+        "name": "RealDiv",
+        "us": 71980.46,
+        "count": 6896,
+        "share": 0.029461812099428032
+      }
+    ],
+    "comm_fraction": 0.23928606265434088,
+    "steps": 2,
+    "source": "op_statistic.csv",
+    "op_count": 100,
+    "offset": 0,
+    "matches": 1554,
+    "next_offset": 20,
+    "kernels": [
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "2,4608,5120;2,4608,5120",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2,4608,4608",
+        "output_types": "DT_BF16",
+        "count": 40,
+        "us": 76088.24,
+        "mean_us": 1902.206
+      },
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "2,4608,4608;2,4608,5120",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2,4608,5120",
+        "output_types": "DT_BF16",
+        "count": 40,
+        "us": 75539.5,
+        "mean_us": 1888.487
+      },
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "2,4608,4608;2,4608,4608",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2,4608,4608",
+        "output_types": "DT_BF16",
+        "count": 40,
+        "us": 71065.2,
+        "mean_us": 1776.63
+      },
+      {
+        "name": "SelectV2",
+        "inputs": "1,1,2304,3456;1,32,2304,3456;",
+        "input_types": "BOOL;DT_BF16;DT_BF16",
+        "outputs": "1,32,2304,3456",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 45399.78,
+        "mean_us": 1891.658
+      },
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "1,32,2304,3456;1,1,3456,512",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "1,32,2304,512",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 44998.78,
+        "mean_us": 1874.949
+      },
+      {
+        "name": "SoftmaxV2",
+        "inputs": "1,32,2304,3457",
+        "input_types": "FLOAT",
+        "outputs": "1,32,2304,3457",
+        "output_types": "FLOAT",
+        "count": 16,
+        "us": 33894.18,
+        "mean_us": 2118.386
+      },
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "1,32,2304,512;1,1,3456,512",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "1,32,2304,3456",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 32920.98,
+        "mean_us": 1371.707
+      },
+      {
+        "name": "SelectV2",
+        "inputs": "1,1,2304,2304;1,32,2304,2304;",
+        "input_types": "BOOL;DT_BF16;DT_BF16",
+        "outputs": "1,32,2304,2304",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 30082.44,
+        "mean_us": 1253.435
+      },
+      {
+        "name": "RealDiv",
+        "inputs": "1,1152,4,4;1,1152,1,4",
+        "input_types": "FLOAT;FLOAT",
+        "outputs": "1,1152,4,4",
+        "output_types": "FLOAT",
+        "count": 3200,
+        "us": 29971.44,
+        "mean_us": 9.366
+      },
+      {
+        "name": "MatMulV3",
+        "inputs": "2304,5120;2304,64640",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "5120,64640",
+        "output_types": "DT_BF16",
+        "count": 4,
+        "us": 28724.16,
+        "mean_us": 7181.04
+      },
+      {
+        "name": "Slice",
+        "inputs": "32,2304,3457;3;3",
+        "input_types": "FLOAT;INT64;INT64",
+        "outputs": "32,2304,3456",
+        "output_types": "FLOAT",
+        "count": 16,
+        "us": 27141.86,
+        "mean_us": 1696.366
+      },
+      {
+        "name": "ReduceSum",
+        "inputs": "1,1152,4,4;1",
+        "input_types": "FLOAT;INT64",
+        "outputs": "1,1152,1,4",
+        "output_types": "FLOAT",
+        "count": 1920,
+        "us": 25605.74,
+        "mean_us": 13.336
+      },
+      {
+        "name": "MatMulV3",
+        "inputs": "2304,5120;64640,5120",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2304,64640",
+        "output_types": "DT_BF16",
+        "count": 4,
+        "us": 25413.78,
+        "mean_us": 6353.445
+      },
+      {
+        "name": "MatMulV3",
+        "inputs": "2304,64640;64640,5120",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2304,5120",
+        "output_types": "DT_BF16",
+        "count": 4,
+        "us": 25405.84,
+        "mean_us": 6351.46
+      },
+      {
+        "name": "RealDiv",
+        "inputs": "1,1152,4,4;1,1152,4,1",
+        "input_types": "FLOAT;FLOAT",
+        "outputs": "1,1152,4,4",
+        "output_types": "FLOAT",
+        "count": 3040,
+        "us": 24982.04,
+        "mean_us": 8.218
+      },
+      {
+        "name": "ConcatD",
+        "inputs": "1,32,2304,3456;1,32,2304,1",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "1,32,2304,3457",
+        "output_types": "DT_BF16",
+        "count": 16,
+        "us": 24780.6,
+        "mean_us": 1548.787
+      },
+      {
+        "name": "SoftmaxV2",
+        "inputs": "1,32,2304,2305",
+        "input_types": "FLOAT",
+        "outputs": "1,32,2304,2305",
+        "output_types": "FLOAT",
+        "count": 16,
+        "us": 23555.3,
+        "mean_us": 1472.206
+      },
+      {
+        "name": "SoftmaxGrad",
+        "inputs": "1,32,2304,3457;1,32,2304,3457",
+        "input_types": "FLOAT;FLOAT",
+        "outputs": "1,32,2304,3457",
+        "output_types": "FLOAT",
+        "count": 8,
+        "us": 23315.08,
+        "mean_us": 2914.385
+      },
+      {
+        "name": "Cast",
+        "inputs": "1,32,2304,3456",
+        "input_types": "FLOAT",
+        "outputs": "1,32,2304,3456",
+        "output_types": "DT_BF16",
+        "count": 16,
+        "us": 21095.44,
+        "mean_us": 1318.465
+      },
+      {
+        "name": "Muls",
+        "inputs": "1,32,2304,3456",
+        "input_types": "DT_BF16",
+        "outputs": "1,32,2304,3456",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 20703.54,
+        "mean_us": 862.647
+      }
+    ],
+    "rank": 0,
+    "kernel_details_available": true
+  }
+}

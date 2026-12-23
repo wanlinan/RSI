@@ -1,0 +1,95 @@
+{
+  "sha256": "0b54fc1ce56db649160eef4cf47335e1fc8c6c8bb6da4b32f3a92ac382621748",
+  "graph_sha256": "e40b47e75ddf3c9da4212f5d90bbc5a218337b30e54533814e7ed5c03d5d90ec",
+  "version": "e83dd84",
+  "result": {
+    "available": true,
+    "valid": true,
+    "rank": 0,
+    "measured": false,
+    "limitations": "Rank-zero FX dependency replay only. No tensor values or generated forward. Only selected metadata, typed options kept as data. Opaque targets are barriers. Compute windows are node counts, not measured overlap, memory, correctness or speed. Live preflight and paired runs required.",
+    "nodes": 12878,
+    "before": {
+      "fsdp_all_gather": {
+        "paired": 102,
+        "immediate_wait": 102,
+        "scheduled_compute": 0
+      },
+      "fsdp_all_gather_backward": {
+        "paired": 100,
+        "immediate_wait": 100,
+        "scheduled_compute": 0
+      },
+      "fsdp_reduce_scatter": {
+        "paired": 102,
+        "immediate_wait": 102,
+        "scheduled_compute": 0
+      }
+    },
+    "opaque_calls": 346,
+    "target_changed": true,
+    "reason": "schedule_replayed",
+    "moved_positions": 116,
+    "affected_launches": [
+      6811,
+      8316,
+      10023,
+      11696
+    ],
+    "order_sha256": "ebdcaec74f572b3ac1b12e5b40bbe50f22f1f3da2c6e14f9f85e223c2a6c9d87",
+    "allocation_pressure": {
+      "before_peak_known_bytes": 6279627656,
+      "after_peak_known_bytes": 6279627656,
+      "peak_delta_bytes": 0,
+      "excess_bytes_at_same_node": 33554432,
+      "extended_gathers": 4,
+      "unknown_extended": 0,
+      "max_extended_output_bytes": 33554432,
+      "extra_byte_nodes": 3758096384,
+      "unknown_sizes": 702,
+      "potential_read_after_free": 0,
+      "basis": "Logical FX bytes only. Byte-nodes are size times added launch-to-wait positions."
+    },
+    "moved_launches": 4,
+    "moved_waits": 0,
+    "examples": [
+      {
+        "kind": "collective",
+        "old": 6811,
+        "new": 6783
+      },
+      {
+        "kind": "collective",
+        "old": 8316,
+        "new": 8288
+      },
+      {
+        "kind": "collective",
+        "old": 10023,
+        "new": 9995
+      },
+      {
+        "kind": "collective",
+        "old": 11696,
+        "new": 11668
+      }
+    ],
+    "after": {
+      "fsdp_all_gather": {
+        "paired": 102,
+        "immediate_wait": 102,
+        "scheduled_compute": 0
+      },
+      "fsdp_all_gather_backward": {
+        "paired": 100,
+        "immediate_wait": 96,
+        "scheduled_compute": 60
+      },
+      "fsdp_reduce_scatter": {
+        "paired": 102,
+        "immediate_wait": 102,
+        "scheduled_compute": 0
+      }
+    }
+  }
+}

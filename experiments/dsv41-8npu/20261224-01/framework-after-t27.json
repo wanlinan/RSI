@@ -1,0 +1,51 @@
+{
+  "after_event": "t29-4eabac8b",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "Supply isolated code reviewers with changed functions and local helpers from frozen code or the FX caller, leaving validation unchanged",
+  "changed_at": 1798047977.9345784,
+  "campaign_files": {
+    "campaign.json": "0ce01d305ca62e5231f44814b15e941ac88ad340ed648399f7f24d75ad5595ae",
+    "mission.json": "bee4d2847cc1aa0b7763347d3c8284fa863ad95c530f0ad99df6d074eea10de4",
+    "rounds.json": "a746f4fd9d1eb57de572e47f058810422484915a9344b9501f36b1deaf208194"
+  },
+  "old_binding": "43fcde4f9a4bc44c7da912f5c4568bad0aa54f3ffa4f6266f97f959c87027c35",
+  "new_binding": "6a0363cc028571bcf14259ac9669497632ecc0f378d49352a7c7cb637fae5169",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-edbda7199aad4668996a23b45d372ec5",
+  "old_revision": "22cf666",
+  "new_revision": "41ede99",
+  "sources_changed": [
+    "graph_rsi/agents/direct.py",
+    "graph_rsi/agents/team.py",
+    "graph_rsi/agents/worktree.py",
+    "graph_rsi/controller.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "inherited": "",
+    "origin_id": null,
+    "until_deadline": true
+  }
+}

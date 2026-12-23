@@ -1,0 +1,137 @@
+diff --git a/hyper_parallel/components/functional/sparse_lightning_indexer_kl_loss_grad.py b/hyper_parallel/components/functional/sparse_lightning_indexer_kl_loss_grad.py
+--- a/hyper_parallel/components/functional/sparse_lightning_indexer_kl_loss_grad.py
++++ b/hyper_parallel/components/functional/sparse_lightning_indexer_kl_loss_grad.py
+@@ -103,6 +103,19 @@
+         bank: Key bank with shape [batch, keys, dimension].
+         indices: Safe, nonnegative indices with shape [batch, queries, selected].
+     """
++    # Use a direct table lookup for the single-bank KL chunks. This keeps
++    # the selection order, including repeated IDs, and avoids index offsets.
++    if (
++        bank.device.type == "npu"
++        and bank.dtype == torch.bfloat16
++        and bank.shape[0] == 1
++        and bank.shape[1] == 1152
++        and bank.shape[2] in (128, 512)
++        and indices.shape == (1, 256, 512)
++        and indices.dtype in (torch.int32, torch.int64)
++    ):
++        return torch.nn.functional.embedding(indices, bank[0])
++
+     offsets = torch.arange(bank.shape[0], device=bank.device).view(-1, 1, 1) * bank.shape[1]
+     flat_indices = (indices + offsets).reshape(-1)
+     selected = bank.reshape(-1, bank.shape[-1]).index_select(0, flat_indices)
+diff --git a/hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py b/hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py
+--- a/hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py
++++ b/hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py
+@@ -213,7 +213,7 @@
+     ).unsqueeze(-1)
+     offsets = torch.arange(width - 1, -1, -1, device=device)
+     indices = query - offsets
+-    indices = indices.masked_fill(indices < 0, -1)
++    indices = indices.clamp_min(-1)
+     return indices.unsqueeze(0).expand(batch_size, -1, -1)
+ 
+ 
+@@ -256,7 +256,11 @@
+     allowed_counts.scatter_add_(2, safe_indices, valid.to(torch.int32))
+     allowed = allowed_counts > 0
+     logits = torch.matmul(query, key_value.transpose(-1, -2)) * scale
+-    logits = logits.masked_fill(~allowed.unsqueeze(1), float("-inf"))
++    if logits.device.type == "npu" and logits.dtype == torch.bfloat16:
++        # Select directly from the visibility mask without materializing its inverse.
++        logits = torch.where(allowed.unsqueeze(1), logits, logits.new_full((), float("-inf")))
++    else:
++        logits = logits.masked_fill(~allowed.unsqueeze(1), float("-inf"))
+     sink_logits = sinks.view(1, num_heads, 1, 1).expand(batch_size, -1, sequence_length, -1)
+     probabilities = torch.cat((logits, sink_logits), dim=-1).softmax(dim=-1, dtype=torch.float32)
+     return torch.matmul(probabilities[..., :-1].to(key_value.dtype), key_value).transpose(1, 2)
+@@ -601,9 +605,9 @@
+             key_value.shape[0], sequence_length, self.sliding_window, key_value.device,
+             query_offset=query_offset, key_length=global_sequence_length,
+         )
+-        if segment_starts is not None:
+-            window.masked_fill_(window < segment_starts.unsqueeze(-1), -1)
+-        window = torch.where(window >= 0, window - raw_key_offset, -1)
++        # Apply the document boundary and padding check in the same selection.
++        lower_bound = segment_starts.clamp_min(0).unsqueeze(-1) if segment_starts is not None else 0
++        window = torch.where(window >= lower_bound, window - raw_key_offset, -1)
+         if compressed_kv is None:
+             return key_value, window
+         combined_key_value = torch.cat((key_value, compressed_kv.unsqueeze(1)), dim=2)
+diff --git a/hyper_parallel/components/modules/attention/compressed_sparse_attention2/indexer.py b/hyper_parallel/components/modules/attention/compressed_sparse_attention2/indexer.py
+--- a/hyper_parallel/components/modules/attention/compressed_sparse_attention2/indexer.py
++++ b/hyper_parallel/components/modules/attention/compressed_sparse_attention2/indexer.py
+@@ -175,8 +175,13 @@
+             minimum = minimum_key_indices[:, start:end].unsqueeze(-1)
+             scores.masked_fill_(key_positions < minimum, float("-inf"))
+         top = scores.topk(top_k, dim=-1, sorted=False)
+-        indices = top.indices.masked_fill(~torch.isfinite(top.values), compressed_length)
+-        indices = sort_key_indices(indices, compressed_length)
++        if top.indices.device.type == "npu" and compressed_length <= 2**24:
++            # Sort exact FP32 IDs and keep the padding sentinel in that dtype until output.
++            indices = torch.where(torch.isfinite(top.values), top.indices.float(), float(compressed_length))
++            indices = indices.sort(dim=-1).values
++        else:
++            indices = top.indices.masked_fill(~torch.isfinite(top.values), compressed_length)
++            indices = sort_key_indices(indices, compressed_length)
+         indices = indices.masked_fill(indices == compressed_length, -1)
+         selected_chunks.append(indices.to(torch.int32))
+     return torch.cat(selected_chunks, dim=1)
+diff --git a/hyper_parallel/components/ops/impl/deepseek_sparse_attention.py b/hyper_parallel/components/ops/impl/deepseek_sparse_attention.py
+--- a/hyper_parallel/components/ops/impl/deepseek_sparse_attention.py
++++ b/hyper_parallel/components/ops/impl/deepseek_sparse_attention.py
+@@ -190,7 +190,7 @@
+     ).unsqueeze(-1)
+     offsets = torch.arange(width - 1, -1, -1, device=device)
+     indices = query - offsets
+-    indices = indices.masked_fill(indices < 0, -1)
++    indices = indices.clamp_min(-1)
+     return indices.unsqueeze(0).expand(batch_size, -1, -1)
+ 
+ 
+@@ -233,7 +233,11 @@
+     allowed_counts.scatter_add_(2, safe_indices, valid.to(torch.int32))
+     allowed = allowed_counts > 0
+     logits = torch.matmul(query, key_value.transpose(-1, -2)) * scale
+-    logits = logits.masked_fill(~allowed.unsqueeze(1), float("-inf"))
++    if logits.device.type == "npu" and logits.dtype == torch.bfloat16:
++        # Select directly from the visibility mask without materializing its inverse.
++        logits = torch.where(allowed.unsqueeze(1), logits, logits.new_full((), float("-inf")))
++    else:
++        logits = logits.masked_fill(~allowed.unsqueeze(1), float("-inf"))
+     sink_logits = sinks.view(1, num_heads, 1, 1).expand(batch_size, -1, sequence_length, -1)
+     probabilities = torch.cat((logits, sink_logits), dim=-1).softmax(dim=-1, dtype=torch.float32)
+     return torch.matmul(probabilities[..., :-1].to(key_value.dtype), key_value).transpose(1, 2)
+@@ -256,9 +260,9 @@
+         for (begin, end, *_), (_, origin) in zip(layout.segments, layout.raw_document_starts()):
+             starts[begin:end] = origin
+         starts = starts.unsqueeze(0)
+-    if starts is not None:
+-        raw_indices = raw_indices.masked_fill(raw_indices < starts.unsqueeze(-1), -1)
+-    raw_indices = torch.where(raw_indices >= 0, raw_indices - raw_key_offset, -1)
++    # Apply the document boundary and padding check in the same selection.
++    lower_bound = starts.clamp_min(0).unsqueeze(-1) if starts is not None else 0
++    raw_indices = torch.where(raw_indices >= lower_bound, raw_indices - raw_key_offset, -1)
+     if compressed_key is None:
+         return reference_sparse_attention(x, raw_key, raw_indices, sinks, scale)
+     indices = topk_indices
+diff --git a/hyper_parallel/components/ops/impl/dsa_indexer.py b/hyper_parallel/components/ops/impl/dsa_indexer.py
+--- a/hyper_parallel/components/ops/impl/dsa_indexer.py
++++ b/hyper_parallel/components/ops/impl/dsa_indexer.py
+@@ -153,8 +153,13 @@
+             minimum = minimum_key_indices[:, start:end].unsqueeze(-1)
+             scores.masked_fill_(key_positions < minimum, float("-inf"))
+         top = scores.topk(top_k, dim=-1, sorted=False)
+-        indices = top.indices.masked_fill(~torch.isfinite(top.values), compressed_length)
+-        indices = sort_key_indices(indices, compressed_length)
++        if top.indices.device.type == "npu" and compressed_length <= 2**24:
++            # Sort exact FP32 IDs and keep the padding sentinel in that dtype until output.
++            indices = torch.where(torch.isfinite(top.values), top.indices.float(), float(compressed_length))
++            indices = indices.sort(dim=-1).values
++        else:
++            indices = top.indices.masked_fill(~torch.isfinite(top.values), compressed_length)
++            indices = sort_key_indices(indices, compressed_length)
+         indices = indices.masked_fill(indices == compressed_length, -1)
+         selected_chunks.append(indices.to(torch.int32))
+     return torch.cat(selected_chunks, dim=1)

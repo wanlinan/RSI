@@ -1,0 +1,49 @@
+{
+  "after_event": "t39-c1e6002b",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "Split same-shape kernels by type, retain scalar slots and expose unpaired signatures from existing measurements",
+  "changed_at": 1798054239.2625456,
+  "campaign_files": {
+    "campaign.json": "54cdcf2a9ea0d7031594e7b8c49dce580cc3d872fdad8e818a9fbd0217e8347f",
+    "mission.json": "bee4d2847cc1aa0b7763347d3c8284fa863ad95c530f0ad99df6d074eea10de4",
+    "rounds.json": "404185c7f64f465f5b119d6f65691567d5ab26c7f459e87ffd5b5b72fd6e9aa1"
+  },
+  "old_binding": "38d8c69c3f577638bea56633bb2621bfc126cdb2994cca69bb741ab1e385d76f",
+  "new_binding": "c15b8da35abced6f7cad75fd1ed08629d4bdf2e99fb29a3cfc8b71e5f494f5a7",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-96e2a296f49a480cad8a2002e9b98eaf",
+  "old_revision": "2419ea3",
+  "new_revision": "e9e096a",
+  "sources_changed": [
+    "graph_rsi/agents/direct.py",
+    "graph_rsi/experiment/operator_deltas.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "inherited": "",
+    "origin_id": null,
+    "until_deadline": true
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "after_event": "t26-46bc50de",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "Allow immutable schedule tables and FX recompile, report the first reversed effect pair in replay",
+  "changed_at": 1798045982.7144601,
+  "campaign_files": {
+    "campaign.json": "e0780be85a107457a0489a36047b5005566cee858988e4ae69bae9fb355eb0b9",
+    "mission.json": "bee4d2847cc1aa0b7763347d3c8284fa863ad95c530f0ad99df6d074eea10de4",
+    "rounds.json": "3761e44b8d18a7007fb266c180c29af20e41908f75dff51fe53decd4a4463208"
+  },
+  "old_binding": "f85e8a2e88482fc355433d943501dd6ff16fbfa6d7a8344eb54299ab3ae10821",
+  "new_binding": "43fcde4f9a4bc44c7da912f5c4568bad0aa54f3ffa4f6266f97f959c87027c35",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-73992a515c744497950ba70669f418c2",
+  "old_revision": "3c8a8c9",
+  "new_revision": "22cf666",
+  "sources_changed": [
+    "graph_rsi/tools/graph/review.py",
+    "graph_rsi/tools/profiler/replay.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "inherited": "",
+    "origin_id": null,
+    "until_deadline": true
+  }
+}

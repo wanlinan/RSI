@@ -1,0 +1,199 @@
+{
+  "scope": "Local paired optimizer events through t21 ABBA, including resumed sessions. Finished calls, not unique experiments.",
+  "all_calls": {
+    "observe": 298,
+    "experience": 1,
+    "strategy_map": 1,
+    "prof_view": 9,
+    "record": 27,
+    "prof_profile": 6,
+    "hp_source": 24,
+    "strategies": 3,
+    "evidence": 241,
+    "prof_graph": 32,
+    "submit_candidate": 20,
+    "trial_evidence": 2,
+    "prof_files": 2,
+    "prof_windows": 1,
+    "inspect_target": 10,
+    "parent_source": 1,
+    "pause": 5,
+    "wait_chain": 1,
+    "swa_probe": 13
+  },
+  "errors": {
+    "hp_source": 1,
+    "prof_files": 2,
+    "evidence": 4,
+    "trial_evidence": 1,
+    "record": 1
+  },
+  "evidence_keys": {
+    "prof_queries": 49,
+    "evidence": 41,
+    "profile_comparison": 17,
+    "history": 34,
+    "candidate_analyses": 46,
+    "python_api": 12,
+    "rejected": 1,
+    "strategy_map": 8,
+    "performance_misses": 7,
+    "pressure": 1,
+    "failed_layer": 4,
+    "revision_source": 3,
+    "diagnosis": 3,
+    "previous_strategies": 3,
+    "refinement": 3,
+    "parallelism": 2,
+    "limits": 1,
+    "timing_control": 1,
+    "kinds": 1,
+    "recent_outcomes": 4
+  },
+  "segments": [
+    {
+      "run": "run-01",
+      "counts": {
+        "observe": 6,
+        "experience": 1,
+        "strategy_map": 1,
+        "prof_view": 2,
+        "record": 3,
+        "prof_profile": 2,
+        "hp_source": 5,
+        "strategies": 1,
+        "evidence": 1,
+        "prof_graph": 2,
+        "submit_candidate": 1,
+        "trial_evidence": 1
+      }
+    },
+    {
+      "run": "run-02",
+      "counts": {}
+    },
+    {
+      "run": "run-03",
+      "counts": {}
+    },
+    {
+      "run": "run-04",
+      "counts": {
+        "observe": 75,
+        "submit_candidate": 5,
+        "evidence": 44,
+        "record": 5,
+        "prof_view": 2,
+        "hp_source": 5,
+        "prof_graph": 15,
+        "prof_files": 2,
+        "strategies": 1,
+        "prof_windows": 1,
+        "inspect_target": 6,
+        "parent_source": 1
+      }
+    },
+    {
+      "run": "run-05",
+      "counts": {
+        "observe": 42,
+        "evidence": 42,
+        "record": 5,
+        "submit_candidate": 4,
+        "prof_graph": 14,
+        "prof_view": 1,
+        "hp_source": 2,
+        "pause": 1
+      }
+    },
+    {
+      "run": "run-06",
+      "counts": {
+        "observe": 35,
+        "evidence": 16,
+        "strategies": 1,
+        "submit_candidate": 3,
+        "record": 1
+      }
+    },
+    {
+      "run": "run-07",
+      "counts": {
+        "observe": 18,
+        "evidence": 14,
+        "record": 3,
+        "hp_source": 4,
+        "prof_view": 2,
+        "submit_candidate": 2,
+        "wait_chain": 1,
+        "trial_evidence": 1
+      }
+    },
+    {
+      "run": "run-08",
+      "counts": {
+        "observe": 24,
+        "evidence": 6,
+        "record": 1
+      }
+    },
+    {
+      "run": "run-09",
+      "counts": {
+        "observe": 37,
+        "evidence": 34,
+        "record": 3,
+        "inspect_target": 4,
+        "submit_candidate": 1,
+        "prof_profile": 1,
+        "hp_source": 2,
+        "prof_view": 1,
+        "pause": 2
+      }
+    },
+    {
+      "run": "run-10",
+      "counts": {
+        "observe": 13,
+        "evidence": 44,
+        "prof_profile": 3,
+        "hp_source": 5,
+        "submit_candidate": 1,
+        "record": 2,
+        "prof_graph": 1,
+        "prof_view": 1,
+        "pause": 2
+      }
+    },
+    {
+      "run": "run-11",
+      "counts": {
+        "observe": 10,
+        "evidence": 17,
+        "hp_source": 1,
+        "submit_candidate": 1,
+        "record": 1
+      }
+    },
+    {
+      "run": "run-12",
+      "counts": {
+        "observe": 4,
+        "record": 2,
+        "evidence": 9,
+        "swa_probe": 3,
+        "submit_candidate": 1
+      }
+    },
+    {
+      "run": "run-13",
+      "counts": {
+        "observe": 34,
+        "evidence": 14,
+        "swa_probe": 10,
+        "submit_candidate": 1,
+        "record": 1
+      }
+    }
+  ]
+}

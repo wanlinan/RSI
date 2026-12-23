@@ -1,0 +1,6546 @@
+[
+  {
+    "ep_start_index": 775,
+    "gather_index": 821,
+    "first_gmm_index": 824,
+    "weight_source_index": 11,
+    "weight_source_op": "placeholder",
+    "rows": [
+      {
+        "name": "scatter_add__1",
+        "op": "call_function",
+        "target": "aten.scatter_add_.default",
+        "args": [
+          {
+            "node": "zeros_1"
+          },
+          0,
+          {
+            "node": "view_34"
+          },
+          {
+            "node": "ones_like"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "zeros_1",
+          "view_34",
+          "ones_like"
+        ],
+        "users": [
+          "all_to_all_single",
+          "_to_copy_40"
+        ],
+        "mutable": true,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "all_to_all_single",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "scatter_add__1"
+          },
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__1"
+        ],
+        "users": [
+          "wait_tensor_4"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_4",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single"
+        ],
+        "users": [
+          "wait_tensor_5"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_5",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "wait_tensor_4"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_4"
+        ],
+        "users": [
+          "_to_copy_41"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_40",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "scatter_add__1"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "layout": {
+            "layout": "torch.strided"
+          },
+          "device": {
+            "device": "cpu"
+          }
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__1"
+        ],
+        "users": [
+          "unbind_5"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "unbind_5",
+        "op": "call_function",
+        "target": "aten.unbind.int",
+        "args": [
+          {
+            "node": "_to_copy_40"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 0,
+            "shape": []
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 1,
+            "shape": []
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_40"
+        ],
+        "users": [
+          "getitem_43",
+          "getitem_44"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "getitem_43",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_5"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 0,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_5"
+        ],
+        "users": [
+          "_local_scalar_dense"
+        ]
+      },
+      {
+        "name": "getitem_44",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_5"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 1,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_5"
+        ],
+        "users": [
+          "_local_scalar_dense_1"
+        ]
+      },
+      {
+        "name": "_local_scalar_dense",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_43"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_43"
+        ],
+        "users": [
+          "all_to_all_single_1",
+          "all_to_all_single_2",
+          "all_to_all_single_3",
+          "all_to_all_single_26",
+          "all_to_all_single_27",
+          "ge_51",
+          "le",
+          "sym_sum"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_51",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense"
+        ],
+        "users": [
+          "_assert_scalar_default"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_51"
+          },
+          "Runtime assertion failed for expression u0 >= 0 on node 'ge_51'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_51"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "le",
+        "op": "call_function",
+        "target": "_operator.le",
+        "args": [
+          {
+            "node": "_local_scalar_dense"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense"
+        ],
+        "users": [
+          "_assert_scalar_default_1"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_1",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "le"
+          },
+          "Runtime assertion failed for expression u0 <= 6912 on node 'le'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "le"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_local_scalar_dense_1",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_44"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_44"
+        ],
+        "users": [
+          "all_to_all_single_1",
+          "all_to_all_single_2",
+          "all_to_all_single_3",
+          "all_to_all_single_26",
+          "all_to_all_single_27",
+          "ge_52",
+          "le_1",
+          "sym_sum"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_52",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_1"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_1"
+        ],
+        "users": [
+          "_assert_scalar_default_2"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_2",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_52"
+          },
+          "Runtime assertion failed for expression u1 >= 0 on node 'ge_52'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_52"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "le_1",
+        "op": "call_function",
+        "target": "_operator.le",
+        "args": [
+          {
+            "node": "_local_scalar_dense_1"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_1"
+        ],
+        "users": [
+          "_assert_scalar_default_3"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_3",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "le_1"
+          },
+          "Runtime assertion failed for expression u1 <= 6912 on node 'le_1'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "le_1"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "sym_sum",
+        "op": "call_function",
+        "target": "torch.sym_sum",
+        "args": [
+          [
+            {
+              "node": "_local_scalar_dense"
+            },
+            {
+              "node": "_local_scalar_dense_1"
+            }
+          ]
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense",
+          "_local_scalar_dense_1"
+        ],
+        "users": [
+          "eq_194",
+          "npu_moe_token_unpermute_grad_v2_3"
+        ]
+      },
+      {
+        "name": "eq_194",
+        "op": "call_function",
+        "target": "_operator.eq",
+        "args": [
+          {
+            "node": "sym_sum"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sym_sum"
+        ],
+        "users": [
+          "_assert_scalar_default_4"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_4",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "eq_194"
+          },
+          "Runtime assertion failed for expression Eq(u0 + u1, 6912) on node 'eq_194'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "eq_194"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_41",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "wait_tensor_5"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "layout": {
+            "layout": "torch.strided"
+          },
+          "device": {
+            "device": "cpu"
+          }
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_5"
+        ],
+        "users": [
+          "unbind_6"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "unbind_6",
+        "op": "call_function",
+        "target": "aten.unbind.int",
+        "args": [
+          {
+            "node": "_to_copy_41"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 0,
+            "shape": []
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 1,
+            "shape": []
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_41"
+        ],
+        "users": [
+          "getitem_45",
+          "getitem_46"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "getitem_45",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_6"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 0,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_6"
+        ],
+        "users": [
+          "_local_scalar_dense_2"
+        ]
+      },
+      {
+        "name": "getitem_46",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_6"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 1,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_6"
+        ],
+        "users": [
+          "_local_scalar_dense_3"
+        ]
+      },
+      {
+        "name": "_local_scalar_dense_2",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_45"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_45"
+        ],
+        "users": [
+          "all_to_all_single_1",
+          "all_to_all_single_2",
+          "all_to_all_single_3",
+          "all_to_all_single_26",
+          "all_to_all_single_27",
+          "ge_53",
+          "sym_sum_8"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_53",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_2"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_2"
+        ],
+        "users": [
+          "_assert_scalar_default_5"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_5",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_53"
+          },
+          "Runtime assertion failed for expression u2 >= 0 on node 'ge_53'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_53"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_local_scalar_dense_3",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_46"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_46"
+        ],
+        "users": [
+          "all_to_all_single_1",
+          "all_to_all_single_2",
+          "all_to_all_single_3",
+          "all_to_all_single_26",
+          "all_to_all_single_27",
+          "ge_54",
+          "sym_sum_8"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_54",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_3"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_3"
+        ],
+        "users": [
+          "_assert_scalar_default_6"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_6",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_54"
+          },
+          "Runtime assertion failed for expression u3 >= 0 on node 'ge_54'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_54"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_to_all_single_1",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "getitem_41"
+          },
+          [
+            {
+              "node": "_local_scalar_dense_2"
+            },
+            {
+              "node": "_local_scalar_dense_3"
+            }
+          ],
+          [
+            {
+              "node": "_local_scalar_dense"
+            },
+            {
+              "node": "_local_scalar_dense_1"
+            }
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_41",
+          "_local_scalar_dense_2",
+          "_local_scalar_dense_3",
+          "_local_scalar_dense",
+          "_local_scalar_dense_1"
+        ],
+        "users": [
+          "wait_tensor_6"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_6",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_1"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_1"
+        ],
+        "users": [
+          "index_1",
+          "index_13"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_to_all_single_2",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "unsqueeze_26"
+          },
+          [
+            {
+              "node": "_local_scalar_dense_2"
+            },
+            {
+              "node": "_local_scalar_dense_3"
+            }
+          ],
+          [
+            {
+              "node": "_local_scalar_dense"
+            },
+            {
+              "node": "_local_scalar_dense_1"
+            }
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          },
+          1
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unsqueeze_26",
+          "_local_scalar_dense_2",
+          "_local_scalar_dense_3",
+          "_local_scalar_dense",
+          "_local_scalar_dense_1"
+        ],
+        "users": [
+          "wait_tensor_7"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_7",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_2"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          },
+          1
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_2"
+        ],
+        "users": [
+          "squeeze",
+          "squeeze_25"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "squeeze",
+        "op": "call_function",
+        "target": "aten.squeeze.dim",
+        "args": [
+          {
+            "node": "wait_tensor_7"
+          },
+          -1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_7"
+        ],
+        "users": [
+          "sub_3"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "sub_3",
+        "op": "call_function",
+        "target": "aten.sub.Tensor",
+        "args": [
+          {
+            "node": "squeeze"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "squeeze"
+        ],
+        "users": [
+          "_to_copy_42",
+          "view_35"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_42",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "sub_3"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.float32"
+          }
+        },
+        "dtype": "torch.float32",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sub_3"
+        ],
+        "users": [
+          "sort"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "sort",
+        "op": "call_function",
+        "target": "aten.sort.default",
+        "args": [
+          {
+            "node": "_to_copy_42"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.float32",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u2 + u3"
+              }
+            ]
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u2 + u3"
+              }
+            ]
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_42"
+        ],
+        "users": [
+          "getitem_48"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "getitem_48",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "sort"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sort"
+        ],
+        "users": [
+          "index_1",
+          "index_put_"
+        ]
+      },
+      {
+        "name": "index_1",
+        "op": "call_function",
+        "target": "aten.index.Tensor",
+        "args": [
+          {
+            "node": "wait_tensor_6"
+          },
+          [
+            {
+              "node": "getitem_48"
+            }
+          ]
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_6",
+          "getitem_48"
+        ],
+        "users": [
+          "npu_grouped_matmul"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "view_35",
+        "op": "call_function",
+        "target": "aten.view.default",
+        "args": [
+          {
+            "node": "sub_3"
+          },
+          [
+            -1
+          ]
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sub_3"
+        ],
+        "users": [
+          "ones_like_1",
+          "scatter_add__2"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "zeros_2",
+        "op": "call_function",
+        "target": "aten.zeros.default",
+        "args": [
+          [
+            8
+          ]
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "device": {
+            "device": "npu:0"
+          },
+          "pin_memory": false
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [],
+        "users": [
+          "scatter_add__2"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ones_like_1",
+        "op": "call_function",
+        "target": "aten.ones_like.default",
+        "args": [
+          {
+            "node": "view_35"
+          }
+        ],
+        "kwargs": {
+          "pin_memory": false
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u2 + u3"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "view_35"
+        ],
+        "users": [
+          "scatter_add__2"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "scatter_add__2",
+        "op": "call_function",
+        "target": "aten.scatter_add_.default",
+        "args": [
+          {
+            "node": "zeros_2"
+          },
+          0,
+          {
+            "node": "view_35"
+          },
+          {
+            "node": "ones_like_1"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "zeros_2",
+          "view_35",
+          "ones_like_1"
+        ],
+        "users": [
+          "cumsum"
+        ],
+        "mutable": true,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "cumsum",
+        "op": "call_function",
+        "target": "aten.cumsum.default",
+        "args": [
+          {
+            "node": "scatter_add__2"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__2"
+        ],
+        "users": [
+          "npu_grouped_matmul",
+          "npu_grouped_matmul_1",
+          "npu_grouped_matmul_20",
+          "npu_grouped_matmul_21",
+          "npu_grouped_matmul_22",
+          "npu_grouped_matmul_23",
+          "npu_grouped_matmul_24"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_gather_into_tensor_29",
+        "op": "call_function",
+        "target": "_c10d_functional.all_gather_into_tensor",
+        "args": [
+          {
+            "node": "arg11_1"
+          },
+          4,
+          "fsdp_unit_0"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "fsdp_bucket_spec": {
+          "input_shape": [
+            2,
+            4608,
+            5120
+          ],
+          "output_shape": [
+            8,
+            4608,
+            5120
+          ],
+          "dtype": "torch.bfloat16"
+        },
+        "comm_type": "fsdp_all_gather",
+        "comm_group": "fsdp_unit_0",
+        "fsdp_degree": 4,
+        "param_name": "model.layers.0.mlp.experts.gate_up_proj",
+        "state_idx": 11,
+        "inputs": [
+          "arg11_1"
+        ],
+        "users": [
+          "wait_tensor_122"
+        ]
+      },
+      {
+        "name": "wait_tensor_122",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor",
+        "args": [
+          {
+            "node": "all_gather_into_tensor_29"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_gather_into_tensor_29"
+        ],
+        "users": [
+          "transpose_8",
+          "_free_tensor_storage_20"
+        ]
+      },
+      {
+        "name": "transpose_8",
+        "op": "call_function",
+        "target": "aten.transpose.int",
+        "args": [
+          {
+            "node": "wait_tensor_122"
+          },
+          1,
+          2
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          23592960,
+          1,
+          5120
+        ],
+        "offset": 0,
+        "shape": [
+          8,
+          5120,
+          4608
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_122"
+        ],
+        "users": [
+          "npu_grouped_matmul"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "npu_grouped_matmul",
+        "op": "call_function",
+        "target": "npu.npu_grouped_matmul.default",
+        "args": [
+          [
+            {
+              "node": "index_1"
+            }
+          ],
+          [
+            {
+              "node": "transpose_8"
+            }
+          ]
+        ],
+        "kwargs": {
+          "bias": [],
+          "group_list": {
+            "node": "cumsum"
+          },
+          "split_item": 3,
+          "group_type": 0
+        },
+        "outputs": [
+          {
+            "dtype": "torch.bfloat16",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              4608,
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u2 + u3"
+              },
+              4608
+            ]
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "index_1",
+          "transpose_8",
+          "cumsum"
+        ],
+        "users": [
+          "getitem_49"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      }
+    ]
+  },
+  {
+    "ep_start_index": 1692,
+    "gather_index": 1738,
+    "first_gmm_index": 1741,
+    "weight_source_index": 34,
+    "weight_source_op": "placeholder",
+    "rows": [
+      {
+        "name": "scatter_add__6",
+        "op": "call_function",
+        "target": "aten.scatter_add_.default",
+        "args": [
+          {
+            "node": "zeros_4"
+          },
+          0,
+          {
+            "node": "view_80"
+          },
+          {
+            "node": "ones_like_3"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "zeros_4",
+          "view_80",
+          "ones_like_3"
+        ],
+        "users": [
+          "all_to_all_single_7",
+          "_to_copy_91"
+        ],
+        "mutable": true,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "all_to_all_single_7",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "scatter_add__6"
+          },
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__6"
+        ],
+        "users": [
+          "wait_tensor_18"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_18",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_7"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_7"
+        ],
+        "users": [
+          "wait_tensor_19"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_19",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "wait_tensor_18"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_18"
+        ],
+        "users": [
+          "_to_copy_92"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_91",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "scatter_add__6"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "layout": {
+            "layout": "torch.strided"
+          },
+          "device": {
+            "device": "cpu"
+          }
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__6"
+        ],
+        "users": [
+          "unbind_14"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "unbind_14",
+        "op": "call_function",
+        "target": "aten.unbind.int",
+        "args": [
+          {
+            "node": "_to_copy_91"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 0,
+            "shape": []
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 1,
+            "shape": []
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_91"
+        ],
+        "users": [
+          "getitem_108",
+          "getitem_109"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "getitem_108",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_14"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 0,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_14"
+        ],
+        "users": [
+          "_local_scalar_dense_10"
+        ]
+      },
+      {
+        "name": "getitem_109",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_14"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 1,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_14"
+        ],
+        "users": [
+          "_local_scalar_dense_11"
+        ]
+      },
+      {
+        "name": "_local_scalar_dense_10",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_108"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_108"
+        ],
+        "users": [
+          "all_to_all_single_8",
+          "all_to_all_single_9",
+          "all_to_all_single_10",
+          "all_to_all_single_23",
+          "all_to_all_single_24",
+          "ge_61",
+          "le_6",
+          "sym_sum_2"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_61",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_10"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_10"
+        ],
+        "users": [
+          "_assert_scalar_default_20"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_20",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_61"
+          },
+          "Runtime assertion failed for expression u10 >= 0 on node 'ge_61'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_61"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "le_6",
+        "op": "call_function",
+        "target": "_operator.le",
+        "args": [
+          {
+            "node": "_local_scalar_dense_10"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_10"
+        ],
+        "users": [
+          "_assert_scalar_default_21"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_21",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "le_6"
+          },
+          "Runtime assertion failed for expression u10 <= 6912 on node 'le_6'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "le_6"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_local_scalar_dense_11",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_109"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_109"
+        ],
+        "users": [
+          "all_to_all_single_8",
+          "all_to_all_single_9",
+          "all_to_all_single_10",
+          "all_to_all_single_23",
+          "all_to_all_single_24",
+          "ge_62",
+          "le_7",
+          "sym_sum_2"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_62",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_11"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_11"
+        ],
+        "users": [
+          "_assert_scalar_default_22"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_22",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_62"
+          },
+          "Runtime assertion failed for expression u11 >= 0 on node 'ge_62'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_62"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "le_7",
+        "op": "call_function",
+        "target": "_operator.le",
+        "args": [
+          {
+            "node": "_local_scalar_dense_11"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_11"
+        ],
+        "users": [
+          "_assert_scalar_default_23"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_23",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "le_7"
+          },
+          "Runtime assertion failed for expression u11 <= 6912 on node 'le_7'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "le_7"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "sym_sum_2",
+        "op": "call_function",
+        "target": "torch.sym_sum",
+        "args": [
+          [
+            {
+              "node": "_local_scalar_dense_10"
+            },
+            {
+              "node": "_local_scalar_dense_11"
+            }
+          ]
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_10",
+          "_local_scalar_dense_11"
+        ],
+        "users": [
+          "eq_198",
+          "npu_moe_token_unpermute_grad_v2_2"
+        ]
+      },
+      {
+        "name": "eq_198",
+        "op": "call_function",
+        "target": "_operator.eq",
+        "args": [
+          {
+            "node": "sym_sum_2"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sym_sum_2"
+        ],
+        "users": [
+          "_assert_scalar_default_24"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_24",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "eq_198"
+          },
+          "Runtime assertion failed for expression Eq(u10 + u11, 6912) on node 'eq_198'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "eq_198"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_92",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "wait_tensor_19"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "layout": {
+            "layout": "torch.strided"
+          },
+          "device": {
+            "device": "cpu"
+          }
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_19"
+        ],
+        "users": [
+          "unbind_15"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "unbind_15",
+        "op": "call_function",
+        "target": "aten.unbind.int",
+        "args": [
+          {
+            "node": "_to_copy_92"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 0,
+            "shape": []
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 1,
+            "shape": []
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_92"
+        ],
+        "users": [
+          "getitem_110",
+          "getitem_111"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "getitem_110",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_15"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 0,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_15"
+        ],
+        "users": [
+          "_local_scalar_dense_12"
+        ]
+      },
+      {
+        "name": "getitem_111",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_15"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 1,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_15"
+        ],
+        "users": [
+          "_local_scalar_dense_13"
+        ]
+      },
+      {
+        "name": "_local_scalar_dense_12",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_110"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_110"
+        ],
+        "users": [
+          "all_to_all_single_8",
+          "all_to_all_single_9",
+          "all_to_all_single_10",
+          "all_to_all_single_23",
+          "all_to_all_single_24",
+          "ge_63",
+          "sym_sum_7"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_63",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_12"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_12"
+        ],
+        "users": [
+          "_assert_scalar_default_25"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_25",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_63"
+          },
+          "Runtime assertion failed for expression u12 >= 0 on node 'ge_63'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_63"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_local_scalar_dense_13",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_111"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_111"
+        ],
+        "users": [
+          "all_to_all_single_8",
+          "all_to_all_single_9",
+          "all_to_all_single_10",
+          "all_to_all_single_23",
+          "all_to_all_single_24",
+          "ge_64",
+          "sym_sum_7"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_64",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_13"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_13"
+        ],
+        "users": [
+          "_assert_scalar_default_26"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_26",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_64"
+          },
+          "Runtime assertion failed for expression u13 >= 0 on node 'ge_64'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_64"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_to_all_single_8",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "getitem_106"
+          },
+          [
+            {
+              "node": "_local_scalar_dense_12"
+            },
+            {
+              "node": "_local_scalar_dense_13"
+            }
+          ],
+          [
+            {
+              "node": "_local_scalar_dense_10"
+            },
+            {
+              "node": "_local_scalar_dense_11"
+            }
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_106",
+          "_local_scalar_dense_12",
+          "_local_scalar_dense_13",
+          "_local_scalar_dense_10",
+          "_local_scalar_dense_11"
+        ],
+        "users": [
+          "wait_tensor_20"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_20",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_8"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_8"
+        ],
+        "users": [
+          "index_4",
+          "index_15"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_to_all_single_9",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "unsqueeze_51"
+          },
+          [
+            {
+              "node": "_local_scalar_dense_12"
+            },
+            {
+              "node": "_local_scalar_dense_13"
+            }
+          ],
+          [
+            {
+              "node": "_local_scalar_dense_10"
+            },
+            {
+              "node": "_local_scalar_dense_11"
+            }
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          },
+          1
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unsqueeze_51",
+          "_local_scalar_dense_12",
+          "_local_scalar_dense_13",
+          "_local_scalar_dense_10",
+          "_local_scalar_dense_11"
+        ],
+        "users": [
+          "wait_tensor_21"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_21",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_9"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          },
+          1
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_9"
+        ],
+        "users": [
+          "squeeze_1",
+          "squeeze_26"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "squeeze_1",
+        "op": "call_function",
+        "target": "aten.squeeze.dim",
+        "args": [
+          {
+            "node": "wait_tensor_21"
+          },
+          -1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_21"
+        ],
+        "users": [
+          "sub_11"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "sub_11",
+        "op": "call_function",
+        "target": "aten.sub.Tensor",
+        "args": [
+          {
+            "node": "squeeze_1"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "squeeze_1"
+        ],
+        "users": [
+          "_to_copy_93",
+          "view_81"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_93",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "sub_11"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.float32"
+          }
+        },
+        "dtype": "torch.float32",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sub_11"
+        ],
+        "users": [
+          "sort_2"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "sort_2",
+        "op": "call_function",
+        "target": "aten.sort.default",
+        "args": [
+          {
+            "node": "_to_copy_93"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.float32",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u12 + u13"
+              }
+            ]
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u12 + u13"
+              }
+            ]
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_93"
+        ],
+        "users": [
+          "getitem_113"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "getitem_113",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "sort_2"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sort_2"
+        ],
+        "users": [
+          "index_4",
+          "index_put__1"
+        ]
+      },
+      {
+        "name": "index_4",
+        "op": "call_function",
+        "target": "aten.index.Tensor",
+        "args": [
+          {
+            "node": "wait_tensor_20"
+          },
+          [
+            {
+              "node": "getitem_113"
+            }
+          ]
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_20",
+          "getitem_113"
+        ],
+        "users": [
+          "npu_grouped_matmul_2"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "view_81",
+        "op": "call_function",
+        "target": "aten.view.default",
+        "args": [
+          {
+            "node": "sub_11"
+          },
+          [
+            -1
+          ]
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sub_11"
+        ],
+        "users": [
+          "ones_like_4",
+          "scatter_add__7"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "zeros_5",
+        "op": "call_function",
+        "target": "aten.zeros.default",
+        "args": [
+          [
+            8
+          ]
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "device": {
+            "device": "npu:0"
+          },
+          "pin_memory": false
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [],
+        "users": [
+          "scatter_add__7"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ones_like_4",
+        "op": "call_function",
+        "target": "aten.ones_like.default",
+        "args": [
+          {
+            "node": "view_81"
+          }
+        ],
+        "kwargs": {
+          "pin_memory": false
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u12 + u13"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "view_81"
+        ],
+        "users": [
+          "scatter_add__7"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "scatter_add__7",
+        "op": "call_function",
+        "target": "aten.scatter_add_.default",
+        "args": [
+          {
+            "node": "zeros_5"
+          },
+          0,
+          {
+            "node": "view_81"
+          },
+          {
+            "node": "ones_like_4"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "zeros_5",
+          "view_81",
+          "ones_like_4"
+        ],
+        "users": [
+          "cumsum_2"
+        ],
+        "mutable": true,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "cumsum_2",
+        "op": "call_function",
+        "target": "aten.cumsum.default",
+        "args": [
+          {
+            "node": "scatter_add__7"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__7"
+        ],
+        "users": [
+          "npu_grouped_matmul_2",
+          "npu_grouped_matmul_3",
+          "npu_grouped_matmul_16",
+          "npu_grouped_matmul_17",
+          "npu_grouped_matmul_18",
+          "npu_grouped_matmul_19",
+          "npu_grouped_matmul_25"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_gather_into_tensor_51",
+        "op": "call_function",
+        "target": "_c10d_functional.all_gather_into_tensor",
+        "args": [
+          {
+            "node": "arg34_1"
+          },
+          4,
+          "fsdp_unit_0"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "fsdp_bucket_spec": {
+          "input_shape": [
+            2,
+            4608,
+            5120
+          ],
+          "output_shape": [
+            8,
+            4608,
+            5120
+          ],
+          "dtype": "torch.bfloat16"
+        },
+        "comm_type": "fsdp_all_gather",
+        "comm_group": "fsdp_unit_0",
+        "fsdp_degree": 4,
+        "param_name": "model.layers.1.mlp.experts.gate_up_proj",
+        "state_idx": 34,
+        "inputs": [
+          "arg34_1"
+        ],
+        "users": [
+          "wait_tensor_144"
+        ]
+      },
+      {
+        "name": "wait_tensor_144",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor",
+        "args": [
+          {
+            "node": "all_gather_into_tensor_51"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_gather_into_tensor_51"
+        ],
+        "users": [
+          "transpose_16",
+          "_free_tensor_storage_64"
+        ]
+      },
+      {
+        "name": "transpose_16",
+        "op": "call_function",
+        "target": "aten.transpose.int",
+        "args": [
+          {
+            "node": "wait_tensor_144"
+          },
+          1,
+          2
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          23592960,
+          1,
+          5120
+        ],
+        "offset": 0,
+        "shape": [
+          8,
+          5120,
+          4608
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_144"
+        ],
+        "users": [
+          "npu_grouped_matmul_2"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "npu_grouped_matmul_2",
+        "op": "call_function",
+        "target": "npu.npu_grouped_matmul.default",
+        "args": [
+          [
+            {
+              "node": "index_4"
+            }
+          ],
+          [
+            {
+              "node": "transpose_16"
+            }
+          ]
+        ],
+        "kwargs": {
+          "bias": [],
+          "group_list": {
+            "node": "cumsum_2"
+          },
+          "split_item": 3,
+          "group_type": 0
+        },
+        "outputs": [
+          {
+            "dtype": "torch.bfloat16",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              4608,
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u12 + u13"
+              },
+              4608
+            ]
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "index_4",
+          "transpose_16",
+          "cumsum_2"
+        ],
+        "users": [
+          "getitem_114"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      }
+    ]
+  },
+  {
+    "ep_start_index": 4023,
+    "gather_index": 4069,
+    "first_gmm_index": 4072,
+    "weight_source_index": 68,
+    "weight_source_op": "placeholder",
+    "rows": [
+      {
+        "name": "scatter_add__9",
+        "op": "call_function",
+        "target": "aten.scatter_add_.default",
+        "args": [
+          {
+            "node": "zeros_7"
+          },
+          0,
+          {
+            "node": "view_303"
+          },
+          {
+            "node": "ones_like_5"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "zeros_7",
+          "view_303",
+          "ones_like_5"
+        ],
+        "users": [
+          "all_to_all_single_11",
+          "_to_copy_266"
+        ],
+        "mutable": true,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "all_to_all_single_11",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "scatter_add__9"
+          },
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__9"
+        ],
+        "users": [
+          "wait_tensor_55"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_55",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_11"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_11"
+        ],
+        "users": [
+          "wait_tensor_56"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_56",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "wait_tensor_55"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_55"
+        ],
+        "users": [
+          "_to_copy_267"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_266",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "scatter_add__9"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "layout": {
+            "layout": "torch.strided"
+          },
+          "device": {
+            "device": "cpu"
+          }
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__9"
+        ],
+        "users": [
+          "unbind_24"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "unbind_24",
+        "op": "call_function",
+        "target": "aten.unbind.int",
+        "args": [
+          {
+            "node": "_to_copy_266"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 0,
+            "shape": []
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 1,
+            "shape": []
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_266"
+        ],
+        "users": [
+          "getitem_213",
+          "getitem_214"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "getitem_213",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_24"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 0,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_24"
+        ],
+        "users": [
+          "_local_scalar_dense_14"
+        ]
+      },
+      {
+        "name": "getitem_214",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_24"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 1,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_24"
+        ],
+        "users": [
+          "_local_scalar_dense_15"
+        ]
+      },
+      {
+        "name": "_local_scalar_dense_14",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_213"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_213"
+        ],
+        "users": [
+          "all_to_all_single_12",
+          "all_to_all_single_13",
+          "all_to_all_single_14",
+          "all_to_all_single_21",
+          "all_to_all_single_22",
+          "ge_65",
+          "le_8",
+          "sym_sum_3"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_65",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_14"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_14"
+        ],
+        "users": [
+          "_assert_scalar_default_27"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_27",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_65"
+          },
+          "Runtime assertion failed for expression u14 >= 0 on node 'ge_65'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_65"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "le_8",
+        "op": "call_function",
+        "target": "_operator.le",
+        "args": [
+          {
+            "node": "_local_scalar_dense_14"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_14"
+        ],
+        "users": [
+          "_assert_scalar_default_28"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_28",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "le_8"
+          },
+          "Runtime assertion failed for expression u14 <= 6912 on node 'le_8'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "le_8"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_local_scalar_dense_15",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_214"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_214"
+        ],
+        "users": [
+          "all_to_all_single_12",
+          "all_to_all_single_13",
+          "all_to_all_single_14",
+          "all_to_all_single_21",
+          "all_to_all_single_22",
+          "ge_66",
+          "le_9",
+          "sym_sum_3"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_66",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_15"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_15"
+        ],
+        "users": [
+          "_assert_scalar_default_29"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_29",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_66"
+          },
+          "Runtime assertion failed for expression u15 >= 0 on node 'ge_66'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_66"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "le_9",
+        "op": "call_function",
+        "target": "_operator.le",
+        "args": [
+          {
+            "node": "_local_scalar_dense_15"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_15"
+        ],
+        "users": [
+          "_assert_scalar_default_30"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_30",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "le_9"
+          },
+          "Runtime assertion failed for expression u15 <= 6912 on node 'le_9'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "le_9"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "sym_sum_3",
+        "op": "call_function",
+        "target": "torch.sym_sum",
+        "args": [
+          [
+            {
+              "node": "_local_scalar_dense_14"
+            },
+            {
+              "node": "_local_scalar_dense_15"
+            }
+          ]
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_14",
+          "_local_scalar_dense_15"
+        ],
+        "users": [
+          "eq_199",
+          "npu_moe_token_unpermute_grad_v2_1"
+        ]
+      },
+      {
+        "name": "eq_199",
+        "op": "call_function",
+        "target": "_operator.eq",
+        "args": [
+          {
+            "node": "sym_sum_3"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sym_sum_3"
+        ],
+        "users": [
+          "_assert_scalar_default_31"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_31",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "eq_199"
+          },
+          "Runtime assertion failed for expression Eq(u14 + u15, 6912) on node 'eq_199'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "eq_199"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_267",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "wait_tensor_56"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "layout": {
+            "layout": "torch.strided"
+          },
+          "device": {
+            "device": "cpu"
+          }
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_56"
+        ],
+        "users": [
+          "unbind_25"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "unbind_25",
+        "op": "call_function",
+        "target": "aten.unbind.int",
+        "args": [
+          {
+            "node": "_to_copy_267"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 0,
+            "shape": []
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 1,
+            "shape": []
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_267"
+        ],
+        "users": [
+          "getitem_215",
+          "getitem_216"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "getitem_215",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_25"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 0,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_25"
+        ],
+        "users": [
+          "_local_scalar_dense_16"
+        ]
+      },
+      {
+        "name": "getitem_216",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_25"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 1,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_25"
+        ],
+        "users": [
+          "_local_scalar_dense_17"
+        ]
+      },
+      {
+        "name": "_local_scalar_dense_16",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_215"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_215"
+        ],
+        "users": [
+          "all_to_all_single_12",
+          "all_to_all_single_13",
+          "all_to_all_single_14",
+          "all_to_all_single_21",
+          "all_to_all_single_22",
+          "ge_67",
+          "sym_sum_6"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_67",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_16"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_16"
+        ],
+        "users": [
+          "_assert_scalar_default_32"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_32",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_67"
+          },
+          "Runtime assertion failed for expression u16 >= 0 on node 'ge_67'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_67"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_local_scalar_dense_17",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_216"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_216"
+        ],
+        "users": [
+          "all_to_all_single_12",
+          "all_to_all_single_13",
+          "all_to_all_single_14",
+          "all_to_all_single_21",
+          "all_to_all_single_22",
+          "ge_68",
+          "sym_sum_6"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_68",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_17"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_17"
+        ],
+        "users": [
+          "_assert_scalar_default_33"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_33",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_68"
+          },
+          "Runtime assertion failed for expression u17 >= 0 on node 'ge_68'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_68"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_to_all_single_12",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "getitem_211"
+          },
+          [
+            {
+              "node": "_local_scalar_dense_16"
+            },
+            {
+              "node": "_local_scalar_dense_17"
+            }
+          ],
+          [
+            {
+              "node": "_local_scalar_dense_14"
+            },
+            {
+              "node": "_local_scalar_dense_15"
+            }
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_211",
+          "_local_scalar_dense_16",
+          "_local_scalar_dense_17",
+          "_local_scalar_dense_14",
+          "_local_scalar_dense_15"
+        ],
+        "users": [
+          "wait_tensor_57"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_57",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_12"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_12"
+        ],
+        "users": [
+          "index_6",
+          "index_16"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_to_all_single_13",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "unsqueeze_242"
+          },
+          [
+            {
+              "node": "_local_scalar_dense_16"
+            },
+            {
+              "node": "_local_scalar_dense_17"
+            }
+          ],
+          [
+            {
+              "node": "_local_scalar_dense_14"
+            },
+            {
+              "node": "_local_scalar_dense_15"
+            }
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          },
+          1
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unsqueeze_242",
+          "_local_scalar_dense_16",
+          "_local_scalar_dense_17",
+          "_local_scalar_dense_14",
+          "_local_scalar_dense_15"
+        ],
+        "users": [
+          "wait_tensor_58"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_58",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_13"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          },
+          1
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_13"
+        ],
+        "users": [
+          "squeeze_4",
+          "squeeze_27"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "squeeze_4",
+        "op": "call_function",
+        "target": "aten.squeeze.dim",
+        "args": [
+          {
+            "node": "wait_tensor_58"
+          },
+          -1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_58"
+        ],
+        "users": [
+          "sub_34"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "sub_34",
+        "op": "call_function",
+        "target": "aten.sub.Tensor",
+        "args": [
+          {
+            "node": "squeeze_4"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "squeeze_4"
+        ],
+        "users": [
+          "_to_copy_268",
+          "view_304"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_268",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "sub_34"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.float32"
+          }
+        },
+        "dtype": "torch.float32",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sub_34"
+        ],
+        "users": [
+          "sort_12"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "sort_12",
+        "op": "call_function",
+        "target": "aten.sort.default",
+        "args": [
+          {
+            "node": "_to_copy_268"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.float32",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u16 + u17"
+              }
+            ]
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u16 + u17"
+              }
+            ]
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_268"
+        ],
+        "users": [
+          "getitem_218"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "getitem_218",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "sort_12"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sort_12"
+        ],
+        "users": [
+          "index_6",
+          "index_put__11"
+        ]
+      },
+      {
+        "name": "index_6",
+        "op": "call_function",
+        "target": "aten.index.Tensor",
+        "args": [
+          {
+            "node": "wait_tensor_57"
+          },
+          [
+            {
+              "node": "getitem_218"
+            }
+          ]
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_57",
+          "getitem_218"
+        ],
+        "users": [
+          "npu_grouped_matmul_4"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "view_304",
+        "op": "call_function",
+        "target": "aten.view.default",
+        "args": [
+          {
+            "node": "sub_34"
+          },
+          [
+            -1
+          ]
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sub_34"
+        ],
+        "users": [
+          "ones_like_6",
+          "scatter_add__10"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "zeros_8",
+        "op": "call_function",
+        "target": "aten.zeros.default",
+        "args": [
+          [
+            8
+          ]
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "device": {
+            "device": "npu:0"
+          },
+          "pin_memory": false
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [],
+        "users": [
+          "scatter_add__10"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ones_like_6",
+        "op": "call_function",
+        "target": "aten.ones_like.default",
+        "args": [
+          {
+            "node": "view_304"
+          }
+        ],
+        "kwargs": {
+          "pin_memory": false
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u16 + u17"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "view_304"
+        ],
+        "users": [
+          "scatter_add__10"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "scatter_add__10",
+        "op": "call_function",
+        "target": "aten.scatter_add_.default",
+        "args": [
+          {
+            "node": "zeros_8"
+          },
+          0,
+          {
+            "node": "view_304"
+          },
+          {
+            "node": "ones_like_6"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "zeros_8",
+          "view_304",
+          "ones_like_6"
+        ],
+        "users": [
+          "cumsum_3"
+        ],
+        "mutable": true,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "cumsum_3",
+        "op": "call_function",
+        "target": "aten.cumsum.default",
+        "args": [
+          {
+            "node": "scatter_add__10"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__10"
+        ],
+        "users": [
+          "npu_grouped_matmul_4",
+          "npu_grouped_matmul_5",
+          "npu_grouped_matmul_12",
+          "npu_grouped_matmul_13",
+          "npu_grouped_matmul_14",
+          "npu_grouped_matmul_15",
+          "npu_grouped_matmul_26"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_gather_into_tensor_84",
+        "op": "call_function",
+        "target": "_c10d_functional.all_gather_into_tensor",
+        "args": [
+          {
+            "node": "arg68_1"
+          },
+          4,
+          "fsdp_unit_0"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "fsdp_bucket_spec": {
+          "input_shape": [
+            2,
+            4608,
+            5120
+          ],
+          "output_shape": [
+            8,
+            4608,
+            5120
+          ],
+          "dtype": "torch.bfloat16"
+        },
+        "comm_type": "fsdp_all_gather",
+        "comm_group": "fsdp_unit_0",
+        "fsdp_degree": 4,
+        "param_name": "model.layers.2.mlp.experts.gate_up_proj",
+        "state_idx": 68,
+        "inputs": [
+          "arg68_1"
+        ],
+        "users": [
+          "wait_tensor_177"
+        ]
+      },
+      {
+        "name": "wait_tensor_177",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor",
+        "args": [
+          {
+            "node": "all_gather_into_tensor_84"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_gather_into_tensor_84"
+        ],
+        "users": [
+          "transpose_27",
+          "_free_tensor_storage_129"
+        ]
+      },
+      {
+        "name": "transpose_27",
+        "op": "call_function",
+        "target": "aten.transpose.int",
+        "args": [
+          {
+            "node": "wait_tensor_177"
+          },
+          1,
+          2
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          23592960,
+          1,
+          5120
+        ],
+        "offset": 0,
+        "shape": [
+          8,
+          5120,
+          4608
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_177"
+        ],
+        "users": [
+          "npu_grouped_matmul_4"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "npu_grouped_matmul_4",
+        "op": "call_function",
+        "target": "npu.npu_grouped_matmul.default",
+        "args": [
+          [
+            {
+              "node": "index_6"
+            }
+          ],
+          [
+            {
+              "node": "transpose_27"
+            }
+          ]
+        ],
+        "kwargs": {
+          "bias": [],
+          "group_list": {
+            "node": "cumsum_3"
+          },
+          "split_item": 3,
+          "group_type": 0
+        },
+        "outputs": [
+          {
+            "dtype": "torch.bfloat16",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              4608,
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u16 + u17"
+              },
+              4608
+            ]
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "index_6",
+          "transpose_27",
+          "cumsum_3"
+        ],
+        "users": [
+          "getitem_219"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      }
+    ]
+  },
+  {
+    "ep_start_index": 4735,
+    "gather_index": 4781,
+    "first_gmm_index": 4784,
+    "weight_source_index": 91,
+    "weight_source_op": "placeholder",
+    "rows": [
+      {
+        "name": "scatter_add__12",
+        "op": "call_function",
+        "target": "aten.scatter_add_.default",
+        "args": [
+          {
+            "node": "zeros_10"
+          },
+          0,
+          {
+            "node": "view_344"
+          },
+          {
+            "node": "ones_like_7"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "zeros_10",
+          "view_344",
+          "ones_like_7"
+        ],
+        "users": [
+          "all_to_all_single_15",
+          "_to_copy_308"
+        ],
+        "mutable": true,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "all_to_all_single_15",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "scatter_add__12"
+          },
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__12"
+        ],
+        "users": [
+          "wait_tensor_65"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_65",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_15"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_15"
+        ],
+        "users": [
+          "wait_tensor_66"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_66",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "wait_tensor_65"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_65"
+        ],
+        "users": [
+          "_to_copy_309"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_308",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "scatter_add__12"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "layout": {
+            "layout": "torch.strided"
+          },
+          "device": {
+            "device": "cpu"
+          }
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__12"
+        ],
+        "users": [
+          "unbind_31"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "unbind_31",
+        "op": "call_function",
+        "target": "aten.unbind.int",
+        "args": [
+          {
+            "node": "_to_copy_308"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 0,
+            "shape": []
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 1,
+            "shape": []
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_308"
+        ],
+        "users": [
+          "getitem_270",
+          "getitem_271"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "getitem_270",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_31"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 0,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_31"
+        ],
+        "users": [
+          "_local_scalar_dense_18"
+        ]
+      },
+      {
+        "name": "getitem_271",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_31"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 1,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_31"
+        ],
+        "users": [
+          "_local_scalar_dense_19"
+        ]
+      },
+      {
+        "name": "_local_scalar_dense_18",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_270"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_270"
+        ],
+        "users": [
+          "all_to_all_single_16",
+          "all_to_all_single_17",
+          "all_to_all_single_18",
+          "all_to_all_single_19",
+          "all_to_all_single_20",
+          "ge_69",
+          "le_10",
+          "sym_sum_4"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_69",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_18"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_18"
+        ],
+        "users": [
+          "_assert_scalar_default_34"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_34",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_69"
+          },
+          "Runtime assertion failed for expression u18 >= 0 on node 'ge_69'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_69"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "le_10",
+        "op": "call_function",
+        "target": "_operator.le",
+        "args": [
+          {
+            "node": "_local_scalar_dense_18"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_18"
+        ],
+        "users": [
+          "_assert_scalar_default_35"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_35",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "le_10"
+          },
+          "Runtime assertion failed for expression u18 <= 6912 on node 'le_10'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "le_10"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_local_scalar_dense_19",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_271"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_271"
+        ],
+        "users": [
+          "all_to_all_single_16",
+          "all_to_all_single_17",
+          "all_to_all_single_18",
+          "all_to_all_single_19",
+          "all_to_all_single_20",
+          "ge_70",
+          "le_11",
+          "sym_sum_4"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_70",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_19"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_19"
+        ],
+        "users": [
+          "_assert_scalar_default_36"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_36",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_70"
+          },
+          "Runtime assertion failed for expression u19 >= 0 on node 'ge_70'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_70"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "le_11",
+        "op": "call_function",
+        "target": "_operator.le",
+        "args": [
+          {
+            "node": "_local_scalar_dense_19"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_19"
+        ],
+        "users": [
+          "_assert_scalar_default_37"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_37",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "le_11"
+          },
+          "Runtime assertion failed for expression u19 <= 6912 on node 'le_11'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "le_11"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "sym_sum_4",
+        "op": "call_function",
+        "target": "torch.sym_sum",
+        "args": [
+          [
+            {
+              "node": "_local_scalar_dense_18"
+            },
+            {
+              "node": "_local_scalar_dense_19"
+            }
+          ]
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_18",
+          "_local_scalar_dense_19"
+        ],
+        "users": [
+          "eq_200",
+          "npu_moe_token_unpermute_grad_v2"
+        ]
+      },
+      {
+        "name": "eq_200",
+        "op": "call_function",
+        "target": "_operator.eq",
+        "args": [
+          {
+            "node": "sym_sum_4"
+          },
+          6912
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sym_sum_4"
+        ],
+        "users": [
+          "_assert_scalar_default_38"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_38",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "eq_200"
+          },
+          "Runtime assertion failed for expression Eq(u18 + u19, 6912) on node 'eq_200'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "eq_200"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_309",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "wait_tensor_66"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "layout": {
+            "layout": "torch.strided"
+          },
+          "device": {
+            "device": "cpu"
+          }
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          2
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_66"
+        ],
+        "users": [
+          "unbind_32"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "unbind_32",
+        "op": "call_function",
+        "target": "aten.unbind.int",
+        "args": [
+          {
+            "node": "_to_copy_309"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 0,
+            "shape": []
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "cpu",
+            "stride": [],
+            "offset": 1,
+            "shape": []
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_309"
+        ],
+        "users": [
+          "getitem_272",
+          "getitem_273"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "getitem_272",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_32"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 0,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_32"
+        ],
+        "users": [
+          "_local_scalar_dense_20"
+        ]
+      },
+      {
+        "name": "getitem_273",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "unbind_32"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "cpu",
+        "stride": [],
+        "offset": 1,
+        "shape": [],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unbind_32"
+        ],
+        "users": [
+          "_local_scalar_dense_21"
+        ]
+      },
+      {
+        "name": "_local_scalar_dense_20",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_272"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_272"
+        ],
+        "users": [
+          "all_to_all_single_16",
+          "all_to_all_single_17",
+          "all_to_all_single_18",
+          "all_to_all_single_19",
+          "all_to_all_single_20",
+          "ge_71",
+          "sym_sum_5"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_71",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_20"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_20"
+        ],
+        "users": [
+          "_assert_scalar_default_39"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_39",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_71"
+          },
+          "Runtime assertion failed for expression u20 >= 0 on node 'ge_71'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_71"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_local_scalar_dense_21",
+        "op": "call_function",
+        "target": "aten._local_scalar_dense.default",
+        "args": [
+          {
+            "node": "getitem_273"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_273"
+        ],
+        "users": [
+          "all_to_all_single_16",
+          "all_to_all_single_17",
+          "all_to_all_single_18",
+          "all_to_all_single_19",
+          "all_to_all_single_20",
+          "ge_72",
+          "sym_sum_5"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ge_72",
+        "op": "call_function",
+        "target": "_operator.ge",
+        "args": [
+          {
+            "node": "_local_scalar_dense_21"
+          },
+          0
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_local_scalar_dense_21"
+        ],
+        "users": [
+          "_assert_scalar_default_40"
+        ]
+      },
+      {
+        "name": "_assert_scalar_default_40",
+        "op": "call_function",
+        "target": "aten._assert_scalar.default",
+        "args": [
+          {
+            "node": "ge_72"
+          },
+          "Runtime assertion failed for expression u21 >= 0 on node 'ge_72'"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "ge_72"
+        ],
+        "users": [],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_to_all_single_16",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "getitem_268"
+          },
+          [
+            {
+              "node": "_local_scalar_dense_20"
+            },
+            {
+              "node": "_local_scalar_dense_21"
+            }
+          ],
+          [
+            {
+              "node": "_local_scalar_dense_18"
+            },
+            {
+              "node": "_local_scalar_dense_19"
+            }
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "getitem_268",
+          "_local_scalar_dense_20",
+          "_local_scalar_dense_21",
+          "_local_scalar_dense_18",
+          "_local_scalar_dense_19"
+        ],
+        "users": [
+          "wait_tensor_67"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_67",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_16"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_16"
+        ],
+        "users": [
+          "index_8",
+          "index_17"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_to_all_single_17",
+        "op": "call_function",
+        "target": "_c10d_functional.all_to_all_single.default",
+        "args": [
+          {
+            "node": "unsqueeze_262"
+          },
+          [
+            {
+              "node": "_local_scalar_dense_20"
+            },
+            {
+              "node": "_local_scalar_dense_21"
+            }
+          ],
+          [
+            {
+              "node": "_local_scalar_dense_18"
+            },
+            {
+              "node": "_local_scalar_dense_19"
+            }
+          ],
+          "3"
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          },
+          1
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "unsqueeze_262",
+          "_local_scalar_dense_20",
+          "_local_scalar_dense_21",
+          "_local_scalar_dense_18",
+          "_local_scalar_dense_19"
+        ],
+        "users": [
+          "wait_tensor_68"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "wait_tensor_68",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor.default",
+        "args": [
+          {
+            "node": "all_to_all_single_17"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          },
+          1
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_to_all_single_17"
+        ],
+        "users": [
+          "squeeze_5",
+          "squeeze_28"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "squeeze_5",
+        "op": "call_function",
+        "target": "aten.squeeze.dim",
+        "args": [
+          {
+            "node": "wait_tensor_68"
+          },
+          -1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_68"
+        ],
+        "users": [
+          "sub_38"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "sub_38",
+        "op": "call_function",
+        "target": "aten.sub.Tensor",
+        "args": [
+          {
+            "node": "squeeze_5"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "squeeze_5"
+        ],
+        "users": [
+          "_to_copy_310",
+          "view_345"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "_to_copy_310",
+        "op": "call_function",
+        "target": "aten._to_copy.default",
+        "args": [
+          {
+            "node": "sub_38"
+          }
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.float32"
+          }
+        },
+        "dtype": "torch.float32",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sub_38"
+        ],
+        "users": [
+          "sort_13"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "sort_13",
+        "op": "call_function",
+        "target": "aten.sort.default",
+        "args": [
+          {
+            "node": "_to_copy_310"
+          }
+        ],
+        "kwargs": {},
+        "outputs": [
+          {
+            "dtype": "torch.float32",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u20 + u21"
+              }
+            ]
+          },
+          {
+            "dtype": "torch.int64",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u20 + u21"
+              }
+            ]
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "_to_copy_310"
+        ],
+        "users": [
+          "getitem_275"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "getitem_275",
+        "op": "call_function",
+        "target": "_operator.getitem",
+        "args": [
+          {
+            "node": "sort_13"
+          },
+          1
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sort_13"
+        ],
+        "users": [
+          "index_8",
+          "index_put__12"
+        ]
+      },
+      {
+        "name": "index_8",
+        "op": "call_function",
+        "target": "aten.index.Tensor",
+        "args": [
+          {
+            "node": "wait_tensor_67"
+          },
+          [
+            {
+              "node": "getitem_275"
+            }
+          ]
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          5120,
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          },
+          5120
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_67",
+          "getitem_275"
+        ],
+        "users": [
+          "npu_grouped_matmul_6"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "view_345",
+        "op": "call_function",
+        "target": "aten.view.default",
+        "args": [
+          {
+            "node": "sub_38"
+          },
+          [
+            -1
+          ]
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "sub_38"
+        ],
+        "users": [
+          "ones_like_8",
+          "scatter_add__13"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "zeros_11",
+        "op": "call_function",
+        "target": "aten.zeros.default",
+        "args": [
+          [
+            8
+          ]
+        ],
+        "kwargs": {
+          "dtype": {
+            "dtype": "torch.int64"
+          },
+          "device": {
+            "device": "npu:0"
+          },
+          "pin_memory": false
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [],
+        "users": [
+          "scatter_add__13"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "ones_like_8",
+        "op": "call_function",
+        "target": "aten.ones_like.default",
+        "args": [
+          {
+            "node": "view_345"
+          }
+        ],
+        "kwargs": {
+          "pin_memory": false
+        },
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          {
+            "SymInt": "u20 + u21"
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "view_345"
+        ],
+        "users": [
+          "scatter_add__13"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "scatter_add__13",
+        "op": "call_function",
+        "target": "aten.scatter_add_.default",
+        "args": [
+          {
+            "node": "zeros_11"
+          },
+          0,
+          {
+            "node": "view_345"
+          },
+          {
+            "node": "ones_like_8"
+          }
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "zeros_11",
+          "view_345",
+          "ones_like_8"
+        ],
+        "users": [
+          "cumsum_4"
+        ],
+        "mutable": true,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "cumsum_4",
+        "op": "call_function",
+        "target": "aten.cumsum.default",
+        "args": [
+          {
+            "node": "scatter_add__13"
+          },
+          0
+        ],
+        "kwargs": {},
+        "dtype": "torch.int64",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          1
+        ],
+        "offset": 0,
+        "shape": [
+          8
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "scatter_add__13"
+        ],
+        "users": [
+          "npu_grouped_matmul_6",
+          "npu_grouped_matmul_7",
+          "npu_grouped_matmul_8",
+          "npu_grouped_matmul_9",
+          "npu_grouped_matmul_10",
+          "npu_grouped_matmul_11",
+          "npu_grouped_matmul_27"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      },
+      {
+        "name": "all_gather_into_tensor_106",
+        "op": "call_function",
+        "target": "_c10d_functional.all_gather_into_tensor",
+        "args": [
+          {
+            "node": "arg91_1"
+          },
+          4,
+          "fsdp_unit_0"
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "fsdp_bucket_spec": {
+          "input_shape": [
+            2,
+            4608,
+            5120
+          ],
+          "output_shape": [
+            8,
+            4608,
+            5120
+          ],
+          "dtype": "torch.bfloat16"
+        },
+        "comm_type": "fsdp_all_gather",
+        "comm_group": "fsdp_unit_0",
+        "fsdp_degree": 4,
+        "param_name": "model.layers.3.mlp.experts.gate_up_proj",
+        "state_idx": 91,
+        "inputs": [
+          "arg91_1"
+        ],
+        "users": [
+          "wait_tensor_199"
+        ]
+      },
+      {
+        "name": "wait_tensor_199",
+        "op": "call_function",
+        "target": "_c10d_functional.wait_tensor",
+        "args": [
+          {
+            "node": "all_gather_into_tensor_106"
+          }
+        ],
+        "kwargs": {},
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "all_gather_into_tensor_106"
+        ],
+        "users": [
+          "transpose_35",
+          "_free_tensor_storage_173"
+        ]
+      },
+      {
+        "name": "transpose_35",
+        "op": "call_function",
+        "target": "aten.transpose.int",
+        "args": [
+          {
+            "node": "wait_tensor_199"
+          },
+          1,
+          2
+        ],
+        "kwargs": {},
+        "dtype": "torch.bfloat16",
+        "requires_grad": false,
+        "device": "npu:0",
+        "stride": [
+          23592960,
+          1,
+          5120
+        ],
+        "offset": 0,
+        "shape": [
+          8,
+          5120,
+          4608
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "wait_tensor_199"
+        ],
+        "users": [
+          "npu_grouped_matmul_6"
+        ],
+        "mutable": false,
+        "alias_inputs": [
+          "self"
+        ],
+        "aliases": true
+      },
+      {
+        "name": "npu_grouped_matmul_6",
+        "op": "call_function",
+        "target": "npu.npu_grouped_matmul.default",
+        "args": [
+          [
+            {
+              "node": "index_8"
+            }
+          ],
+          [
+            {
+              "node": "transpose_35"
+            }
+          ]
+        ],
+        "kwargs": {
+          "bias": [],
+          "group_list": {
+            "node": "cumsum_4"
+          },
+          "split_item": 3,
+          "group_type": 0
+        },
+        "outputs": [
+          {
+            "dtype": "torch.bfloat16",
+            "requires_grad": false,
+            "device": "npu:0",
+            "stride": [
+              4608,
+              1
+            ],
+            "offset": 0,
+            "shape": [
+              {
+                "SymInt": "u20 + u21"
+              },
+              4608
+            ]
+          }
+        ],
+        "phase": "forward",
+        "recomputed": false,
+        "inputs": [
+          "index_8",
+          "transpose_35",
+          "cumsum_4"
+        ],
+        "users": [
+          "getitem_276"
+        ],
+        "mutable": false,
+        "alias_inputs": [],
+        "aliases": false
+      }
+    ]
+  }
+]

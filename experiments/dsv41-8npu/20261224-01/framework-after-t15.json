@@ -1,0 +1,50 @@
+{
+  "after_event": "t15-5a1a0cfa",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "matched eight-rank operator comparison for Lead and optimizer",
+  "changed_at": 1798035740.3600242,
+  "campaign_files": {
+    "campaign.json": "35dea4184a900ad049c6aed479f84f69fd37e592f68ca8d2d1359c31f86de8c9",
+    "mission.json": "083549f5827183e6cd346fe0cc946599bc5c5b1d95715ded22d62c9b55a80b89",
+    "rounds.json": "2cadb23a8cceddc9634c87efbe93cd99c155484196db1a6bc9a3fcb384e5d376"
+  },
+  "old_binding": "1347ad7ac2434f97ccda5620d671d4d01d33b10f7eca72cfec8ea6df77059e19",
+  "new_binding": "fb6bf8ee8d633426871fa88ec859f1815979f2c52eb27f08e56c198a06b2e048",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-b9895050b754469e90eeba6b73bcbc41",
+  "old_revision": "017e91c",
+  "new_revision": "3122dd8",
+  "sources_changed": [
+    "graph_rsi/agents/persistent.py",
+    "graph_rsi/controller.py",
+    "graph_rsi/experiment/operator_deltas.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "measured_trials": 20,
+    "inherited": "",
+    "origin_id": null
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "after_event": "t42-daf21313",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "Show directly imported frozen HP helpers and referenced constants to code reviewers",
+  "changed_at": 1798056542.5621839,
+  "campaign_files": {
+    "campaign.json": "70be62ced308413cfe28f2975ea288add71de0426b65114157594c1386633b64",
+    "mission.json": "bee4d2847cc1aa0b7763347d3c8284fa863ad95c530f0ad99df6d074eea10de4",
+    "rounds.json": "f33bb75de59368671bd8d39eac435d3d4fe7e3dfd8c00e7cb004cd303a6d7d35"
+  },
+  "old_binding": "c15b8da35abced6f7cad75fd1ed08629d4bdf2e99fb29a3cfc8b71e5f494f5a7",
+  "new_binding": "0b772d8b5e4cd7f088e98389244e1e2b52c51617df09cb504371452aeddc140b",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-a4c591fa537443c08054ea474514ebcb",
+  "old_revision": "e9e096a",
+  "new_revision": "3c52b60",
+  "sources_changed": [
+    "graph_rsi/agents/worktree.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "inherited": "",
+    "origin_id": null,
+    "until_deadline": true
+  }
+}

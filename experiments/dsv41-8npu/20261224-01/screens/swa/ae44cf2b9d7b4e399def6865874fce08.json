@@ -1,0 +1,209 @@
+{
+  "token": "ae44cf2b9d7b4e399def6865874fce08",
+  "mode": "swa",
+  "formal_trial": false,
+  "diagnostic_only": true,
+  "started": 1798040001.4880855,
+  "finished": 1798040014.6595764,
+  "parent": "",
+  "candidate": "bd6f4448d82ab1e2a7d420f1c1c61acd2bcd146549dc262b48a72af694731fe9",
+  "trial_id": null,
+  "layer_sha256": "bd6f4448d82ab1e2a7d420f1c1c61acd2bcd146549dc262b48a72af694731fe9",
+  "layer_source": "screens/swa/ae44cf2b9d7b4e399def6865874fce08.py",
+  "hypothesis": "用原矩阵乘反向处理全长输入，验证共享键归约。",
+  "config": {
+    "length": 2304,
+    "heads": 32,
+    "dim": 512,
+    "window": 128,
+    "dtype": "bfloat16",
+    "offset": 0,
+    "batch": 1,
+    "seed": 17,
+    "device": "npu"
+  },
+  "result": {
+    "diagnostic_only": true,
+    "hit": true,
+    "hit_lines": [
+      268,
+      269,
+      271,
+      272,
+      273,
+      274,
+      278,
+      281,
+      725,
+      726,
+      728,
+      729,
+      732,
+      733,
+      734,
+      735
+    ],
+    "config": {
+      "device": "npu",
+      "length": 2304,
+      "heads": 32,
+      "dim": 512,
+      "window": 128,
+      "dtype": "bfloat16",
+      "batch": 1,
+      "offset": 0,
+      "seed": 17
+    },
+    "blocked": true,
+    "op_shapes": {
+      "forward": [
+        {
+          "op": "matmul",
+          "shapes": [
+            [
+              1,
+              32,
+              256,
+              512
+            ],
+            [
+              1,
+              1,
+              512,
+              256
+            ]
+          ],
+          "count": 1
+        },
+        {
+          "op": "matmul",
+          "shapes": [
+            [
+              1,
+              32,
+              256,
+              512
+            ],
+            [
+              1,
+              1,
+              512,
+              383
+            ]
+          ],
+          "count": 8
+        },
+        {
+          "op": "_softmax",
+          "shapes": [
+            [
+              1,
+              32,
+              2304,
+              2305
+            ]
+          ],
+          "count": 1
+        },
+        {
+          "op": "matmul",
+          "shapes": [
+            [
+              1,
+              32,
+              2304,
+              2304
+            ],
+            [
+              1,
+              1,
+              2304,
+              512
+            ]
+          ],
+          "count": 1
+        }
+      ],
+      "backward": [
+        {
+          "op": "_softmax_backward_data",
+          "shapes": [
+            [
+              1,
+              32,
+              2304,
+              2305
+            ],
+            [
+              1,
+              32,
+              2304,
+              2305
+            ]
+          ],
+          "count": 1
+        }
+      ]
+    },
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "calls": 0,
+    "blocks": [],
+    "output": {
+      "shape": [
+        1,
+        2304,
+        32,
+        512
+      ],
+      "changed": 0,
+      "violations": 0,
+      "max_abs": 0.0,
+      "first": null,
+      "first_violation": null,
+      "worst": null
+    },
+    "dq": {
+      "shape": [
+        1,
+        32,
+        2304,
+        512
+      ],
+      "changed": 0,
+      "violations": 0,
+      "max_abs": 0.0,
+      "first": null,
+      "first_violation": null,
+      "worst": null
+    },
+    "dkv": {
+      "shape": [
+        1,
+        1,
+        2304,
+        512
+      ],
+      "changed": 0,
+      "violations": 0,
+      "max_abs": 0.0,
+      "first": null,
+      "first_violation": null,
+      "worst": null
+    },
+    "dsink": {
+      "shape": [
+        32
+      ],
+      "changed": 0,
+      "violations": 0,
+      "max_abs": 0.0,
+      "first": null,
+      "first_violation": null,
+      "worst": null
+    },
+    "passed": true,
+    "status": "measured",
+    "device_id": 8
+  }
+}

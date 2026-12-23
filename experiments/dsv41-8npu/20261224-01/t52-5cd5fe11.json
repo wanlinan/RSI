@@ -1,0 +1,77 @@
+{
+  "id": "t52-5cd5fe11",
+  "stage": "preflight",
+  "sha256": "e2c867f8764a49bbdeb2674781a8771212966b8016edc9741289cc8d470d91b3",
+  "hypothesis": {
+    "observation": "已撤回 t51 的 MoE 和 Engram 计数降位宽。新候选只改 Engram 在通信返回后的重排。NPU 上用 `index_copy_` 按原排列写回，省去输出清零、索引扩展和 scatter-add。发包计数与通信顺序沿用父版。 CPU BF16 对照覆盖空输入、单行及两种实际规模，输出和输入梯度逐元素一致。候选已保留供自动送测，八卡无 Prof 稳态步时、训练数值和逐卡显存仍待验证。当前已验证累计步时降幅为 11.82%。",
+    "mechanism": "已撤回 t51 的 MoE 和 Engram 计数降位宽。新候选只改 Engram 在通信返回后的重排。NPU 上用 `index_copy_` 按原排列写回，省去输出清零、索引扩展和 scatter-add。发包计数与通信顺序沿用父版。 CPU BF16 对照覆盖空输入、单行及两种实际规模，输出和输入梯度逐元素一致。候选已保留供自动送测，八卡无 Prof 稳态步时、训练数值和逐卡显存仍待验证。当前已验证累计步时降幅为 11.82%。",
+    "falsifier": "以同期整网对照为准，精度、显存或任一组稳态收益不达标均不晋级",
+    "overlap_anchor": "__whole_model__",
+    "overlap_purpose": "improve",
+    "reference_id": "t47-cefefc4b",
+    "report_sha256": "619f1d8d557fc6c17ebb801f203bc12370ffca731e2353eed7b3a61c41a1189c",
+    "authorship": "a5e9f4a3cf9b71d73e7e4ef1cdaa164d05805ca6bef54aae95d6b429aa0d3871",
+    "citations": [],
+    "origin": {
+      "mode": "authored"
+    }
+  },
+  "parent": "a193d1753fe5ec3549549df29cb3f3430b407c73b02673f2472adbeec52e4501",
+  "restore": false,
+  "direction": "hp_parallel_engram",
+  "decision": "failed",
+  "metrics": {
+    "stage": "preflight/e2c867f8764a49bbdeb2674781a8771212966b8016edc9741289cc8d470d91b3",
+    "reason": "experiment_failed",
+    "errors": [
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ERR99999"
+        ]
+      },
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ChildFailedError"
+        ]
+      },
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ValueError"
+        ]
+      }
+    ],
+    "pass_lines": [],
+    "pass_diagnostic": {
+      "stage": "hp_contract",
+      "error": "GraphContractMismatch",
+      "hint": "有序通信签名变化。核对通信类型、组、顺序及输入输出元数据。",
+      "section": "protocol",
+      "index": 466,
+      "field": "shape"
+    },
+    "contemporary_parent": {
+      "diagnostic_only": true,
+      "parent_sha256": "a193d1753fe5ec3549549df29cb3f3430b407c73b02673f2472adbeec52e4501",
+      "candidate_sha256": "e2c867f8764a49bbdeb2674781a8771212966b8016edc9741289cc8d470d91b3",
+      "available": false,
+      "stages": {
+        "A1": {
+          "start": 1798061348.9900134,
+          "end": 1798061469.108211,
+          "step_ms": 1529.8765645
+        },
+        "B": {
+          "start": 1798061470.7577689
+        }
+      },
+      "queued_before": [],
+      "reason": "no_matched_window"
+    }
+  }
+}

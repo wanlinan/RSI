@@ -1,0 +1,3711 @@
+{
+  "trial": "t45-f175de96",
+  "sha256": "a193d1753fe5ec3549549df29cb3f3430b407c73b02673f2472adbeec52e4501",
+  "diagnostic_only": true,
+  "method": "Local clock per rank. Signed task start minus CANN node launch start. Empty time is the non-negative gap from previous completion to next start inside each of nine AR-completion-to-next-collective intervals. Late submission time counts only empty time before the next CANN launch begins. This includes upstream synchronization and does not establish host causality.",
+  "rows": [
+    {
+      "rank": 0,
+      "step": 9,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 24.740000000000002,
+      "lead_under_50us": 225,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 428.6,
+          "empty_us": 696.06,
+          "before_launch_us": 325.72,
+          "within_launch_us": 162.23,
+          "after_launch_us": 208.11,
+          "median_lead_us": 15.6,
+          "top": [
+            [
+              69.2,
+              "hcom_allReduce__503_28_1"
+            ],
+            [
+              65.93,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 421.1,
+          "empty_us": 615.04,
+          "before_launch_us": 296.0,
+          "within_launch_us": 130.44,
+          "after_launch_us": 188.6,
+          "median_lead_us": 26.04,
+          "top": [
+            [
+              117.32,
+              "GreaterEqual"
+            ],
+            [
+              109.14,
+              "AsStrided"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 425.2,
+          "empty_us": 1011.66,
+          "before_launch_us": 694.09,
+          "within_launch_us": 152.64,
+          "after_launch_us": 164.93,
+          "median_lead_us": 23.76,
+          "top": [
+            [
+              151.14,
+              "Cast"
+            ],
+            [
+              119.04,
+              "AsStrided"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 427.04,
+          "empty_us": 557.8,
+          "before_launch_us": 343.7,
+          "within_launch_us": 96.17,
+          "after_launch_us": 117.93,
+          "median_lead_us": 21.36,
+          "top": [
+            [
+              118.77,
+              "TensorMove"
+            ],
+            [
+              71.96,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 423.3,
+          "empty_us": 1134.46,
+          "before_launch_us": 841.67,
+          "within_launch_us": 116.8,
+          "after_launch_us": 175.99,
+          "median_lead_us": 25.95,
+          "top": [
+            [
+              266.87,
+              "AsStrided"
+            ],
+            [
+              106.2,
+              "Cast"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 435.4,
+          "empty_us": 841.18,
+          "before_launch_us": 530.8,
+          "within_launch_us": 141.67,
+          "after_launch_us": 168.71,
+          "median_lead_us": 28.240000000000002,
+          "top": [
+            [
+              115.75,
+              "AsStrided"
+            ],
+            [
+              73.72,
+              "ReduceSum"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 430.76,
+          "empty_us": 925.72,
+          "before_launch_us": 622.19,
+          "within_launch_us": 126.49,
+          "after_launch_us": 177.04,
+          "median_lead_us": 23.89,
+          "top": [
+            [
+              125.35,
+              "Transpose"
+            ],
+            [
+              108.31,
+              "hcom_allReduce__503_34_1"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 427.56,
+          "empty_us": 720.9,
+          "before_launch_us": 433.49,
+          "within_launch_us": 106.84,
+          "after_launch_us": 180.57,
+          "median_lead_us": 23.38,
+          "top": [
+            [
+              90.97,
+              "AsStrided"
+            ],
+            [
+              82.98,
+              "TensorMove"
+            ]
+          ]
+        },
+        {
+          "count": 17,
+          "busy_us": 198.68,
+          "empty_us": 989.52,
+          "before_launch_us": 732.4,
+          "within_launch_us": 128.34,
+          "after_launch_us": 128.78,
+          "median_lead_us": 26.46,
+          "top": [
+            [
+              307.92,
+              "hcom_allGather__909_65_1"
+            ],
+            [
+              124.42,
+              "ConcatD"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 0,
+      "step": 9,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 32.46,
+      "lead_under_50us": 181,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 430.36,
+          "empty_us": 190.06,
+          "before_launch_us": 60.16,
+          "within_launch_us": 16.88,
+          "after_launch_us": 113.02,
+          "median_lead_us": 27.26,
+          "top": [
+            [
+              60.16,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 427.02,
+          "empty_us": 206.84,
+          "before_launch_us": 86.17,
+          "within_launch_us": 19.35,
+          "after_launch_us": 101.32,
+          "median_lead_us": 31.92,
+          "top": [
+            [
+              80.81,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 421.16,
+          "empty_us": 222.62,
+          "before_launch_us": 66.36,
+          "within_launch_us": 19.95,
+          "after_launch_us": 136.31,
+          "median_lead_us": 34.95,
+          "top": [
+            [
+              63.5,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 432.42,
+          "empty_us": 225.06,
+          "before_launch_us": 90.21,
+          "within_launch_us": 12.71,
+          "after_launch_us": 122.14,
+          "median_lead_us": 36.01,
+          "top": [
+            [
+              90.21,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 428.64,
+          "empty_us": 213.34,
+          "before_launch_us": 60.52,
+          "within_launch_us": 10.8,
+          "after_launch_us": 142.02,
+          "median_lead_us": 27.66,
+          "top": [
+            [
+              60.52,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 425.54,
+          "empty_us": 257.38,
+          "before_launch_us": 72.24,
+          "within_launch_us": 30.64,
+          "after_launch_us": 154.5,
+          "median_lead_us": 26.59,
+          "top": [
+            [
+              60.76,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 425.96,
+          "empty_us": 237.32,
+          "before_launch_us": 82.8,
+          "within_launch_us": 32.28,
+          "after_launch_us": 122.24,
+          "median_lead_us": 43.730000000000004,
+          "top": [
+            [
+              67.16,
+              "GreaterEqual"
+            ],
+            [
+              15.64,
+              "TopKV2"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 427.64,
+          "empty_us": 248.34,
+          "before_launch_us": 67.81,
+          "within_launch_us": 44.44,
+          "after_launch_us": 136.09,
+          "median_lead_us": 34.68,
+          "top": [
+            [
+              67.81,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 17,
+          "busy_us": 197.68,
+          "empty_us": 256.84,
+          "before_launch_us": 51.78,
+          "within_launch_us": 89.34,
+          "after_launch_us": 115.72,
+          "median_lead_us": 31.12,
+          "top": [
+            [
+              37.43,
+              "GreaterEqual"
+            ],
+            [
+              13.84,
+              "hcom_allGather__909_370_1"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 0,
+      "step": 10,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 36.08,
+      "lead_under_50us": 183,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 421.68,
+          "empty_us": 329.12,
+          "before_launch_us": 98.17,
+          "within_launch_us": 47.36,
+          "after_launch_us": 183.59,
+          "median_lead_us": 34.22,
+          "top": [
+            [
+              94.67,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 422.76,
+          "empty_us": 184.04,
+          "before_launch_us": 53.82,
+          "within_launch_us": 18.7,
+          "after_launch_us": 111.52,
+          "median_lead_us": 43.18,
+          "top": [
+            [
+              53.82,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 426.74,
+          "empty_us": 271.76,
+          "before_launch_us": 64.89,
+          "within_launch_us": 41.16,
+          "after_launch_us": 165.71,
+          "median_lead_us": 35.88,
+          "top": [
+            [
+              64.89,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 422.18,
+          "empty_us": 223.08,
+          "before_launch_us": 88.9,
+          "within_launch_us": 24.57,
+          "after_launch_us": 109.61,
+          "median_lead_us": 31.3,
+          "top": [
+            [
+              88.9,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 422.98,
+          "empty_us": 185.28,
+          "before_launch_us": 52.91,
+          "within_launch_us": 12.06,
+          "after_launch_us": 120.31,
+          "median_lead_us": 34.34,
+          "top": [
+            [
+              52.91,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 423.08,
+          "empty_us": 246.66,
+          "before_launch_us": 73.84,
+          "within_launch_us": 32.14,
+          "after_launch_us": 140.68,
+          "median_lead_us": 29.88,
+          "top": [
+            [
+              61.66,
+              "GreaterEqual"
+            ],
+            [
+              12.18,
+              "MaskedFill"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 425.44,
+          "empty_us": 205.34,
+          "before_launch_us": 61.11,
+          "within_launch_us": 22.57,
+          "after_launch_us": 121.66,
+          "median_lead_us": 40.050000000000004,
+          "top": [
+            [
+              61.11,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 423.84,
+          "empty_us": 250.12,
+          "before_launch_us": 41.55,
+          "within_launch_us": 67.59,
+          "after_launch_us": 140.98,
+          "median_lead_us": 29.54,
+          "top": [
+            [
+              40.55,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 17,
+          "busy_us": 199.38,
+          "empty_us": 253.54,
+          "before_launch_us": 71.05,
+          "within_launch_us": 71.9,
+          "after_launch_us": 110.59,
+          "median_lead_us": 37.83,
+          "top": [
+            [
+              71.05,
+              "GreaterEqual"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 0,
+      "step": 10,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 2848.89,
+      "lead_under_50us": 8,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 422.0,
+          "empty_us": 10.2,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.2,
+          "median_lead_us": 6177.71,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 423.1,
+          "empty_us": 10.48,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.48,
+          "median_lead_us": 5324.5,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 420.98,
+          "empty_us": 10.86,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.86,
+          "median_lead_us": 4490.31,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 421.36,
+          "empty_us": 10.06,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.06,
+          "median_lead_us": 3745.07,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 424.7,
+          "empty_us": 11.04,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 11.04,
+          "median_lead_us": 2804.5,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 422.52,
+          "empty_us": 9.46,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.46,
+          "median_lead_us": 2007.88,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.08,
+          "empty_us": 9.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.68,
+          "median_lead_us": 1189.07,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.96,
+          "empty_us": 10.0,
+          "before_launch_us": 0.0,
+          "within_launch_us": 1.06,
+          "after_launch_us": 8.94,
+          "median_lead_us": 270.34000000000003,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 197.64,
+          "empty_us": 298.18,
+          "before_launch_us": 96.64,
+          "within_launch_us": 97.8,
+          "after_launch_us": 103.74,
+          "median_lead_us": 50.26,
+          "top": [
+            [
+              62.2,
+              "GreaterEqual"
+            ],
+            [
+              34.44,
+              "hcom_allGather__909_1020_1"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 1,
+      "step": 9,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 17498.71,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 421.1,
+          "empty_us": 10.18,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.18,
+          "median_lead_us": 14242.960000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 427.18,
+          "empty_us": 10.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.68,
+          "median_lead_us": 15053.19,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 420.24,
+          "empty_us": 10.34,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.34,
+          "median_lead_us": 15732.92,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.16,
+          "empty_us": 9.48,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.48,
+          "median_lead_us": 16884.09,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 422.26,
+          "empty_us": 9.58,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.58,
+          "median_lead_us": 17504.4,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 427.76,
+          "empty_us": 10.02,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.02,
+          "median_lead_us": 18799.52,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 422.06,
+          "empty_us": 9.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.68,
+          "median_lead_us": 19757.88,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 424.44,
+          "empty_us": 9.94,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.94,
+          "median_lead_us": 20830.170000000002,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 200.34,
+          "empty_us": 7.56,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.56,
+          "median_lead_us": 21701.510000000002,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 1,
+      "step": 9,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 8565.18,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 419.58,
+          "empty_us": 9.32,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.32,
+          "median_lead_us": 7267.2,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.3,
+          "empty_us": 10.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.68,
+          "median_lead_us": 7572.2,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 424.52,
+          "empty_us": 10.52,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.52,
+          "median_lead_us": 7844.77,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.76,
+          "empty_us": 10.24,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.24,
+          "median_lead_us": 8224.23,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 419.62,
+          "empty_us": 10.02,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.02,
+          "median_lead_us": 8570.12,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 419.3,
+          "empty_us": 9.86,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.86,
+          "median_lead_us": 8897.76,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.52,
+          "empty_us": 40.98,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 40.98,
+          "median_lead_us": 9300.87,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 419.9,
+          "empty_us": 9.8,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.8,
+          "median_lead_us": 9541.77,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 202.94,
+          "empty_us": 7.02,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.02,
+          "median_lead_us": 9940.81,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 1,
+      "step": 10,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 9181.43,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 423.1,
+          "empty_us": 9.44,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.44,
+          "median_lead_us": 7590.33,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 416.38,
+          "empty_us": 10.2,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.2,
+          "median_lead_us": 8044.9800000000005,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 416.34,
+          "empty_us": 10.78,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.78,
+          "median_lead_us": 8390.07,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 418.42,
+          "empty_us": 9.78,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.78,
+          "median_lead_us": 8818.57,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 416.62,
+          "empty_us": 9.36,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.36,
+          "median_lead_us": 9185.28,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 418.6,
+          "empty_us": 9.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.68,
+          "median_lead_us": 9567.39,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 422.76,
+          "empty_us": 10.72,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.72,
+          "median_lead_us": 9908.08,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 417.48,
+          "empty_us": 9.44,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.44,
+          "median_lead_us": 10224.83,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 193.86,
+          "empty_us": 7.4,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.4,
+          "median_lead_us": 10630.06,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 1,
+      "step": 10,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 11993.34,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 420.82,
+          "empty_us": 10.38,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.38,
+          "median_lead_us": 13858.86,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 420.22,
+          "empty_us": 10.56,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.56,
+          "median_lead_us": 13372.1,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 421.42,
+          "empty_us": 10.58,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.58,
+          "median_lead_us": 12895.62,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.36,
+          "empty_us": 10.08,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.08,
+          "median_lead_us": 12432.74,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 417.96,
+          "empty_us": 9.7,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.7,
+          "median_lead_us": 11986.47,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.16,
+          "empty_us": 10.18,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.18,
+          "median_lead_us": 11534.43,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 420.32,
+          "empty_us": 10.4,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.4,
+          "median_lead_us": 11062.91,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 417.48,
+          "empty_us": 10.16,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.16,
+          "median_lead_us": 10592.630000000001,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 205.16,
+          "empty_us": 8.4,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.4,
+          "median_lead_us": 10561.23,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "step": 9,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 9977.609,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 432.431,
+          "empty_us": 11.0,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 11.0,
+          "median_lead_us": 11925.229,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.232,
+          "empty_us": 9.979,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.979,
+          "median_lead_us": 11373.409,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.992,
+          "empty_us": 9.639,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.639,
+          "median_lead_us": 10896.619,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 433.551,
+          "empty_us": 10.78,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.78,
+          "median_lead_us": 10413.06,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.271,
+          "empty_us": 10.1,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.1,
+          "median_lead_us": 9971.94,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 433.291,
+          "empty_us": 9.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.68,
+          "median_lead_us": 9528.880000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.831,
+          "empty_us": 9.66,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.66,
+          "median_lead_us": 9071.241,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.272,
+          "empty_us": 10.3,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.3,
+          "median_lead_us": 8564.984,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 204.676,
+          "empty_us": 8.18,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.18,
+          "median_lead_us": 8104.292,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "step": 9,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 4341.545,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 424.771,
+          "empty_us": 10.44,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.44,
+          "median_lead_us": 6194.482,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.752,
+          "empty_us": 9.74,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.74,
+          "median_lead_us": 5716.484,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.732,
+          "empty_us": 10.339,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.339,
+          "median_lead_us": 5235.643,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 435.212,
+          "empty_us": 10.219,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.219,
+          "median_lead_us": 4797.283,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.511,
+          "empty_us": 10.16,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.16,
+          "median_lead_us": 4338.174,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.411,
+          "empty_us": 10.18,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.18,
+          "median_lead_us": 3919.364,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.052,
+          "empty_us": 10.019,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.019,
+          "median_lead_us": 3440.194,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.352,
+          "empty_us": 10.72,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.72,
+          "median_lead_us": 2954.177,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 204.576,
+          "empty_us": 8.62,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.62,
+          "median_lead_us": 2782.799,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "step": 10,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 4779.537,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 427.711,
+          "empty_us": 10.4,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.4,
+          "median_lead_us": 6626.633,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.831,
+          "empty_us": 9.44,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.44,
+          "median_lead_us": 6125.036,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.071,
+          "empty_us": 10.36,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.36,
+          "median_lead_us": 5665.777,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 427.131,
+          "empty_us": 9.66,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.66,
+          "median_lead_us": 5215.425,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.131,
+          "empty_us": 9.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.68,
+          "median_lead_us": 4773.466,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.931,
+          "empty_us": 9.6,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.6,
+          "median_lead_us": 4282.877,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.332,
+          "empty_us": 9.38,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.38,
+          "median_lead_us": 3784.396,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.331,
+          "empty_us": 10.0,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.0,
+          "median_lead_us": 3343.728,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 205.836,
+          "empty_us": 7.54,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.54,
+          "median_lead_us": 2867.0480000000002,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "step": 10,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 10922.422,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 429.312,
+          "empty_us": 10.499,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.499,
+          "median_lead_us": 12893.632,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 437.711,
+          "empty_us": 9.9,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.9,
+          "median_lead_us": 12312.879,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 427.932,
+          "empty_us": 9.939,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.939,
+          "median_lead_us": 11873.72,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.691,
+          "empty_us": 9.94,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.94,
+          "median_lead_us": 11443.003,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.531,
+          "empty_us": 10.04,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.04,
+          "median_lead_us": 10912.374,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.092,
+          "empty_us": 9.799,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.799,
+          "median_lead_us": 10369.961,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 436.871,
+          "empty_us": 10.52,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.52,
+          "median_lead_us": 9912.273000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.691,
+          "empty_us": 9.06,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.06,
+          "median_lead_us": 9436.092,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 204.975,
+          "empty_us": 7.36,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.36,
+          "median_lead_us": 8932.753,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "step": 9,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 8934.923,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 434.908,
+          "empty_us": 8.7,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.7,
+          "median_lead_us": 11151.518,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.409,
+          "empty_us": 10.18,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.18,
+          "median_lead_us": 10563.198,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 427.969,
+          "empty_us": 10.22,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.22,
+          "median_lead_us": 10001.476,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.429,
+          "empty_us": 10.96,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.96,
+          "median_lead_us": 9468.126,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.749,
+          "empty_us": 10.5,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.5,
+          "median_lead_us": 8909.026,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.888,
+          "empty_us": 10.62,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.62,
+          "median_lead_us": 8375.936,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.569,
+          "empty_us": 10.28,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.28,
+          "median_lead_us": 7874.165,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.549,
+          "empty_us": 10.48,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.48,
+          "median_lead_us": 7367.785,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 204.884,
+          "empty_us": 7.3,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.3,
+          "median_lead_us": 6863.5830000000005,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "step": 9,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 1905.952,
+      "lead_under_50us": 1,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 432.689,
+          "empty_us": 10.62,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.62,
+          "median_lead_us": 4087.985,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.369,
+          "empty_us": 9.72,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.72,
+          "median_lead_us": 3483.045,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.589,
+          "empty_us": 9.9,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.9,
+          "median_lead_us": 2950.924,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 437.989,
+          "empty_us": 9.6,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.6,
+          "median_lead_us": 2433.621,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.17,
+          "empty_us": 45.8,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 45.8,
+          "median_lead_us": 1897.865,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.248,
+          "empty_us": 9.581,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.581,
+          "median_lead_us": 1355.0520000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.388,
+          "empty_us": 10.02,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.02,
+          "median_lead_us": 799.475,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.368,
+          "empty_us": 9.521,
+          "before_launch_us": 0.0,
+          "within_launch_us": 1.18,
+          "after_launch_us": 8.341,
+          "median_lead_us": 238.321,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 213.785,
+          "empty_us": 94.822,
+          "before_launch_us": 17.316,
+          "within_launch_us": 41.951,
+          "after_launch_us": 35.555,
+          "median_lead_us": 56.139,
+          "top": [
+            [
+              17.32,
+              "GreaterEqual"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "step": 10,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 3386.101,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 428.349,
+          "empty_us": 9.78,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.78,
+          "median_lead_us": 5549.654,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.747,
+          "empty_us": 9.782,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.782,
+          "median_lead_us": 4968.892,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.808,
+          "empty_us": 8.861,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.861,
+          "median_lead_us": 4427.821,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.028,
+          "empty_us": 10.2,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.2,
+          "median_lead_us": 3913.013,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.689,
+          "empty_us": 9.48,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.48,
+          "median_lead_us": 3377.4610000000002,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.589,
+          "empty_us": 9.7,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.7,
+          "median_lead_us": 2876.4700000000003,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.208,
+          "empty_us": 10.12,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.12,
+          "median_lead_us": 2347.2290000000003,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 440.109,
+          "empty_us": 10.16,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.16,
+          "median_lead_us": 1857.509,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 204.804,
+          "empty_us": 8.0,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.0,
+          "median_lead_us": 1296.667,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "step": 10,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 10660.056,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 438.129,
+          "empty_us": 9.52,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.52,
+          "median_lead_us": 12742.719000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.108,
+          "empty_us": 9.121,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.121,
+          "median_lead_us": 12184.169,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 442.149,
+          "empty_us": 9.62,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.62,
+          "median_lead_us": 11665.348,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.529,
+          "empty_us": 9.7,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.7,
+          "median_lead_us": 11150.108,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 439.129,
+          "empty_us": 9.84,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.84,
+          "median_lead_us": 10652.645,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.529,
+          "empty_us": 10.3,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.3,
+          "median_lead_us": 10128.027,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.489,
+          "empty_us": 9.4,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.4,
+          "median_lead_us": 9635.274,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.628,
+          "empty_us": 9.521,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.521,
+          "median_lead_us": 9123.786,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 203.304,
+          "empty_us": 7.72,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.72,
+          "median_lead_us": 8617.075,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 4,
+      "step": 9,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 6198.5740000000005,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 421.849,
+          "empty_us": 10.42,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.42,
+          "median_lead_us": 8838.407000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 423.149,
+          "empty_us": 9.72,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.72,
+          "median_lead_us": 8079.134,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 435.148,
+          "empty_us": 9.941,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.941,
+          "median_lead_us": 7389.124,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.729,
+          "empty_us": 9.64,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.64,
+          "median_lead_us": 6780.285,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.888,
+          "empty_us": 9.72,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.72,
+          "median_lead_us": 6190.192,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 427.609,
+          "empty_us": 11.62,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 11.62,
+          "median_lead_us": 5641.1720000000005,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.928,
+          "empty_us": 9.66,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.66,
+          "median_lead_us": 5084.801,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 423.029,
+          "empty_us": 10.44,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.44,
+          "median_lead_us": 4519.06,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 202.344,
+          "empty_us": 7.78,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.78,
+          "median_lead_us": 3904.84,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 4,
+      "step": 9,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 312.088,
+      "lead_under_50us": 68,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 422.269,
+          "empty_us": 10.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.68,
+          "median_lead_us": 2744.701,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 423.509,
+          "empty_us": 10.34,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.34,
+          "median_lead_us": 2106.64,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 436.848,
+          "empty_us": 9.921,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.921,
+          "median_lead_us": 1485.189,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.489,
+          "empty_us": 9.92,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.92,
+          "median_lead_us": 894.961,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.588,
+          "empty_us": 10.1,
+          "before_launch_us": 0.0,
+          "within_launch_us": 1.12,
+          "after_launch_us": 8.98,
+          "median_lead_us": 300.05,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.968,
+          "empty_us": 139.943,
+          "before_launch_us": 34.518,
+          "within_launch_us": 10.15,
+          "after_launch_us": 95.275,
+          "median_lead_us": 39.556,
+          "top": [
+            [
+              34.52,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 426.188,
+          "empty_us": 84.822,
+          "before_launch_us": 24.775,
+          "within_launch_us": 9.99,
+          "after_launch_us": 50.057,
+          "median_lead_us": 44.15,
+          "top": [
+            [
+              24.77,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 438.948,
+          "empty_us": 84.602,
+          "before_launch_us": 23.804,
+          "within_launch_us": 9.95,
+          "after_launch_us": 50.848,
+          "median_lead_us": 52.012,
+          "top": [
+            [
+              23.8,
+              "GreaterEqual"
+            ]
+          ]
+        },
+        {
+          "count": 17,
+          "busy_us": 205.323,
+          "empty_us": 307.927,
+          "before_launch_us": 69.358,
+          "within_launch_us": 100.587,
+          "after_launch_us": 137.982,
+          "median_lead_us": 36.414,
+          "top": [
+            [
+              63.81,
+              "GreaterEqual"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 4,
+      "step": 10,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 2784.9900000000002,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 427.828,
+          "empty_us": 8.56,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.56,
+          "median_lead_us": 4955.531,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 423.469,
+          "empty_us": 9.56,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.56,
+          "median_lead_us": 4437.67,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 439.468,
+          "empty_us": 9.761,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.761,
+          "median_lead_us": 3873.01,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 421.989,
+          "empty_us": 9.74,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.74,
+          "median_lead_us": 3311.7110000000002,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.248,
+          "empty_us": 9.461,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.461,
+          "median_lead_us": 2777.731,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.488,
+          "empty_us": 9.821,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.821,
+          "median_lead_us": 2212.61,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 424.528,
+          "empty_us": 9.861,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.861,
+          "median_lead_us": 1619.5900000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 439.029,
+          "empty_us": 9.7,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.7,
+          "median_lead_us": 1118.029,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 203.744,
+          "empty_us": 7.56,
+          "before_launch_us": 0.0,
+          "within_launch_us": 1.28,
+          "after_launch_us": 6.28,
+          "median_lead_us": 565.517,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 4,
+      "step": 10,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 73.525,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 418.826,
+          "empty_us": 1263.688,
+          "before_launch_us": 347.351,
+          "within_launch_us": 154.746,
+          "after_launch_us": 761.591,
+          "median_lead_us": 74.675,
+          "top": [
+            [
+              117.62,
+              "AsStrided"
+            ],
+            [
+              86.57,
+              "SelectV2"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 430.271,
+          "empty_us": 815.994,
+          "before_launch_us": 109.089,
+          "within_launch_us": 116.272,
+          "after_launch_us": 590.633,
+          "median_lead_us": 73.047,
+          "top": [
+            [
+              36.98,
+              "Sort"
+            ],
+            [
+              34.59,
+              "TensorMove"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 425.288,
+          "empty_us": 1008.521,
+          "before_launch_us": 302.863,
+          "within_launch_us": 168.223,
+          "after_launch_us": 537.435,
+          "median_lead_us": 70.517,
+          "top": [
+            [
+              105.69,
+              "Cast"
+            ],
+            [
+              54.32,
+              "Mul"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 428.79,
+          "empty_us": 819.215,
+          "before_launch_us": 271.472,
+          "within_launch_us": 100.981,
+          "after_launch_us": 446.762,
+          "median_lead_us": 77.544,
+          "top": [
+            [
+              174.42,
+              "Mul"
+            ],
+            [
+              40.6,
+              "AsStrided"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 426.447,
+          "empty_us": 973.201,
+          "before_launch_us": 312.818,
+          "within_launch_us": 176.048,
+          "after_launch_us": 484.335,
+          "median_lead_us": 75.268,
+          "top": [
+            [
+              77.5,
+              "Mul"
+            ],
+            [
+              63.1,
+              "TensorMove"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 420.99,
+          "empty_us": 731.933,
+          "before_launch_us": 58.596,
+          "within_launch_us": 146.349,
+          "after_launch_us": 526.988,
+          "median_lead_us": 70.412,
+          "top": [
+            [
+              26.91,
+              "Transpose"
+            ],
+            [
+              13.53,
+              "Cast"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 427.608,
+          "empty_us": 1151.844,
+          "before_launch_us": 355.624,
+          "within_launch_us": 161.833,
+          "after_launch_us": 634.387,
+          "median_lead_us": 73.369,
+          "top": [
+            [
+              93.45,
+              "Cast"
+            ],
+            [
+              75.7,
+              "Mul"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 424.292,
+          "empty_us": 1085.898,
+          "before_launch_us": 99.536,
+          "within_launch_us": 156.833,
+          "after_launch_us": 829.529,
+          "median_lead_us": 74.134,
+          "top": [
+            [
+              35.37,
+              "Mul"
+            ],
+            [
+              21.32,
+              "hcom_allReduce__097_585_1"
+            ]
+          ]
+        },
+        {
+          "count": 17,
+          "busy_us": 204.143,
+          "empty_us": 796.036,
+          "before_launch_us": 147.351,
+          "within_launch_us": 130.536,
+          "after_launch_us": 518.149,
+          "median_lead_us": 74.885,
+          "top": [
+            [
+              132.86,
+              "hcom_allGather__909_1020_1"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "step": 9,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 6214.695,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 431.16,
+          "empty_us": 9.52,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.52,
+          "median_lead_us": 8716.765,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 433.34,
+          "empty_us": 9.72,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.72,
+          "median_lead_us": 8053.685,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.6,
+          "empty_us": 9.48,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.48,
+          "median_lead_us": 7400.685,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 439.78,
+          "empty_us": 10.28,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.28,
+          "median_lead_us": 6790.515,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.04,
+          "empty_us": 9.52,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.52,
+          "median_lead_us": 6199.795,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 440.44,
+          "empty_us": 9.62,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.62,
+          "median_lead_us": 5634.045,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.94,
+          "empty_us": 10.96,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.96,
+          "median_lead_us": 5050.985,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.62,
+          "empty_us": 9.28,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.28,
+          "median_lead_us": 4464.505,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 206.96,
+          "empty_us": 7.04,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.04,
+          "median_lead_us": 3865.955,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "step": 9,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 422.555,
+      "lead_under_50us": 30,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 430.78,
+          "empty_us": 9.24,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.24,
+          "median_lead_us": 2902.855,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.92,
+          "empty_us": 9.86,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.86,
+          "median_lead_us": 2280.585,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 427.6,
+          "empty_us": 10.1,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.1,
+          "median_lead_us": 1657.565,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.32,
+          "empty_us": 9.8,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.8,
+          "median_lead_us": 1050.645,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.1,
+          "empty_us": 10.08,
+          "before_launch_us": 0.0,
+          "within_launch_us": 1.24,
+          "after_launch_us": 8.84,
+          "median_lead_us": 411.165,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.52,
+          "empty_us": 33.6,
+          "before_launch_us": 0.0,
+          "within_launch_us": 1.3,
+          "after_launch_us": 32.3,
+          "median_lead_us": 38.425000000000004,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.96,
+          "empty_us": 10.1,
+          "before_launch_us": 0.0,
+          "within_launch_us": 1.06,
+          "after_launch_us": 9.04,
+          "median_lead_us": 81.165,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 438.06,
+          "empty_us": 9.6,
+          "before_launch_us": 0.0,
+          "within_launch_us": 1.24,
+          "after_launch_us": 8.36,
+          "median_lead_us": 54.865,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 204.66,
+          "empty_us": 9.26,
+          "before_launch_us": 0.0,
+          "within_launch_us": 2.9,
+          "after_launch_us": 6.36,
+          "median_lead_us": 80.705,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "step": 10,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 3172.295,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 428.2,
+          "empty_us": 10.24,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.24,
+          "median_lead_us": 5346.325,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.26,
+          "empty_us": 10.3,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.3,
+          "median_lead_us": 4748.585,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 436.62,
+          "empty_us": 10.28,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.28,
+          "median_lead_us": 4225.615,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 437.88,
+          "empty_us": 10.76,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.76,
+          "median_lead_us": 3713.855,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 433.36,
+          "empty_us": 10.8,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.8,
+          "median_lead_us": 3166.8050000000003,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.74,
+          "empty_us": 10.08,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.08,
+          "median_lead_us": 2637.215,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.4,
+          "empty_us": 9.66,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.66,
+          "median_lead_us": 2100.035,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.12,
+          "empty_us": 10.32,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.32,
+          "median_lead_us": 1549.305,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 207.18,
+          "empty_us": 6.7,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 6.7,
+          "median_lead_us": 940.405,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "step": 10,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 15498.135,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 428.06,
+          "empty_us": 10.64,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.64,
+          "median_lead_us": 11839.265,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 435.8,
+          "empty_us": 9.94,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.94,
+          "median_lead_us": 13066.145,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.26,
+          "empty_us": 10.4,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.4,
+          "median_lead_us": 13861.205,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.1,
+          "empty_us": 9.0,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.0,
+          "median_lead_us": 14778.445,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 427.54,
+          "empty_us": 9.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.68,
+          "median_lead_us": 15505.945,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.72,
+          "empty_us": 10.54,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.54,
+          "median_lead_us": 16455.065,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 431.78,
+          "empty_us": 9.94,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.94,
+          "median_lead_us": 17139.975,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.84,
+          "empty_us": 9.9,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.9,
+          "median_lead_us": 18305.755,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 205.38,
+          "empty_us": 7.92,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.92,
+          "median_lead_us": 19282.595,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "step": 9,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 30.485,
+      "lead_under_50us": 189,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 432.18,
+          "empty_us": 840.5,
+          "before_launch_us": 459.355,
+          "within_launch_us": 187.795,
+          "after_launch_us": 193.35,
+          "median_lead_us": 28.845,
+          "top": [
+            [
+              75.61,
+              "AsStrided"
+            ],
+            [
+              73.81,
+              "Fill"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 422.62,
+          "empty_us": 473.1,
+          "before_launch_us": 299.81,
+          "within_launch_us": 93.165,
+          "after_launch_us": 80.125,
+          "median_lead_us": 34.815,
+          "top": [
+            [
+              89.95,
+              "GreaterEqual"
+            ],
+            [
+              71.22,
+              "TensorMove"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 426.16,
+          "empty_us": 1031.9,
+          "before_launch_us": 704.4,
+          "within_launch_us": 143.435,
+          "after_launch_us": 184.065,
+          "median_lead_us": 28.725,
+          "top": [
+            [
+              135.81,
+              "Transpose"
+            ],
+            [
+              122.86,
+              "Cast"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 425.1,
+          "empty_us": 399.08,
+          "before_launch_us": 245.455,
+          "within_launch_us": 85.445,
+          "after_launch_us": 68.18,
+          "median_lead_us": 52.735,
+          "top": [
+            [
+              104.14,
+              "TensorMove"
+            ],
+            [
+              54.52,
+              "ReduceSum"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 439.56,
+          "empty_us": 897.4,
+          "before_launch_us": 580.085,
+          "within_launch_us": 155.86,
+          "after_launch_us": 161.455,
+          "median_lead_us": 25.045,
+          "top": [
+            [
+              97.5,
+              "Fill"
+            ],
+            [
+              81.58,
+              "AsStrided"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 429.04,
+          "empty_us": 924.98,
+          "before_launch_us": 597.655,
+          "within_launch_us": 136.025,
+          "after_launch_us": 191.3,
+          "median_lead_us": 29.335,
+          "top": [
+            [
+              107.36,
+              "AsStrided"
+            ],
+            [
+              96.44,
+              "Cast"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 423.92,
+          "empty_us": 900.68,
+          "before_launch_us": 551.305,
+          "within_launch_us": 181.445,
+          "after_launch_us": 167.93,
+          "median_lead_us": 24.955000000000002,
+          "top": [
+            [
+              94.98,
+              "Cast"
+            ],
+            [
+              77.83,
+              "TensorMove"
+            ]
+          ]
+        },
+        {
+          "count": 27,
+          "busy_us": 425.32,
+          "empty_us": 979.12,
+          "before_launch_us": 664.535,
+          "within_launch_us": 148.185,
+          "after_launch_us": 166.4,
+          "median_lead_us": 28.755,
+          "top": [
+            [
+              127.55,
+              "AsStrided"
+            ],
+            [
+              94.61,
+              "ReduceSum"
+            ]
+          ]
+        },
+        {
+          "count": 17,
+          "busy_us": 204.02,
+          "empty_us": 858.22,
+          "before_launch_us": 643.43,
+          "within_launch_us": 127.345,
+          "after_launch_us": 87.445,
+          "median_lead_us": 34.225,
+          "top": [
+            [
+              361.93,
+              "hcom_allGather__909_65_1"
+            ],
+            [
+              156.56,
+              "ConcatD"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "step": 9,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 3576.465,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 423.16,
+          "empty_us": 10.58,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.58,
+          "median_lead_us": 5485.195,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.38,
+          "empty_us": 10.16,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.16,
+          "median_lead_us": 5014.185,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 436.38,
+          "empty_us": 9.8,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.8,
+          "median_lead_us": 4535.345,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 436.56,
+          "empty_us": 9.36,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.36,
+          "median_lead_us": 4060.315,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.14,
+          "empty_us": 9.48,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.48,
+          "median_lead_us": 3569.935,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 435.08,
+          "empty_us": 9.84,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.84,
+          "median_lead_us": 3075.585,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 424.2,
+          "empty_us": 10.12,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.12,
+          "median_lead_us": 2543.315,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.0,
+          "empty_us": 9.44,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.44,
+          "median_lead_us": 2029.7250000000001,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 201.16,
+          "empty_us": 7.38,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.38,
+          "median_lead_us": 1531.755,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "step": 10,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 4301.8150000000005,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 422.04,
+          "empty_us": 9.86,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.86,
+          "median_lead_us": 6371.275000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 424.82,
+          "empty_us": 10.0,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.0,
+          "median_lead_us": 5759.075,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 428.82,
+          "empty_us": 10.34,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.34,
+          "median_lead_us": 5276.475,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 426.0,
+          "empty_us": 9.8,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.8,
+          "median_lead_us": 4772.485,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.08,
+          "empty_us": 10.82,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.82,
+          "median_lead_us": 4294.875,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.46,
+          "empty_us": 10.12,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.12,
+          "median_lead_us": 3782.915,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.22,
+          "empty_us": 9.78,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.78,
+          "median_lead_us": 3303.145,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 433.9,
+          "empty_us": 9.7,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.7,
+          "median_lead_us": 2816.755,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 205.92,
+          "empty_us": 7.68,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.68,
+          "median_lead_us": 2287.665,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "step": 10,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 8616.545,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 429.76,
+          "empty_us": 10.5,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.5,
+          "median_lead_us": 10551.625,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 421.12,
+          "empty_us": 9.22,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.22,
+          "median_lead_us": 10031.935,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.92,
+          "empty_us": 9.18,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.18,
+          "median_lead_us": 9516.545,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.14,
+          "empty_us": 9.82,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.82,
+          "median_lead_us": 9059.915,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.54,
+          "empty_us": 10.16,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.16,
+          "median_lead_us": 8612.435,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 425.04,
+          "empty_us": 9.44,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.44,
+          "median_lead_us": 8097.465,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 435.16,
+          "empty_us": 9.08,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.08,
+          "median_lead_us": 7658.985000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.34,
+          "empty_us": 8.86,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.86,
+          "median_lead_us": 7173.085,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 208.18,
+          "empty_us": 7.3,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.3,
+          "median_lead_us": 6677.675,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 7,
+      "step": 9,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 14713.220000000001,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 431.329,
+          "empty_us": 9.36,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.36,
+          "median_lead_us": 11985.665,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 433.368,
+          "empty_us": 9.761,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.761,
+          "median_lead_us": 12794.301,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.929,
+          "empty_us": 9.98,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.98,
+          "median_lead_us": 13228.42,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 433.869,
+          "empty_us": 10.46,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.46,
+          "median_lead_us": 14302.15,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 439.189,
+          "empty_us": 9.84,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.84,
+          "median_lead_us": 14716.65,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 440.389,
+          "empty_us": 9.26,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.26,
+          "median_lead_us": 15641.287,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 433.229,
+          "empty_us": 10.38,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.38,
+          "median_lead_us": 16541.445,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.709,
+          "empty_us": 9.84,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.84,
+          "median_lead_us": 17457.433,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 209.845,
+          "empty_us": 7.4,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.4,
+          "median_lead_us": 18393.73,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 7,
+      "step": 9,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 3641.943,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 429.689,
+          "empty_us": 39.801,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 39.801,
+          "median_lead_us": 5621.1320000000005,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.948,
+          "empty_us": 11.201,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 11.201,
+          "median_lead_us": 5101.822,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 442.909,
+          "empty_us": 10.46,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.46,
+          "median_lead_us": 4627.4130000000005,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 434.809,
+          "empty_us": 10.08,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.08,
+          "median_lead_us": 4126.034,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 439.329,
+          "empty_us": 9.8,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.8,
+          "median_lead_us": 3636.4010000000003,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.709,
+          "empty_us": 10.24,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.24,
+          "median_lead_us": 3157.253,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.169,
+          "empty_us": 9.82,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.82,
+          "median_lead_us": 2651.552,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 438.029,
+          "empty_us": 9.28,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.28,
+          "median_lead_us": 2147.9030000000002,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 210.244,
+          "empty_us": 7.26,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.26,
+          "median_lead_us": 1633.099,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 7,
+      "step": 10,
+      "repeat": 0,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 4868.1320000000005,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 427.309,
+          "empty_us": 8.96,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 8.96,
+          "median_lead_us": 6721.091,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.828,
+          "empty_us": 10.421,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.421,
+          "median_lead_us": 6223.084,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 438.609,
+          "empty_us": 9.98,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.98,
+          "median_lead_us": 5760.994,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 442.069,
+          "empty_us": 10.2,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.2,
+          "median_lead_us": 5303.143,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.409,
+          "empty_us": 9.78,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.78,
+          "median_lead_us": 4863.881,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 439.689,
+          "empty_us": 10.76,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.76,
+          "median_lead_us": 4394.772,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 437.109,
+          "empty_us": 9.3,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.3,
+          "median_lead_us": 3940.05,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 439.669,
+          "empty_us": 9.58,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.58,
+          "median_lead_us": 3472.641,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 210.424,
+          "empty_us": 7.78,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.78,
+          "median_lead_us": 2979.2380000000003,
+          "top": []
+        }
+      ]
+    },
+    {
+      "rank": 7,
+      "step": 10,
+      "repeat": 1,
+      "streams": [
+        47
+      ],
+      "host_threads": 1,
+      "launches": 233,
+      "median_lead_us": 11692.039,
+      "lead_under_50us": 0,
+      "chunks": [
+        {
+          "count": 27,
+          "busy_us": 439.829,
+          "empty_us": 10.42,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.42,
+          "median_lead_us": 13651.092,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 430.669,
+          "empty_us": 10.06,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.06,
+          "median_lead_us": 13160.382,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 437.569,
+          "empty_us": 9.8,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.8,
+          "median_lead_us": 12664.151,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 435.089,
+          "empty_us": 9.82,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.82,
+          "median_lead_us": 12157.421,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 436.768,
+          "empty_us": 9.96,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.96,
+          "median_lead_us": 11683.988,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 435.949,
+          "empty_us": 10.12,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.12,
+          "median_lead_us": 11194.550000000001,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 429.068,
+          "empty_us": 10.1,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 10.1,
+          "median_lead_us": 10690.829,
+          "top": []
+        },
+        {
+          "count": 27,
+          "busy_us": 432.749,
+          "empty_us": 9.82,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 9.82,
+          "median_lead_us": 10207.48,
+          "top": []
+        },
+        {
+          "count": 17,
+          "busy_us": 210.164,
+          "empty_us": 7.461,
+          "before_launch_us": 0.0,
+          "within_launch_us": 0.0,
+          "after_launch_us": 7.461,
+          "median_lead_us": 9743.058,
+          "top": []
+        }
+      ]
+    }
+  ]
+}

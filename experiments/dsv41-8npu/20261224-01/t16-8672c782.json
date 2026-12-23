@@ -1,0 +1,586 @@
+{
+  "id": "t16-8672c782",
+  "stage": "preflight",
+  "sha256": "b2cf6694069ff13ff089feb5c9841403b1e34a941453647f6601a076f8dc28d1",
+  "hypothesis": {
+    "observation": "Muon槽626前大矩阵乘主体仍超出许可。前向四个专家下投影有180 MiB聚合，FX显示发射紧随独立的clamp、SiLU、乘和转换，且上投影释放形成边界。",
+    "mechanism": "把四处下投影聚合各提前至五个激活算子前，仅跨完整匹配的窗口，保留等待、释放和各集合相对顺序。尝试将大聚合覆盖到专家激活，并测完整参数驻留及争抢。",
+    "falsifier": "四处未命中、数值或逐卡峰值超限、同期双组任一净收益未越过0.3%及对照波动即否决。",
+    "overlap_anchor": "all_gather_into_tensor_30",
+    "overlap_purpose": "improve",
+    "reference_id": "t01-6419355c",
+    "index_sha256": "e8e2eedbb46a25114dc77912c4aa6089c30a8c9475b3135c61e36c984ab97dba",
+    "authorship": "63187bab85f1bd36416d7acab9c1830ba5a04e96533e1a912e9f5be5e90c3b94",
+    "citations": [],
+    "origin": {
+      "mode": "authored"
+    }
+  },
+  "parent": "",
+  "restore": false,
+  "direction": "prefetch_expert_down_over_activation",
+  "decision": "keep",
+  "metrics": {
+    "step_ms": 1701.7815325000001,
+    "total_ms": 78043.359506,
+    "tokens_per_s": 10771.91192322618,
+    "compile_ms": 24207.513357,
+    "max_error": {
+      "loss": 1.7050414662378444e-06,
+      "grad_norm": 0.0,
+      "sample": 0.0
+    },
+    "memory": {
+      "max_extra_mib": 814.0,
+      "allocated_growth": 0.00014958182548322776,
+      "reserved_growth": 0.06154544079842734
+    },
+    "gain": 0.016005234499584374,
+    "peak_allocated_mib": 10519.53759765625,
+    "peak_reserved_mib": 14040.0,
+    "hits": [
+      24,
+      24,
+      24,
+      24,
+      24,
+      24,
+      24,
+      24
+    ],
+    "audit": [
+      {
+        "before": "2c1399f57b4304d1e09d478397f9a416f028d42312d8af2d4ca166905d7c6aaa",
+        "after": "1f15ee703fb344b56883d875366f9ea426e156338a72ed815ba02d82efaf84d7"
+      },
+      {
+        "before": "a9d9f907a3e41d82715fb700d04fb0c9a0b9612d81651d69cddff2b833e8dbb9",
+        "after": "4e3b43c8cfa08c375a71bd21ebfe758981d6610becbfc43fb6f41f0a802fadfb"
+      },
+      {
+        "before": "7206b9ee5d32aaf023ffaee376938977b852c8a2bacdd6cdcfc3dc1fb0b518c3",
+        "after": "1ba63cbcc65870e1d1f2fd64450a8ee0f90c2785a910cd021574063114357f83"
+      },
+      {
+        "before": "4047d998e4d4e00f42cb8fc4715ea2a9d576aebe93318c3b39e2ff98831de0b1",
+        "after": "16a020cfbf2db2e3c34a08cf142af43025b9b51303faceb9d795cd37c4bf1ffb"
+      },
+      {
+        "before": "cbbd7c9e101c92676ca6911576f10e43fb1f89076bbe31dff86b67b92f51160d",
+        "after": "7c91f566156d451bef88d05eda6005fa0f6a7683c362f51750be4745ef9e66a2"
+      },
+      {
+        "before": "cb0deeb9bbb9036a9ceaa6a086ccaf7a6fb9b47347e3802ac788ced4c8bad5a9",
+        "after": "badcb20d11d6659fc53f5edf1e546095b7e992ae0b94878d733eac21e624d838"
+      },
+      {
+        "before": "5ac02401f1dbebe256a61fd2c0b8b256c59a7d9b1bfbec09696b1cda016334e1",
+        "after": "799c57a2e8973fed73cc2991c95467c0348ef59a718086893e6d7e3999b9d7c2"
+      },
+      {
+        "before": "24ee6c76f83226d8b5b77e42233fde712f38f142bd2b86bdd00a4745885bd144",
+        "after": "4b58342a0f88b3027497e9a14beb756ee3d4c5d56a6cd6b0075eb6ff5ccc46a2"
+      }
+    ],
+    "cumulative_gain": 0.016005234499584374,
+    "parent_sha256": "",
+    "layer_hits": [
+      [
+        24
+      ],
+      [
+        24
+      ],
+      [
+        24
+      ],
+      [
+        24
+      ],
+      [
+        24
+      ],
+      [
+        24
+      ],
+      [
+        24
+      ],
+      [
+        24
+      ]
+    ],
+    "pressure": {
+      "available": true,
+      "steps": 30,
+      "warmup": 8,
+      "timing": {
+        "candidate": {
+          "first_step_ms": 28742.542435,
+          "warmup_ms": 40584.36403,
+          "steady_total_ms": 37458.995476000004,
+          "total_ms": 78043.359506
+        },
+        "original": {
+          "first_step_ms": 185754.090595,
+          "warmup_ms": 197886.31679399998,
+          "steady_total_ms": 39655.147203,
+          "total_ms": 237541.46399699998
+        },
+        "parent": null
+      },
+      "parent_available": false,
+      "by_rank": [
+        {
+          "rank": 0,
+          "allocated_mib": 10519.53759765625,
+          "reserved_mib": 12902.0,
+          "reserved_peak_step": 2,
+          "slowest_steps": 12,
+          "median_ms": 1701.7815,
+          "vs_original": {
+            "allocated_delta_mib": 0.58349609375,
+            "reserved_delta_mib": -164.0,
+            "reserved_growth_pct": -1.255166,
+            "first_reserved_change_step": 2,
+            "first_reserved_increase_step": 2,
+            "first_above_ref_peak_step": null,
+            "above_ref_peak_steps": 0,
+            "slowest_steps_delta": -6
+          },
+          "vs_parent": null
+        },
+        {
+          "rank": 1,
+          "allocated_mib": 10492.0986328125,
+          "reserved_mib": 13066.0,
+          "reserved_peak_step": 30,
+          "slowest_steps": 2,
+          "median_ms": 1700.5641,
+          "vs_original": {
+            "allocated_delta_mib": 0.4169921875,
+            "reserved_delta_mib": 164.0,
+            "reserved_growth_pct": 1.271121,
+            "first_reserved_change_step": 2,
+            "first_reserved_increase_step": 2,
+            "first_above_ref_peak_step": 30,
+            "above_ref_peak_steps": 1,
+            "slowest_steps_delta": 2
+          },
+          "vs_parent": null
+        },
+        {
+          "rank": 2,
+          "allocated_mib": 10519.17578125,
+          "reserved_mib": 13066.0,
+          "reserved_peak_step": 10,
+          "slowest_steps": 0,
+          "median_ms": 1701.1921,
+          "vs_original": {
+            "allocated_delta_mib": 1.5732421875,
+            "reserved_delta_mib": -160.0,
+            "reserved_growth_pct": -1.209738,
+            "first_reserved_change_step": 2,
+            "first_reserved_increase_step": 2,
+            "first_above_ref_peak_step": null,
+            "above_ref_peak_steps": 0,
+            "slowest_steps_delta": -1
+          },
+          "vs_parent": null
+        },
+        {
+          "rank": 3,
+          "allocated_mib": 10499.43896484375,
+          "reserved_mib": 12902.0,
+          "reserved_peak_step": 3,
+          "slowest_steps": 2,
+          "median_ms": 1700.5479,
+          "vs_original": {
+            "allocated_delta_mib": 0.0,
+            "reserved_delta_mib": 0.0,
+            "reserved_growth_pct": 0.0,
+            "first_reserved_change_step": null,
+            "first_reserved_increase_step": null,
+            "first_above_ref_peak_step": null,
+            "above_ref_peak_steps": 0,
+            "slowest_steps_delta": 1
+          },
+          "vs_parent": null
+        },
+        {
+          "rank": 4,
+          "allocated_mib": 10515.34765625,
+          "reserved_mib": 12902.0,
+          "reserved_peak_step": 4,
+          "slowest_steps": 2,
+          "median_ms": 1701.2559,
+          "vs_original": {
+            "allocated_delta_mib": -0.865234375,
+            "reserved_delta_mib": 0.0,
+            "reserved_growth_pct": 0.0,
+            "first_reserved_change_step": 4,
+            "first_reserved_increase_step": 4,
+            "first_above_ref_peak_step": null,
+            "above_ref_peak_steps": 0,
+            "slowest_steps_delta": 2
+          },
+          "vs_parent": null
+        },
+        {
+          "rank": 5,
+          "allocated_mib": 10493.2119140625,
+          "reserved_mib": 13066.0,
+          "reserved_peak_step": 30,
+          "slowest_steps": 2,
+          "median_ms": 1700.6415,
+          "vs_original": {
+            "allocated_delta_mib": 1.26611328125,
+            "reserved_delta_mib": 0.0,
+            "reserved_growth_pct": 0.0,
+            "first_reserved_change_step": 2,
+            "first_reserved_increase_step": null,
+            "first_above_ref_peak_step": null,
+            "above_ref_peak_steps": 0,
+            "slowest_steps_delta": 2
+          },
+          "vs_parent": null
+        },
+        {
+          "rank": 6,
+          "allocated_mib": 10513.02587890625,
+          "reserved_mib": 12902.0,
+          "reserved_peak_step": 3,
+          "slowest_steps": 2,
+          "median_ms": 1701.1667,
+          "vs_original": {
+            "allocated_delta_mib": -4.54296875,
+            "reserved_delta_mib": -1138.0,
+            "reserved_growth_pct": -8.105413,
+            "first_reserved_change_step": 2,
+            "first_reserved_increase_step": null,
+            "first_above_ref_peak_step": null,
+            "above_ref_peak_steps": 0,
+            "slowest_steps_delta": 0
+          },
+          "vs_parent": null
+        },
+        {
+          "rank": 7,
+          "allocated_mib": 10493.69384765625,
+          "reserved_mib": 14040.0,
+          "reserved_peak_step": 15,
+          "slowest_steps": 0,
+          "median_ms": 1700.5179,
+          "vs_original": {
+            "allocated_delta_mib": 0.28173828125,
+            "reserved_delta_mib": 814.0,
+            "reserved_growth_pct": 6.154544,
+            "first_reserved_change_step": 7,
+            "first_reserved_increase_step": 15,
+            "first_above_ref_peak_step": 15,
+            "above_ref_peak_steps": 16,
+            "slowest_steps_delta": 0
+          },
+          "vs_parent": null
+        }
+      ],
+      "basis": "Same-rank all-step peaks in MiB. Change/increase use matching 1-based steps. Above-ref count uses the reference run peak. Median and slowest counts exclude warmup, including all tied ranks. No inference of allocation sites or waits."
+    },
+    "candidate_profile": {
+      "available": true,
+      "sha256": "b2cf6694069ff13ff089feb5c9841403b1e34a941453647f6601a076f8dc28d1",
+      "parent_sha256": "",
+      "profile_memory": true,
+      "config_sha256": "95b9e15fa3964ae19ec4b4d420a425239b90026ec2aeff37730a985f897b6ad4",
+      "metrics": {
+        "stage": "profile-pass",
+        "view": "profile",
+        "ops": [
+          {
+            "name": "BatchMatMulV2",
+            "us": 438100.12,
+            "count": 550,
+            "share": 0.1646206243786146
+          },
+          {
+            "name": "MatMulV3",
+            "us": 297530.02,
+            "count": 508,
+            "share": 0.11179996404425019
+          },
+          {
+            "name": "GatherV3",
+            "us": 216297.68,
+            "count": 104,
+            "share": 0.08127607710594961
+          },
+          {
+            "name": "Cast",
+            "us": 184338.94,
+            "count": 3172,
+            "share": 0.06926725196991952
+          },
+          {
+            "name": "GroupedMatmul",
+            "us": 141448.18,
+            "count": 112,
+            "share": 0.053150607922268236
+          },
+          {
+            "name": "Mul",
+            "us": 131220.08,
+            "count": 4654,
+            "share": 0.04930729418793987
+          },
+          {
+            "name": "MaskedFill",
+            "us": 108903.84,
+            "count": 404,
+            "share": 0.04092173756544222
+          },
+          {
+            "name": "Transpose",
+            "us": 93181.88,
+            "count": 1194,
+            "share": 0.03501404945146589
+          },
+          {
+            "name": "Slice",
+            "us": 90862.9,
+            "count": 944,
+            "share": 0.03414266887407294
+          },
+          {
+            "name": "Add",
+            "us": 80976.84,
+            "count": 5532,
+            "share": 0.03042788018639934
+          },
+          {
+            "name": "Muls",
+            "us": 80918.26,
+            "count": 818,
+            "share": 0.03040586814911412
+          },
+          {
+            "name": "ConcatD",
+            "us": 73861.9,
+            "count": 556,
+            "share": 0.02775436832975712
+          }
+        ],
+        "comm_fraction": 0.2669090739721687,
+        "steps": 2,
+        "source": "op_statistic.csv",
+        "op_count": 100,
+        "offset": 0,
+        "matches": 1560,
+        "next_offset": 20,
+        "kernels": [
+          {
+            "name": "GatherV3",
+            "inputs": "1152,512;131072;1",
+            "input_types": "DT_BF16;INT64;INT64",
+            "outputs": "131072,512",
+            "output_types": "DT_BF16",
+            "count": 36,
+            "us": 112331.42,
+            "mean_us": 3120.317
+          },
+          {
+            "name": "GatherV3",
+            "inputs": "1152,128;131072;1",
+            "input_types": "DT_BF16;INT64;INT64",
+            "outputs": "131072,128",
+            "output_types": "DT_BF16",
+            "count": 36,
+            "us": 103415.46,
+            "mean_us": 2872.652
+          },
+          {
+            "name": "BatchMatMulV2",
+            "inputs": "2,4608,5120;2,4608,5120",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "2,4608,4608",
+            "output_types": "DT_BF16",
+            "count": 40,
+            "us": 76084.04,
+            "mean_us": 1902.101
+          },
+          {
+            "name": "BatchMatMulV2",
+            "inputs": "2,4608,4608;2,4608,5120",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "2,4608,5120",
+            "output_types": "DT_BF16",
+            "count": 40,
+            "us": 75439.02,
+            "mean_us": 1885.975
+          },
+          {
+            "name": "BatchMatMulV2",
+            "inputs": "2,4608,4608;2,4608,4608",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "2,4608,4608",
+            "output_types": "DT_BF16",
+            "count": 40,
+            "us": 71089.8,
+            "mean_us": 1777.245
+          },
+          {
+            "name": "BatchMatMulV2",
+            "inputs": "1,32,2304,3456;1,1,3456,512",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "1,32,2304,512",
+            "output_types": "DT_BF16",
+            "count": 24,
+            "us": 45086.42,
+            "mean_us": 1878.601
+          },
+          {
+            "name": "MaskedFill",
+            "inputs": "1,32,2304,3456;1,1,2304,3456;",
+            "input_types": "DT_BF16;BOOL;DT_BF16",
+            "outputs": "1,32,2304,3456",
+            "output_types": "DT_BF16",
+            "count": 24,
+            "us": 43234.74,
+            "mean_us": 1801.448
+          },
+          {
+            "name": "SoftmaxV2",
+            "inputs": "1,32,2304,3457",
+            "input_types": "FLOAT",
+            "outputs": "1,32,2304,3457",
+            "output_types": "FLOAT",
+            "count": 16,
+            "us": 33918.14,
+            "mean_us": 2119.884
+          },
+          {
+            "name": "BatchMatMulV2",
+            "inputs": "1,32,2304,512;1,1,3456,512",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "1,32,2304,3456",
+            "output_types": "DT_BF16",
+            "count": 24,
+            "us": 33134.18,
+            "mean_us": 1380.591
+          },
+          {
+            "name": "RealDiv",
+            "inputs": "1,1152,4,4;1,1152,1,4",
+            "input_types": "FLOAT;FLOAT",
+            "outputs": "1,1152,4,4",
+            "output_types": "FLOAT",
+            "count": 3200,
+            "us": 29308.66,
+            "mean_us": 9.159
+          },
+          {
+            "name": "MatMulV3",
+            "inputs": "2304,5120;2304,64640",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "5120,64640",
+            "output_types": "DT_BF16",
+            "count": 4,
+            "us": 28865.92,
+            "mean_us": 7216.48
+          },
+          {
+            "name": "MaskedFill",
+            "inputs": "1,32,2304,2304;1,1,2304,2304;",
+            "input_types": "DT_BF16;BOOL;DT_BF16",
+            "outputs": "1,32,2304,2304",
+            "output_types": "DT_BF16",
+            "count": 24,
+            "us": 28523.96,
+            "mean_us": 1188.498
+          },
+          {
+            "name": "Slice",
+            "inputs": "32,2304,3457;3;3",
+            "input_types": "FLOAT;INT64;INT64",
+            "outputs": "32,2304,3456",
+            "output_types": "FLOAT",
+            "count": 16,
+            "us": 27194.58,
+            "mean_us": 1699.661
+          },
+          {
+            "name": "ConcatD",
+            "inputs": "1,32,2304,3456;1,32,2304,1",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "1,32,2304,3457",
+            "output_types": "DT_BF16",
+            "count": 16,
+            "us": 25686.26,
+            "mean_us": 1605.391
+          },
+          {
+            "name": "MatMulV3",
+            "inputs": "2304,5120;64640,5120",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "2304,64640",
+            "output_types": "DT_BF16",
+            "count": 4,
+            "us": 25446.1,
+            "mean_us": 6361.525
+          },
+          {
+            "name": "MatMulV3",
+            "inputs": "2304,64640;64640,5120",
+            "input_types": "DT_BF16;DT_BF16",
+            "outputs": "2304,5120",
+            "output_types": "DT_BF16",
+            "count": 4,
+            "us": 25403.38,
+            "mean_us": 6350.845
+          },
+          {
+            "name": "ReduceSum",
+            "inputs": "1,1152,4,4;1",
+            "input_types": "FLOAT;INT64",
+            "outputs": "1,1152,1,4",
+            "output_types": "FLOAT",
+            "count": 1920,
+            "us": 25159.68,
+            "mean_us": 13.104
+          },
+          {
+            "name": "RealDiv",
+            "inputs": "1,1152,4,4;1,1152,4,1",
+            "input_types": "FLOAT;FLOAT",
+            "outputs": "1,1152,4,4",
+            "output_types": "FLOAT",
+            "count": 3040,
+            "us": 24927.4,
+            "mean_us": 8.2
+          },
+          {
+            "name": "SoftmaxV2",
+            "inputs": "1,32,2304,2305",
+            "input_types": "FLOAT",
+            "outputs": "1,32,2304,2305",
+            "output_types": "FLOAT",
+            "count": 16,
+            "us": 23581.02,
+            "mean_us": 1473.814
+          },
+          {
+            "name": "SoftmaxGrad",
+            "inputs": "1,32,2304,3457;1,32,2304,3457",
+            "input_types": "FLOAT;FLOAT",
+            "outputs": "1,32,2304,3457",
+            "output_types": "FLOAT",
+            "count": 8,
+            "us": 23349.04,
+            "mean_us": 2918.63
+          }
+        ],
+        "rank": 0,
+        "kernel_details_available": true
+      }
+    }
+  }
+}

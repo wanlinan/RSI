@@ -1,0 +1,50 @@
+{
+  "after_event": "t49-6e605d7d",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "Report HP graph contract mismatch without weakening the baseline check",
+  "changed_at": 1798060045.8484402,
+  "campaign_files": {
+    "campaign.json": "b7681cfbcb2ceb888e9ca64936b2cf698c627feeba83a232f14e9e58357a8ad3",
+    "mission.json": "bee4d2847cc1aa0b7763347d3c8284fa863ad95c530f0ad99df6d074eea10de4",
+    "rounds.json": "20ac034976d5023cde2a7bc4750b27f22361958d1a7b3d18c1372bdbe04de821"
+  },
+  "old_binding": "60a5e4775edabc827cec4982268d7396058e1b5a3846919d0db61705cefa71d2",
+  "new_binding": "dea0d2640bb1f6e6f6f29a39621947d7bbd9747b49f5d03fa39efaf2f1460ede",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-5b04b76432ce47b283b10506a6bae0a2",
+  "old_revision": "77850a0",
+  "new_revision": "0a5424c",
+  "sources_changed": [
+    "graph_rsi/backends/npu/contract_diagnostic.py",
+    "graph_rsi/backends/npu/job.py",
+    "graph_rsi/backends/npu/worker.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "inherited": "",
+    "origin_id": null,
+    "until_deadline": true
+  }
+}

@@ -1,0 +1,4142 @@
+{
+  "t45-f175de96": {
+    "sha256": "a193d1753fe5ec3549549df29cb3f3430b407c73b02673f2472adbeec52e4501",
+    "group": "profiles",
+    "rows": [
+      {
+        "rank": 0,
+        "step": 9,
+        "ms": {
+          "permutation": 1.63504,
+          "MoE_EP": 0.99256,
+          "MoE_local": 1.28562,
+          "Engram": 0.59196,
+          "MoE_aux": 1.38282
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059351648742.5,
+            "ms": 0.29562,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.29675,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__503_14_1@5862276106100383503",
+              "start_us": 1798059351649039.2,
+              "elapsed": 0.12008,
+              "wait": 2e-05
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__503_15_1@5862276106100383503",
+              "start_us": 1798059351649703.5,
+              "elapsed": 0.24582,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__503_16_1@5862276106100383503",
+              "start_us": 1798059351651198.8,
+              "elapsed": 0.46816,
+              "wait": 0.37784
+            },
+            "post_count_ms": 0.33342,
+            "payload_start_ms": 0.96075,
+            "complete_ms": 2.92416,
+            "between": [
+              [
+                "Cast",
+                0.00694
+              ],
+              [
+                "Sort",
+                0.04454
+              ],
+              [
+                "Cast",
+                0.00736
+              ],
+              [
+                "GatherV3",
+                0.03384
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059351962479.5,
+            "ms": 0.17904,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.179
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352040067.2,
+            "ms": 0.1673,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16725
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352121614.8,
+            "ms": 0.18076,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18075
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352194753.5,
+            "ms": 0.17776,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17775
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059352369515.8,
+            "ms": 0.29634,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.2975,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__503_185_1@5862276106100383503",
+              "start_us": 1798059352369813.5,
+              "elapsed": 0.13222,
+              "wait": 0.0027
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__503_186_1@5862276106100383503",
+              "start_us": 1798059352370482.0,
+              "elapsed": 0.23492,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__503_187_1@5862276106100383503",
+              "start_us": 1798059352371894.5,
+              "elapsed": 0.27828,
+              "wait": 6e-05
+            },
+            "post_count_ms": 0.33128,
+            "payload_start_ms": 0.966,
+            "complete_ms": 2.6570300000000002,
+            "between": [
+              [
+                "Cast",
+                0.00694
+              ],
+              [
+                "Sort",
+                0.04626
+              ],
+              [
+                "Cast",
+                0.0071
+              ],
+              [
+                "GatherV3",
+                0.03496
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352627328.0,
+            "ms": 0.17038,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1705
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352708878.8,
+            "ms": 0.17164,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17175
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352790937.2,
+            "ms": 0.1722,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17225
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352865866.5,
+            "ms": 0.16374000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.164
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1652.91825,
+          "Computing": 1211.4107400000023,
+          "Communication(Not Overlapped)": 397.65828000000073,
+          "Overlapped": 0.3189599999998463,
+          "Free": 43.84920000000404
+        }
+      },
+      {
+        "rank": 0,
+        "step": 10,
+        "ms": {
+          "permutation": 1.58188,
+          "MoE_EP": 1.10304,
+          "MoE_local": 1.2491999999999999,
+          "Engram": 0.5646,
+          "MoE_aux": 1.39758
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353309170.0,
+            "ms": 0.28472000000000003,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.286,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__503_393_1@5862276106100383503",
+              "start_us": 1798059353309456.0,
+              "elapsed": 0.08242,
+              "wait": 0.00814
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__503_394_1@5862276106100383503",
+              "start_us": 1798059353310092.8,
+              "elapsed": 0.24112,
+              "wait": 0.04762
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__503_395_1@5862276106100383503",
+              "start_us": 1798059353311464.0,
+              "elapsed": 0.35778,
+              "wait": 0.1812
+            },
+            "post_count_ms": 0.32808,
+            "payload_start_ms": 0.92275,
+            "complete_ms": 2.65153,
+            "between": [
+              [
+                "Cast",
+                0.00692
+              ],
+              [
+                "Sort",
+                0.04594
+              ],
+              [
+                "Cast",
+                0.00724
+              ],
+              [
+                "GatherV3",
+                0.03366
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353565971.0,
+            "ms": 0.18246,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1825
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353645135.0,
+            "ms": 0.1884,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18825
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353727054.0,
+            "ms": 0.17064,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17075
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353801190.0,
+            "ms": 0.18274,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18275
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353976828.0,
+            "ms": 0.27988,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.28125,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__503_564_1@5862276106100383503",
+              "start_us": 1798059353977109.2,
+              "elapsed": 0.13962,
+              "wait": 0.03916
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__503_565_1@5862276106100383503",
+              "start_us": 1798059353977754.0,
+              "elapsed": 0.22624,
+              "wait": 2e-05
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__503_566_1@5862276106100383503",
+              "start_us": 1798059353978975.2,
+              "elapsed": 0.87304,
+              "wait": 0.75454
+            },
+            "post_count_ms": 0.29338,
+            "payload_start_ms": 0.926,
+            "complete_ms": 3.02004,
+            "between": [
+              [
+                "Cast",
+                0.00678
+              ],
+              [
+                "Sort",
+                0.04454
+              ],
+              [
+                "Cast",
+                0.00746
+              ],
+              [
+                "GatherV3",
+                0.03548
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354292865.5,
+            "ms": 0.16726,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16725
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354370994.2,
+            "ms": 0.16791999999999999,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.168
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354452502.8,
+            "ms": 0.15144,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1515
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354526695.2,
+            "ms": 0.18672,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18675
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1665.41425,
+          "Computing": 1203.4029400000006,
+          "Communication(Not Overlapped)": 399.2376600000004,
+          "Overlapped": 0.29772000000008847,
+          "Free": 62.77367999998528
+        }
+      },
+      {
+        "rank": 1,
+        "step": 9,
+        "ms": {
+          "permutation": 1.6783,
+          "MoE_EP": 1.08176,
+          "MoE_local": 1.1548999999999998,
+          "Engram": 0.5684800000000001,
+          "MoE_aux": 1.37322
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059351648613.0,
+            "ms": 0.27812000000000003,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.27925,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__503_14_1@5862276106100383503",
+              "start_us": 1798059351648892.2,
+              "elapsed": 0.19956,
+              "wait": 0.19396
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__503_15_1@5862276106100383503",
+              "start_us": 1798059351649570.0,
+              "elapsed": 0.32548,
+              "wait": 0.1936
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__503_16_1@5862276106100383503",
+              "start_us": 1798059351651643.2,
+              "elapsed": 0.02334,
+              "wait": 0.0092
+            },
+            "post_count_ms": 0.26544,
+            "payload_start_ms": 0.957,
+            "complete_ms": 3.0535900000000002,
+            "between": [
+              [
+                "Cast",
+                0.00614
+              ],
+              [
+                "Sort",
+                0.04418
+              ],
+              [
+                "Cast",
+                0.00658
+              ],
+              [
+                "GatherV3",
+                0.03406
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059351962499.0,
+            "ms": 0.18318,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18325
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352040075.0,
+            "ms": 0.15002000000000001,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.15
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352121618.5,
+            "ms": 0.15866,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1585
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352194763.5,
+            "ms": 0.18318,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18325
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059352369507.2,
+            "ms": 0.29036,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.2915,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__503_185_1@5862276106100383503",
+              "start_us": 1798059352369798.5,
+              "elapsed": 0.14246,
+              "wait": 0.00112
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__503_186_1@5862276106100383503",
+              "start_us": 1798059352370442.2,
+              "elapsed": 0.23782,
+              "wait": 0.00732
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__503_187_1@5862276106100383503",
+              "start_us": 1798059352371875.5,
+              "elapsed": 0.27236,
+              "wait": 4e-05
+            },
+            "post_count_ms": 0.30279,
+            "payload_start_ms": 0.93525,
+            "complete_ms": 2.64061,
+            "between": [
+              [
+                "Cast",
+                0.00606
+              ],
+              [
+                "Sort",
+                0.04382
+              ],
+              [
+                "Cast",
+                0.00652
+              ],
+              [
+                "GatherV3",
+                0.03474
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352627299.8,
+            "ms": 0.17462,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17475
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352708909.0,
+            "ms": 0.17868,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17875
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352790935.0,
+            "ms": 0.17582,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.176
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352865913.5,
+            "ms": 0.16906000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.169
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1691.901,
+          "Computing": 1195.1887999999951,
+          "Communication(Not Overlapped)": 460.3605400000002,
+          "Overlapped": 0.42297999999992314,
+          "Free": 36.35176000000695
+        }
+      },
+      {
+        "rank": 1,
+        "step": 10,
+        "ms": {
+          "permutation": 1.6993800000000001,
+          "MoE_EP": 1.01536,
+          "MoE_local": 1.28052,
+          "Engram": 0.5721,
+          "MoE_aux": 1.3855600000000001
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353309132.2,
+            "ms": 0.30078,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.30175,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__503_393_1@5862276106100383503",
+              "start_us": 1798059353309434.0,
+              "elapsed": 0.11268,
+              "wait": 0.02426
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__503_394_1@5862276106100383503",
+              "start_us": 1798059353310119.2,
+              "elapsed": 0.27328,
+              "wait": 2e-05
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__503_395_1@5862276106100383503",
+              "start_us": 1798059353311619.5,
+              "elapsed": 0.25472,
+              "wait": 0.01804
+            },
+            "post_count_ms": 0.35957,
+            "payload_start_ms": 0.98725,
+            "complete_ms": 2.74197,
+            "between": [
+              [
+                "Cast",
+                0.00616
+              ],
+              [
+                "Sort",
+                0.04438
+              ],
+              [
+                "Cast",
+                0.00648
+              ],
+              [
+                "GatherV3",
+                0.0347
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353565961.5,
+            "ms": 0.16641999999999998,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1665
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353645161.2,
+            "ms": 0.17574,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17575
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353727035.2,
+            "ms": 0.16662000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16675
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353801204.0,
+            "ms": 0.18038,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1805
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353976799.2,
+            "ms": 0.27132,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.2725,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__503_564_1@5862276106100383503",
+              "start_us": 1798059353977071.8,
+              "elapsed": 0.13066,
+              "wait": 0.03966
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__503_565_1@5862276106100383503",
+              "start_us": 1798059353977709.2,
+              "elapsed": 0.2639,
+              "wait": 2e-05
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__503_566_1@5862276106100383503",
+              "start_us": 1798059353979825.0,
+              "elapsed": 0.02284,
+              "wait": 0.01072
+            },
+            "post_count_ms": 0.32134,
+            "payload_start_ms": 0.91,
+            "complete_ms": 3.04859,
+            "between": [
+              [
+                "Cast",
+                0.0061
+              ],
+              [
+                "Sort",
+                0.04626
+              ],
+              [
+                "Cast",
+                0.00654
+              ],
+              [
+                "GatherV3",
+                0.03486
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354292895.2,
+            "ms": 0.17244,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1725
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354371005.2,
+            "ms": 0.17518,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17525
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354452509.8,
+            "ms": 0.17076,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.171
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354526705.0,
+            "ms": 0.17802,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.178
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1668.77825,
+          "Computing": 1193.5818399999966,
+          "Communication(Not Overlapped)": 439.98718000000105,
+          "Overlapped": 0.39995999999978815,
+          "Free": 35.20928000000698
+        }
+      },
+      {
+        "rank": 2,
+        "step": 9,
+        "ms": {
+          "permutation": 1.548769,
+          "MoE_EP": 1.049501,
+          "MoE_local": 1.3075550000000002,
+          "Engram": 0.597767,
+          "MoE_aux": 1.311092
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059351648662.2,
+            "ms": 0.31467300000000004,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.31575,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__800_14_1@5862276110395350800",
+              "start_us": 1798059351648977.8,
+              "elapsed": 0.157897,
+              "wait": 0.00512
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__800_15_1@5862276110395350800",
+              "start_us": 1798059351649701.5,
+              "elapsed": 0.288114,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__800_16_1@5862276110395350800",
+              "start_us": 1798059351651528.0,
+              "elapsed": 0.302494,
+              "wait": 0.00336
+            },
+            "post_count_ms": 0.34210300000000005,
+            "payload_start_ms": 1.0395,
+            "complete_ms": 3.168494,
+            "between": [
+              [
+                "Cast",
+                0.00716
+              ],
+              [
+                "Sort",
+                0.045219
+              ],
+              [
+                "Cast",
+                0.00764
+              ],
+              [
+                "GatherV3",
+                0.035159
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059351962089.0,
+            "ms": 0.167857,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16775
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352039976.8,
+            "ms": 0.15987700000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352121514.0,
+            "ms": 0.169217,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16925
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352194656.0,
+            "ms": 0.174216,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17425
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059352369508.8,
+            "ms": 0.283094,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.28425,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__800_185_1@5862276110395350800",
+              "start_us": 1798059352369793.0,
+              "elapsed": 0.169597,
+              "wait": 0.1361375
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__800_186_1@5862276110395350800",
+              "start_us": 1798059352370534.5,
+              "elapsed": 0.268174,
+              "wait": 0.1390975
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__800_187_1@5862276110395350800",
+              "start_us": 1798059352371990.2,
+              "elapsed": 0.293435,
+              "wait": 0.0102195
+            },
+            "post_count_ms": 0.316153,
+            "payload_start_ms": 1.02575,
+            "complete_ms": 2.775185,
+            "between": [
+              [
+                "Cast",
+                0.00712
+              ],
+              [
+                "Sort",
+                0.044819
+              ],
+              [
+                "Cast",
+                0.007639
+              ],
+              [
+                "GatherV3",
+                0.03356
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352627937.8,
+            "ms": 0.168596,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1685
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352705962.2,
+            "ms": 0.165436,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16525
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352789952.2,
+            "ms": 0.15737600000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1575
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352863899.8,
+            "ms": 0.148517,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1485
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1692.667,
+          "Computing": 1196.5062749999981,
+          "Communication(Not Overlapped)": 382.38939400000004,
+          "Overlapped": 0.3268719999999739,
+          "Free": 113.77121199999705
+        }
+      },
+      {
+        "rank": 2,
+        "step": 10,
+        "ms": {
+          "permutation": 1.5874690000000002,
+          "MoE_EP": 1.055919,
+          "MoE_local": 1.2436360000000002,
+          "Engram": 0.590909,
+          "MoE_aux": 1.4481709999999999
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353309129.5,
+            "ms": 0.287775,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.28875,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__800_393_1@5862276110395350800",
+              "start_us": 1798059353309418.0,
+              "elapsed": 0.099278,
+              "wait": 0.00244
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__800_394_1@5862276110395350800",
+              "start_us": 1798059353310093.2,
+              "elapsed": 0.241315,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__800_395_1@5862276110395350800",
+              "start_us": 1798059353311420.8,
+              "elapsed": 0.295914,
+              "wait": 4e-05
+            },
+            "post_count_ms": 0.34797199999999995,
+            "payload_start_ms": 0.964,
+            "complete_ms": 2.5871639999999996,
+            "between": [
+              [
+                "Cast",
+                0.0072
+              ],
+              [
+                "Sort",
+                0.044999
+              ],
+              [
+                "Cast",
+                0.00782
+              ],
+              [
+                "GatherV3",
+                0.034719
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353566926.5,
+            "ms": 0.200516,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.2005
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353646148.5,
+            "ms": 0.214575,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.21475
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353727657.0,
+            "ms": 0.190956,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.191
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353801173.2,
+            "ms": 0.172557,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1725
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353976746.8,
+            "ms": 0.303134,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.3045,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__800_564_1@5862276110395350800",
+              "start_us": 1798059353977051.0,
+              "elapsed": 0.119358,
+              "wait": 0.0336595
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__800_565_1@5862276110395350800",
+              "start_us": 1798059353977701.0,
+              "elapsed": 0.274655,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__800_566_1@5862276110395350800",
+              "start_us": 1798059353979273.0,
+              "elapsed": 0.446471,
+              "wait": 0.286434
+            },
+            "post_count_ms": 0.334642,
+            "payload_start_ms": 0.9545,
+            "complete_ms": 2.972971,
+            "between": [
+              [
+                "Cast",
+                0.00716
+              ],
+              [
+                "Sort",
+                0.046079
+              ],
+              [
+                "Cast",
+                0.007499
+              ],
+              [
+                "GatherV3",
+                0.03586
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354292416.0,
+            "ms": 0.16355699999999998,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1635
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354371394.5,
+            "ms": 0.182137,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.182
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354453414.5,
+            "ms": 0.163296,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16325
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354526563.0,
+            "ms": 0.160577,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1605
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1658.642,
+          "Computing": 1207.9986090000066,
+          "Communication(Not Overlapped)": 407.0788699999997,
+          "Overlapped": 0.29177200000017184,
+          "Free": 43.56460100000452
+        }
+      },
+      {
+        "rank": 3,
+        "step": 9,
+        "ms": {
+          "permutation": 1.8115160000000001,
+          "MoE_EP": 1.09724,
+          "MoE_local": 1.337548,
+          "Engram": 0.5913120000000001,
+          "MoE_aux": 1.46595
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059351648668.8,
+            "ms": 0.29938600000000004,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.3005,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__800_14_1@5862276110395350800",
+              "start_us": 1798059351648969.2,
+              "elapsed": 0.117983,
+              "wait": 0.040081
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__800_15_1@5862276110395350800",
+              "start_us": 1798059351649609.8,
+              "elapsed": 0.302386,
+              "wait": 0.1661035
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__800_16_1@5862276110395350800",
+              "start_us": 1798059351651604.8,
+              "elapsed": 0.179084,
+              "wait": 0.1680635
+            },
+            "post_count_ms": 0.324517,
+            "payload_start_ms": 0.941,
+            "complete_ms": 3.114834,
+            "between": [
+              [
+                "Cast",
+                0.00678
+              ],
+              [
+                "Sort",
+                0.045301
+              ],
+              [
+                "Cast",
+                0.00612
+              ],
+              [
+                "GatherV3",
+                0.034701
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059351962112.8,
+            "ms": 0.182484,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1825
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352040034.0,
+            "ms": 0.174403,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17425
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352121533.8,
+            "ms": 0.19450399999999998,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1945
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352194660.8,
+            "ms": 0.20488399999999998,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.20475
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059352369639.0,
+            "ms": 0.291926,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.293,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__800_185_1@5862276110395350800",
+              "start_us": 1798059352369932.0,
+              "elapsed": 0.128183,
+              "wait": 4e-05
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__800_186_1@5862276110395350800",
+              "start_us": 1798059352370685.2,
+              "elapsed": 0.220465,
+              "wait": 2e-05
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__800_187_1@5862276110395350800",
+              "start_us": 1798059352372117.8,
+              "elapsed": 0.243845,
+              "wait": 2e-05
+            },
+            "post_count_ms": 0.354067,
+            "payload_start_ms": 1.04625,
+            "complete_ms": 2.7225949999999997,
+            "between": [
+              [
+                "Cast",
+                0.0068
+              ],
+              [
+                "Sort",
+                0.046001
+              ],
+              [
+                "Cast",
+                0.00598
+              ],
+              [
+                "GatherV3",
+                0.033341
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352627998.2,
+            "ms": 0.186304,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18625
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352706018.5,
+            "ms": 0.177964,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.178
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352790010.5,
+            "ms": 0.168124,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.168
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352863951.0,
+            "ms": 0.177283,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17725
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1686.4785,
+          "Computing": 1194.8262980000072,
+          "Communication(Not Overlapped)": 453.1540479999997,
+          "Overlapped": 0.3615239999999176,
+          "Free": 38.49812900000526
+        }
+      },
+      {
+        "rank": 3,
+        "step": 10,
+        "ms": {
+          "permutation": 1.844434,
+          "MoE_EP": 1.090421,
+          "MoE_local": 1.362747,
+          "Engram": 0.569152,
+          "MoE_aux": 1.544311
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353309162.8,
+            "ms": 0.287526,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.2885,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__800_393_1@5862276110395350800",
+              "start_us": 1798059353309451.2,
+              "elapsed": 0.108282,
+              "wait": 0.0508615
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__800_394_1@5862276110395350800",
+              "start_us": 1798059353310154.5,
+              "elapsed": 0.223184,
+              "wait": 0.0157005
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__800_395_1@5862276110395350800",
+              "start_us": 1798059353311486.2,
+              "elapsed": 0.253245,
+              "wait": 0.2205245
+            },
+            "post_count_ms": 0.35821800000000004,
+            "payload_start_ms": 0.99175,
+            "complete_ms": 2.5767450000000003,
+            "between": [
+              [
+                "Cast",
+                0.00672
+              ],
+              [
+                "Sort",
+                0.044801
+              ],
+              [
+                "Cast",
+                0.00616
+              ],
+              [
+                "GatherV3",
+                0.035361
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353567036.8,
+            "ms": 0.213325,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.2135
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353646225.5,
+            "ms": 0.225944,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.226
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353727719.5,
+            "ms": 0.209944,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.21
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353801306.2,
+            "ms": 0.17530400000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1755
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353976899.5,
+            "ms": 0.281626,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.28275,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__800_564_1@5862276110395350800",
+              "start_us": 1798059353977182.2,
+              "elapsed": 0.122543,
+              "wait": 4e-05
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__800_565_1@5862276110395350800",
+              "start_us": 1798059353977842.0,
+              "elapsed": 0.245825,
+              "wait": 0.0288605
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__800_566_1@5862276110395350800",
+              "start_us": 1798059353979800.8,
+              "elapsed": 0.018801,
+              "wait": 0.0054205
+            },
+            "post_count_ms": 0.32770699999999997,
+            "payload_start_ms": 0.9425,
+            "complete_ms": 2.920051,
+            "between": [
+              [
+                "Cast",
+                0.00662
+              ],
+              [
+                "Sort",
+                0.045101
+              ],
+              [
+                "Cast",
+                0.00598
+              ],
+              [
+                "GatherV3",
+                0.035741
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354292530.5,
+            "ms": 0.177263,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17725
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354371488.5,
+            "ms": 0.194084,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.19425
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354453523.8,
+            "ms": 0.167084,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.167
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354526700.8,
+            "ms": 0.181363,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18125
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1668.74475,
+          "Computing": 1197.9825800000015,
+          "Communication(Not Overlapped)": 436.5694850000003,
+          "Overlapped": 0.3638239999998477,
+          "Free": 34.19273700000678
+        }
+      },
+      {
+        "rank": 4,
+        "step": 9,
+        "ms": {
+          "permutation": 1.736274,
+          "MoE_EP": 1.1010239999999998,
+          "MoE_local": 1.214085,
+          "Engram": 0.540751,
+          "MoE_aux": 1.3746280000000002
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059351648639.8,
+            "ms": 0.295286,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.29625,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__097_14_1@5862276114690318097",
+              "start_us": 1798059351648936.2,
+              "elapsed": 0.49009,
+              "wait": 0.48715
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__097_15_1@5862276114690318097",
+              "start_us": 1798059351649967.5,
+              "elapsed": 0.489969,
+              "wait": 0.391528
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__097_16_1@5862276114690318097",
+              "start_us": 1798059351651416.0,
+              "elapsed": 0.704635,
+              "wait": 0.5102905
+            },
+            "post_count_ms": 0.29466,
+            "payload_start_ms": 1.32775,
+            "complete_ms": 3.4808850000000002,
+            "between": [
+              [
+                "Cast",
+                0.0085
+              ],
+              [
+                "Sort",
+                0.044861
+              ],
+              [
+                "Cast",
+                0.007221
+              ],
+              [
+                "GatherV3",
+                0.035521
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059351962192.0,
+            "ms": 0.174683,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17475
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352040443.2,
+            "ms": 0.163743,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16375
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352121783.2,
+            "ms": 0.163344,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1635
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352195591.5,
+            "ms": 0.175504,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1755
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059352369553.0,
+            "ms": 0.24546500000000002,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.24675,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__097_185_1@5862276114690318097",
+              "start_us": 1798059352369799.8,
+              "elapsed": 0.219424,
+              "wait": 0.1633635
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__097_186_1@5862276114690318097",
+              "start_us": 1798059352370565.2,
+              "elapsed": 0.240645,
+              "wait": 0.064261
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__097_187_1@5862276114690318097",
+              "start_us": 1798059352371804.0,
+              "elapsed": 0.285326,
+              "wait": 6e-05
+            },
+            "post_count_ms": 0.307826,
+            "payload_start_ms": 1.012,
+            "complete_ms": 2.536326,
+            "between": [
+              [
+                "Cast",
+                0.00772
+              ],
+              [
+                "Sort",
+                0.045001
+              ],
+              [
+                "Cast",
+                0.00732
+              ],
+              [
+                "GatherV3",
+                0.0344
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352626996.8,
+            "ms": 0.162343,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16225
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352705808.0,
+            "ms": 0.176204,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17625
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352790257.8,
+            "ms": 0.200404,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.20025
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352863969.5,
+            "ms": 0.158403,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1585
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1706.844,
+          "Computing": 1182.3290699999986,
+          "Communication(Not Overlapped)": 458.0714060000001,
+          "Overlapped": 0.39900299999985145,
+          "Free": 66.44350699998759
+        }
+      },
+      {
+        "rank": 4,
+        "step": 10,
+        "ms": {
+          "permutation": 1.632232,
+          "MoE_EP": 1.00772,
+          "MoE_local": 1.283486,
+          "Engram": 0.604332,
+          "MoE_aux": 1.409089
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353309237.0,
+            "ms": 0.337006,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.33825,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__097_393_1@5862276114690318097",
+              "start_us": 1798059353309575.2,
+              "elapsed": 0.050021,
+              "wait": 0.0024205
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__097_394_1@5862276114690318097",
+              "start_us": 1798059353310155.0,
+              "elapsed": 0.248585,
+              "wait": 0.037661
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__097_395_1@5862276114690318097",
+              "start_us": 1798059353311638.5,
+              "elapsed": 0.313546,
+              "wait": 0.063801
+            },
+            "post_count_ms": 0.330479,
+            "payload_start_ms": 0.91775,
+            "complete_ms": 2.715046,
+            "between": [
+              [
+                "Cast",
+                0.00654
+              ],
+              [
+                "Sort",
+                0.044321
+              ],
+              [
+                "Cast",
+                0.00758
+              ],
+              [
+                "GatherV3",
+                0.036741
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353566160.8,
+            "ms": 0.18704400000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.187
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353644715.0,
+            "ms": 0.172963,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.173
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353727936.2,
+            "ms": 0.191424,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1915
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353800799.2,
+            "ms": 0.188364,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1885
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353976883.5,
+            "ms": 0.267326,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.2685,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__097_564_1@5862276114690318097",
+              "start_us": 1798059353977152.0,
+              "elapsed": 0.133442,
+              "wait": 0.00484
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__097_565_1@5862276114690318097",
+              "start_us": 1798059353977836.8,
+              "elapsed": 0.233785,
+              "wait": 0.01502
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__097_566_1@5862276114690318097",
+              "start_us": 1798059353979305.2,
+              "elapsed": 0.407188,
+              "wait": 0.2025435
+            },
+            "post_count_ms": 0.335308,
+            "payload_start_ms": 0.95325,
+            "complete_ms": 2.828938,
+            "between": [
+              [
+                "Cast",
+                0.00668
+              ],
+              [
+                "Sort",
+                0.046001
+              ],
+              [
+                "Cast",
+                0.00732
+              ],
+              [
+                "GatherV3",
+                0.034221
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354292147.8,
+            "ms": 0.19010400000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.19025
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354371672.8,
+            "ms": 0.155003,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.155
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354452963.8,
+            "ms": 0.165144,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16525
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354526713.5,
+            "ms": 0.15904300000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.15925
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1654.7465,
+          "Computing": 1192.8434620000135,
+          "Communication(Not Overlapped)": 418.1078510000001,
+          "Overlapped": 0.30150599999999395,
+          "Free": 43.79540900000461
+        }
+      },
+      {
+        "rank": 5,
+        "step": 9,
+        "ms": {
+          "permutation": 1.87612,
+          "MoE_EP": 1.11496,
+          "MoE_local": 1.34648,
+          "Engram": 0.64914,
+          "MoE_aux": 1.4706
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059351648810.0,
+            "ms": 0.34366,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.3795,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__097_14_1@5862276114690318097",
+              "start_us": 1798059351649189.5,
+              "elapsed": 0.28508,
+              "wait": 4e-05
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__097_15_1@5862276114690318097",
+              "start_us": 1798059351650283.8,
+              "elapsed": 0.27322,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__097_16_1@5862276114690318097",
+              "start_us": 1798059351651949.8,
+              "elapsed": 0.23284,
+              "wait": 2e-05
+            },
+            "post_count_ms": 0.42091999999999996,
+            "payload_start_ms": 1.47375,
+            "complete_ms": 3.3725899999999998,
+            "between": [
+              [
+                "Cast",
+                0.00772
+              ],
+              [
+                "Sort",
+                0.0441
+              ],
+              [
+                "Cast",
+                0.00666
+              ],
+              [
+                "GatherV3",
+                0.03462
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059351962208.0,
+            "ms": 0.2016,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.20175
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352040429.2,
+            "ms": 0.20814,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.20825
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352121779.2,
+            "ms": 0.17308,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.173
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352195616.2,
+            "ms": 0.17544,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1755
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059352369650.8,
+            "ms": 0.30548000000000003,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.3065,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__097_185_1@5862276114690318097",
+              "start_us": 1798059352369957.2,
+              "elapsed": 0.10806,
+              "wait": 0.00274
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__097_186_1@5862276114690318097",
+              "start_us": 1798059352370625.0,
+              "elapsed": 0.22108,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__097_187_1@5862276114690318097",
+              "start_us": 1798059352371853.2,
+              "elapsed": 0.24348,
+              "wait": 0.0078
+            },
+            "post_count_ms": 0.35169,
+            "payload_start_ms": 0.97425,
+            "complete_ms": 2.44598,
+            "between": [
+              [
+                "Cast",
+                0.0077
+              ],
+              [
+                "Sort",
+                0.04556
+              ],
+              [
+                "Cast",
+                0.00678
+              ],
+              [
+                "GatherV3",
+                0.03382
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352626991.2,
+            "ms": 0.18436000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18425
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352705754.5,
+            "ms": 0.18284,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18275
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352790231.0,
+            "ms": 0.1666,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16675
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352863967.8,
+            "ms": 0.17854,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17875
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1687.30325,
+          "Computing": 1180.74416,
+          "Communication(Not Overlapped)": 418.4329800000004,
+          "Overlapped": 0.37231999999977416,
+          "Free": 88.12621999999594
+        }
+      },
+      {
+        "rank": 5,
+        "step": 10,
+        "ms": {
+          "permutation": 1.7981,
+          "MoE_EP": 1.125,
+          "MoE_local": 1.3027800000000003,
+          "Engram": 0.6392599999999999,
+          "MoE_aux": 1.47646
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353309198.2,
+            "ms": 0.33946,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.3405,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__097_393_1@5862276114690318097",
+              "start_us": 1798059353309538.8,
+              "elapsed": 0.05296,
+              "wait": 0.00978
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__097_394_1@5862276114690318097",
+              "start_us": 1798059353310179.8,
+              "elapsed": 0.23004,
+              "wait": 0.00906
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__097_395_1@5862276114690318097",
+              "start_us": 1798059353311741.2,
+              "elapsed": 0.2118,
+              "wait": 4e-05
+            },
+            "post_count_ms": 0.34079,
+            "payload_start_ms": 0.9815,
+            "complete_ms": 2.7548000000000004,
+            "between": [
+              [
+                "Cast",
+                0.0078
+              ],
+              [
+                "Sort",
+                0.04514
+              ],
+              [
+                "Cast",
+                0.00662
+              ],
+              [
+                "GatherV3",
+                0.03362
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353566144.2,
+            "ms": 0.19064,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.19075
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353644691.5,
+            "ms": 0.1794,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1795
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353727887.0,
+            "ms": 0.17914,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17925
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353800771.0,
+            "ms": 0.15746000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1575
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353976793.2,
+            "ms": 0.2998,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.30075,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__097_564_1@5862276114690318097",
+              "start_us": 1798059353977094.2,
+              "elapsed": 0.09172,
+              "wait": 0.0389
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__097_565_1@5862276114690318097",
+              "start_us": 1798059353977720.8,
+              "elapsed": 0.24916,
+              "wait": 0.01922
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__097_566_1@5862276114690318097",
+              "start_us": 1798059353979642.2,
+              "elapsed": 0.0225,
+              "wait": 0.01094
+            },
+            "post_count_ms": 0.33453,
+            "payload_start_ms": 0.9275,
+            "complete_ms": 2.87125,
+            "between": [
+              [
+                "Cast",
+                0.00776
+              ],
+              [
+                "Sort",
+                0.04568
+              ],
+              [
+                "Cast",
+                0.00692
+              ],
+              [
+                "GatherV3",
+                0.03274
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354292100.0,
+            "ms": 0.19484,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.19475
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354371641.0,
+            "ms": 0.20036,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.20025
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354452884.0,
+            "ms": 0.18932,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1895
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354526639.0,
+            "ms": 0.18530000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.18525
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1668.31275,
+          "Computing": 1177.8309800000015,
+          "Communication(Not Overlapped)": 437.5086000000003,
+          "Overlapped": 0.339519999999844,
+          "Free": 52.97318000000428
+        }
+      },
+      {
+        "rank": 6,
+        "step": 9,
+        "ms": {
+          "permutation": 1.5058799999999999,
+          "MoE_EP": 1.03956,
+          "MoE_local": 1.2004599999999999,
+          "Engram": 0.55516,
+          "MoE_aux": 1.32958
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059351648661.8,
+            "ms": 0.28468,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.28575,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__394_14_1@5862276118985285394",
+              "start_us": 1798059351648947.5,
+              "elapsed": 0.13776,
+              "wait": 4e-05
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__394_15_1@5862276118985285394",
+              "start_us": 1798059351649738.8,
+              "elapsed": 0.2235,
+              "wait": 0.016
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__394_16_1@5862276118985285394",
+              "start_us": 1798059351651298.0,
+              "elapsed": 0.39586,
+              "wait": 0.21
+            },
+            "post_count_ms": 0.35449,
+            "payload_start_ms": 1.07725,
+            "complete_ms": 3.03211,
+            "between": [
+              [
+                "Cast",
+                0.00742
+              ],
+              [
+                "Sort",
+                0.0445
+              ],
+              [
+                "Cast",
+                0.00654
+              ],
+              [
+                "GatherV3",
+                0.03552
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059351962227.2,
+            "ms": 0.16606,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16625
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352040326.0,
+            "ms": 0.17212,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17225
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352120842.2,
+            "ms": 0.15012,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.15
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352194989.8,
+            "ms": 0.17006000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059352369614.5,
+            "ms": 0.27048,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.2715,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__394_185_1@5862276118985285394",
+              "start_us": 1798059352369886.0,
+              "elapsed": 0.16756,
+              "wait": 4e-05
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__394_186_1@5862276118985285394",
+              "start_us": 1798059352370595.8,
+              "elapsed": 0.22426,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__394_187_1@5862276118985285394",
+              "start_us": 1798059352372022.5,
+              "elapsed": 0.30016,
+              "wait": 2e-05
+            },
+            "post_count_ms": 0.34368999999999994,
+            "payload_start_ms": 0.98125,
+            "complete_ms": 2.70816,
+            "between": [
+              [
+                "Cast",
+                0.00742
+              ],
+              [
+                "Sort",
+                0.04448
+              ],
+              [
+                "Cast",
+                0.0064
+              ],
+              [
+                "GatherV3",
+                0.0333
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352627804.0,
+            "ms": 0.17384,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.174
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352705785.5,
+            "ms": 0.17456,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17475
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352790657.0,
+            "ms": 0.17356,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1735
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352864388.0,
+            "ms": 0.14926,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.14925
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1688.975,
+          "Computing": 1178.3920399999906,
+          "Communication(Not Overlapped)": 403.1515600000001,
+          "Overlapped": 0.37879999999987196,
+          "Free": 107.43156000000452
+        }
+      },
+      {
+        "rank": 6,
+        "step": 10,
+        "ms": {
+          "permutation": 1.4903400000000002,
+          "MoE_EP": 0.9898400000000002,
+          "MoE_local": 1.2287,
+          "Engram": 0.57454,
+          "MoE_aux": 1.32292
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353309219.2,
+            "ms": 0.27082,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.27175,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__394_393_1@5862276118985285394",
+              "start_us": 1798059353309491.0,
+              "elapsed": 0.17916,
+              "wait": 4e-05
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__394_394_1@5862276118985285394",
+              "start_us": 1798059353310237.0,
+              "elapsed": 0.22366,
+              "wait": 2e-05
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__394_395_1@5862276118985285394",
+              "start_us": 1798059353311585.0,
+              "elapsed": 0.29654,
+              "wait": 0.00286
+            },
+            "post_count_ms": 0.36309,
+            "payload_start_ms": 1.018,
+            "complete_ms": 2.6622899999999996,
+            "between": [
+              [
+                "Cast",
+                0.00752
+              ],
+              [
+                "Sort",
+                0.04484
+              ],
+              [
+                "Cast",
+                0.00676
+              ],
+              [
+                "GatherV3",
+                0.0366
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353566010.8,
+            "ms": 0.16196000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.162
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353644862.0,
+            "ms": 0.16112,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16125
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353727679.0,
+            "ms": 0.16672,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16675
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353800924.5,
+            "ms": 0.18498,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.185
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353976875.0,
+            "ms": 0.30372000000000005,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.30475,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__394_564_1@5862276118985285394",
+              "start_us": 1798059353977179.8,
+              "elapsed": 0.10184,
+              "wait": 0.01456
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__394_565_1@5862276118985285394",
+              "start_us": 1798059353977815.8,
+              "elapsed": 0.39176,
+              "wait": 0.2869
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__394_566_1@5862276118985285394",
+              "start_us": 1798059353979264.5,
+              "elapsed": 1.32596,
+              "wait": 1.14126
+            },
+            "post_count_ms": 0.32541000000000003,
+            "payload_start_ms": 0.941,
+            "complete_ms": 3.71546,
+            "between": [
+              [
+                "Cast",
+                0.01004
+              ],
+              [
+                "Sort",
+                0.04722
+              ],
+              [
+                "Cast",
+                0.00638
+              ],
+              [
+                "GatherV3",
+                0.03662
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354291638.5,
+            "ms": 0.14830000000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.14825
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354370443.0,
+            "ms": 0.15694,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.15675
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354453197.5,
+            "ms": 0.16886,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.16875
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354526695.2,
+            "ms": 0.17404,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.174
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1656.527,
+          "Computing": 1181.614199999995,
+          "Communication(Not Overlapped)": 409.9896599999997,
+          "Overlapped": 0.32432000000006517,
+          "Free": 64.92283999998507
+        }
+      },
+      {
+        "rank": 7,
+        "step": 9,
+        "ms": {
+          "permutation": 1.7761169999999997,
+          "MoE_EP": 1.084661,
+          "MoE_local": 1.265625,
+          "Engram": 0.5669310000000001,
+          "MoE_aux": 1.414251
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059351648641.8,
+            "ms": 0.288086,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.289,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__394_14_1@5862276118985285394",
+              "start_us": 1798059351648930.8,
+              "elapsed": 0.147263,
+              "wait": 0.0231205
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__394_15_1@5862276118985285394",
+              "start_us": 1798059351649655.8,
+              "elapsed": 0.257685,
+              "wait": 0.044161
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__394_16_1@5862276118985285394",
+              "start_us": 1798059351651679.5,
+              "elapsed": 0.019721,
+              "wait": 0.0041605
+            },
+            "post_count_ms": 0.34098700000000004,
+            "payload_start_ms": 1.014,
+            "complete_ms": 3.057471,
+            "between": [
+              [
+                "Cast",
+                0.0069
+              ],
+              [
+                "Sort",
+                0.045721
+              ],
+              [
+                "Cast",
+                0.00712
+              ],
+              [
+                "GatherV3",
+                0.032961
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059351962238.5,
+            "ms": 0.180444,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1805
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352040329.8,
+            "ms": 0.169004,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.169
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352120854.8,
+            "ms": 0.17708400000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17725
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352195039.0,
+            "ms": 0.157424,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1575
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059352369535.5,
+            "ms": 0.278845,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.28,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__394_185_1@5862276118985285394",
+              "start_us": 1798059352369815.5,
+              "elapsed": 0.191264,
+              "wait": 0.139823
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__394_186_1@5862276118985285394",
+              "start_us": 1798059352370536.0,
+              "elapsed": 0.247865,
+              "wait": 0.1269425
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__394_187_1@5862276118985285394",
+              "start_us": 1798059352371876.5,
+              "elapsed": 0.398848,
+              "wait": 0.2484855
+            },
+            "post_count_ms": 0.301736,
+            "payload_start_ms": 1.0005,
+            "complete_ms": 2.7398480000000003,
+            "between": [
+              [
+                "Cast",
+                0.00686
+              ],
+              [
+                "Sort",
+                0.045081
+              ],
+              [
+                "Cast",
+                0.00722
+              ],
+              [
+                "GatherV3",
+                0.032721
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352627847.2,
+            "ms": 0.177844,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17775
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352705803.2,
+            "ms": 0.190703,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.19075
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352790664.0,
+            "ms": 0.182284,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1825
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059352864436.5,
+            "ms": 0.179464,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17925
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1687.936,
+          "Computing": 1182.5017870000017,
+          "Communication(Not Overlapped)": 469.4371320000008,
+          "Overlapped": 0.3755059999998193,
+          "Free": 35.99702600000692
+        }
+      },
+      {
+        "rank": 7,
+        "step": 10,
+        "ms": {
+          "permutation": 1.7147139999999998,
+          "MoE_EP": 1.090263,
+          "MoE_local": 1.220725,
+          "Engram": 0.607593,
+          "MoE_aux": 1.414148
+        },
+        "counts": {
+          "permutation": 8,
+          "MoE_EP": 8,
+          "MoE_local": 8,
+          "Engram": 2,
+          "MoE_aux": 8
+        },
+        "frames": [
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353309200.2,
+            "ms": 0.316427,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.3175,
+            "count": {
+              "index": 4,
+              "name": "hcom_alltoallv__394_393_1@5862276118985285394",
+              "start_us": 1798059353309517.8,
+              "elapsed": 0.129962,
+              "wait": 0.1268625
+            },
+            "payload": {
+              "index": 5,
+              "name": "hcom_alltoallv__394_394_1@5862276118985285394",
+              "start_us": 1798059353310126.2,
+              "elapsed": 0.326446,
+              "wait": 0.202604
+            },
+            "response": {
+              "index": 6,
+              "name": "hcom_alltoallv__394_395_1@5862276118985285394",
+              "start_us": 1798059353311512.0,
+              "elapsed": 0.357587,
+              "wait": 0.2632855
+            },
+            "post_count_ms": 0.275038,
+            "payload_start_ms": 0.92575,
+            "complete_ms": 2.669337,
+            "between": [
+              [
+                "Cast",
+                0.0071
+              ],
+              [
+                "Sort",
+                0.046961
+              ],
+              [
+                "Cast",
+                0.00726
+              ],
+              [
+                "GatherV3",
+                0.032861
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353566054.8,
+            "ms": 0.178844,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17875
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353644928.5,
+            "ms": 0.15288300000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.153
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353727732.5,
+            "ms": 0.16354300000000002,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1635
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059353800981.5,
+            "ms": 0.207044,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.207
+          },
+          {
+            "label": "Engram",
+            "kind": "ScatterElements",
+            "start": 1798059353976813.8,
+            "ms": 0.291166,
+            "input": "2;27648;27648",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "hcom_alltoallv_",
+            "to_consumer_ms": 0.29225,
+            "count": {
+              "index": 32,
+              "name": "hcom_alltoallv__394_564_1@5862276118985285394",
+              "start_us": 1798059353977106.0,
+              "elapsed": 0.292046,
+              "wait": 4e-05
+            },
+            "payload": {
+              "index": 33,
+              "name": "hcom_alltoallv__394_565_1@5862276118985285394",
+              "start_us": 1798059353977995.2,
+              "elapsed": 0.351907,
+              "wait": 4e-05
+            },
+            "response": {
+              "index": 34,
+              "name": "hcom_alltoallv__394_566_1@5862276118985285394",
+              "start_us": 1798059353980352.8,
+              "elapsed": 0.359347,
+              "wait": 4e-05
+            },
+            "post_count_ms": 0.3254540000000001,
+            "payload_start_ms": 1.1815,
+            "complete_ms": 3.8983470000000002,
+            "between": [
+              [
+                "Cast",
+                0.006901
+              ],
+              [
+                "Sort",
+                0.044601
+              ],
+              [
+                "Cast",
+                0.0075
+              ],
+              [
+                "GatherV3",
+                0.035261
+              ]
+            ]
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354291719.0,
+            "ms": 0.195364,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1955
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354370479.8,
+            "ms": 0.174003,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.174
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354453275.2,
+            "ms": 0.171583,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.1715
+          },
+          {
+            "label": "MoE_aux",
+            "kind": "ScatterElements",
+            "start": 1798059354526754.5,
+            "ms": 0.17088399999999998,
+            "input": "32;6912;6912",
+            "dtype": "INT64;INT64;INT64",
+            "output": "INT64",
+            "stream": "47",
+            "next": "Add",
+            "to_consumer_ms": 0.17075
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1668.72825,
+          "Computing": 1172.9894650000049,
+          "Communication(Not Overlapped)": 423.6602690000001,
+          "Overlapped": 0.3444839999998221,
+          "Free": 72.07846799999233
+        }
+      }
+    ],
+    "fx": [
+      {
+        "i": 775,
+        "name": "scatter_add__1",
+        "shape": [
+          2
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          6912
+        ],
+        "users": [
+          [
+            "_c10d_functional.all_to_all_single.default",
+            "torch.int64"
+          ],
+          [
+            "aten._to_copy.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "_c10d_functional.wait_tensor.default",
+            "torch.int64"
+          ],
+          [
+            "aten.unbind.int",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 819,
+        "name": "scatter_add__2",
+        "shape": [
+          8
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          {
+            "SymInt": "u2 + u3"
+          }
+        ],
+        "users": [
+          [
+            "aten.cumsum.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 994,
+        "name": "scatter_add__3",
+        "shape": [
+          2
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          27648
+        ],
+        "users": [
+          [
+            "_c10d_functional.all_to_all_single.default",
+            "torch.int64"
+          ],
+          [
+            "aten._to_copy.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "_c10d_functional.wait_tensor.default",
+            "torch.int64"
+          ],
+          [
+            "aten.unbind.int",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 1692,
+        "name": "scatter_add__6",
+        "shape": [
+          2
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          6912
+        ],
+        "users": [
+          [
+            "_c10d_functional.all_to_all_single.default",
+            "torch.int64"
+          ],
+          [
+            "aten._to_copy.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "_c10d_functional.wait_tensor.default",
+            "torch.int64"
+          ],
+          [
+            "aten.unbind.int",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 1736,
+        "name": "scatter_add__7",
+        "shape": [
+          8
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          {
+            "SymInt": "u12 + u13"
+          }
+        ],
+        "users": [
+          [
+            "aten.cumsum.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 4023,
+        "name": "scatter_add__9",
+        "shape": [
+          2
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          6912
+        ],
+        "users": [
+          [
+            "_c10d_functional.all_to_all_single.default",
+            "torch.int64"
+          ],
+          [
+            "aten._to_copy.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "_c10d_functional.wait_tensor.default",
+            "torch.int64"
+          ],
+          [
+            "aten.unbind.int",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 4067,
+        "name": "scatter_add__10",
+        "shape": [
+          8
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          {
+            "SymInt": "u16 + u17"
+          }
+        ],
+        "users": [
+          [
+            "aten.cumsum.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 4735,
+        "name": "scatter_add__12",
+        "shape": [
+          2
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          6912
+        ],
+        "users": [
+          [
+            "_c10d_functional.all_to_all_single.default",
+            "torch.int64"
+          ],
+          [
+            "aten._to_copy.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "_c10d_functional.wait_tensor.default",
+            "torch.int64"
+          ],
+          [
+            "aten.unbind.int",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 4779,
+        "name": "scatter_add__13",
+        "shape": [
+          8
+        ],
+        "dtype": "torch.int64",
+        "phase": "forward",
+        "index": [
+          {
+            "SymInt": "u20 + u21"
+          }
+        ],
+        "users": [
+          [
+            "aten.cumsum.default",
+            "torch.int64"
+          ]
+        ],
+        "after": [
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ],
+          [
+            "npu.npu_grouped_matmul.default",
+            null
+          ]
+        ]
+      },
+      {
+        "i": 6218,
+        "name": "scatter_add_11",
+        "shape": [
+          32
+        ],
+        "dtype": "torch.int64",
+        "phase": "backward",
+        "index": [
+          6912
+        ],
+        "users": [
+          [
+            "aten.add_.Tensor",
+            "torch.int64"
+          ]
+        ],
+        "after": []
+      },
+      {
+        "i": 7722,
+        "name": "scatter_add_10",
+        "shape": [
+          32
+        ],
+        "dtype": "torch.int64",
+        "phase": "backward",
+        "index": [
+          6912
+        ],
+        "users": [
+          [
+            "aten.add_.Tensor",
+            "torch.int64"
+          ]
+        ],
+        "after": []
+      },
+      {
+        "i": 9432,
+        "name": "scatter_add_9",
+        "shape": [
+          32
+        ],
+        "dtype": "torch.int64",
+        "phase": "backward",
+        "index": [
+          6912
+        ],
+        "users": [
+          [
+            "aten.add_.Tensor",
+            "torch.int64"
+          ]
+        ],
+        "after": []
+      },
+      {
+        "i": 11105,
+        "name": "scatter_add_8",
+        "shape": [
+          32
+        ],
+        "dtype": "torch.int64",
+        "phase": "backward",
+        "index": [
+          6912
+        ],
+        "users": [
+          [
+            "aten.add_.Tensor",
+            "torch.int64"
+          ]
+        ],
+        "after": []
+      }
+    ]
+  }
+}

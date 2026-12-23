@@ -1,0 +1,48 @@
+{
+  "after_event": "t37-7c8c46f9",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "Give the optimizer direct paths to measured profiles and label new trials by their largest change rather than the first filename",
+  "changed_at": 1798052862.727481,
+  "campaign_files": {
+    "campaign.json": "996f0c35c507eba8512c93d09942a0d11899773f95317560f34bdaccc8e49a6d",
+    "mission.json": "bee4d2847cc1aa0b7763347d3c8284fa863ad95c530f0ad99df6d074eea10de4",
+    "rounds.json": "4413991bc76d972bd0a05f0a78f67ef28d9578eebf05ad2b7f89eb59d0513791"
+  },
+  "old_binding": "557ddd9b4964bdb055ca23fae49a4fe3dbfefa1f5624809f369148cd16194374",
+  "new_binding": "38d8c69c3f577638bea56633bb2621bfc126cdb2994cca69bb741ab1e385d76f",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-e51df7462b404eb7a6fc1b8ba4095e16",
+  "old_revision": "6a18947",
+  "new_revision": "2419ea3",
+  "sources_changed": [
+    "graph_rsi/agents/direct.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "inherited": "",
+    "origin_id": null,
+    "until_deadline": true
+  }
+}

@@ -1,0 +1,274 @@
+{
+  "token": "5f9b6ae2594142bb956aed2761de2ced",
+  "mode": "swa",
+  "formal_trial": false,
+  "diagnostic_only": true,
+  "started": 1798039213.6142895,
+  "finished": 1798039226.9292078,
+  "parent": "",
+  "candidate": "1777753aa68440dae0c95e8b66b286e43efecd147bcf44f96530f6436310b7cf",
+  "trial_id": "t18-e164df6f",
+  "layer_sha256": "1777753aa68440dae0c95e8b66b286e43efecd147bcf44f96530f6436310b7cf",
+  "layer_source": "screens/swa/5f9b6ae2594142bb956aed2761de2ced.py",
+  "hypothesis": "默认形状分离前向与三路梯度误差，比较裁键和仅拆查询。",
+  "config": {
+    "length": 2304,
+    "heads": 32,
+    "dim": 512,
+    "window": 128,
+    "dtype": "bfloat16",
+    "offset": 0,
+    "batch": 1,
+    "seed": 17,
+    "device": "npu"
+  },
+  "result": {
+    "diagnostic_only": true,
+    "hit": true,
+    "hit_lines": [
+      700,
+      701,
+      703,
+      704,
+      705,
+      706,
+      707,
+      708,
+      715
+    ],
+    "config": {
+      "device": "npu",
+      "length": 2304,
+      "heads": 32,
+      "dim": 512,
+      "window": 128,
+      "dtype": "bfloat16",
+      "batch": 1,
+      "offset": 0,
+      "seed": 17
+    },
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "calls": 9,
+    "blocks": [
+      [
+        256,
+        256
+      ],
+      [
+        256,
+        383
+      ],
+      [
+        256,
+        383
+      ],
+      [
+        256,
+        383
+      ],
+      [
+        256,
+        383
+      ],
+      [
+        256,
+        383
+      ],
+      [
+        256,
+        383
+      ],
+      [
+        256,
+        383
+      ],
+      [
+        256,
+        383
+      ]
+    ],
+    "output": {
+      "shape": [
+        1,
+        2304,
+        32,
+        512
+      ],
+      "changed": 2655,
+      "violations": 2399,
+      "max_abs": 0.001953125,
+      "first": {
+        "index": [
+          0,
+          261,
+          19,
+          225
+        ],
+        "original": 3.6507844924926758e-06,
+        "candidate": 3.635883331298828e-06,
+        "absolute_error": 1.4901161193847656e-08,
+        "tolerance": 1.000036507844925e-05
+      },
+      "first_violation": {
+        "index": [
+          0,
+          284,
+          8,
+          277
+        ],
+        "original": 0.0283203125,
+        "candidate": 0.0281982421875,
+        "absolute_error": 0.0001220703125,
+        "tolerance": 1.283203125e-05
+      },
+      "worst": {
+        "index": [
+          0,
+          398,
+          7,
+          321
+        ],
+        "original": 0.400390625,
+        "candidate": 0.40234375,
+        "absolute_error": 0.001953125,
+        "tolerance": 5.00390625e-05
+      }
+    },
+    "dq": {
+      "shape": [
+        1,
+        32,
+        2304,
+        512
+      ],
+      "changed": 3153,
+      "violations": 2638,
+      "max_abs": 0.00390625,
+      "first": {
+        "index": [
+          0,
+          0,
+          262,
+          382
+        ],
+        "original": -0.33984375,
+        "candidate": -0.341796875,
+        "absolute_error": 0.001953125,
+        "tolerance": 4.3984375000000004e-05
+      },
+      "first_violation": {
+        "index": [
+          0,
+          0,
+          262,
+          382
+        ],
+        "original": -0.33984375,
+        "candidate": -0.341796875,
+        "absolute_error": 0.001953125,
+        "tolerance": 4.3984375000000004e-05
+      },
+      "worst": {
+        "index": [
+          0,
+          5,
+          976,
+          481
+        ],
+        "original": 0.59375,
+        "candidate": 0.59765625,
+        "absolute_error": 0.00390625,
+        "tolerance": 6.9375e-05
+      }
+    },
+    "dkv": {
+      "shape": [
+        1,
+        1,
+        2304,
+        512
+      ],
+      "changed": 253533,
+      "violations": 253533,
+      "max_abs": 0.03125,
+      "first": {
+        "index": [
+          0,
+          0,
+          64,
+          462
+        ],
+        "original": -0.4140625,
+        "candidate": -0.416015625,
+        "absolute_error": 0.001953125,
+        "tolerance": 5.140625e-05
+      },
+      "first_violation": {
+        "index": [
+          0,
+          0,
+          64,
+          462
+        ],
+        "original": -0.4140625,
+        "candidate": -0.416015625,
+        "absolute_error": 0.001953125,
+        "tolerance": 5.140625e-05
+      },
+      "worst": {
+        "index": [
+          0,
+          0,
+          132,
+          302
+        ],
+        "original": -4.125,
+        "candidate": -4.15625,
+        "absolute_error": 0.03125,
+        "tolerance": 0.0004225
+      },
+      "shared_key_violations": 253273,
+      "shared_key_rows": 1016
+    },
+    "dsink": {
+      "shape": [
+        32
+      ],
+      "changed": 13,
+      "violations": 13,
+      "max_abs": 0.125,
+      "first": {
+        "index": [
+          0
+        ],
+        "original": -0.953125,
+        "candidate": -0.95703125,
+        "absolute_error": 0.00390625,
+        "tolerance": 0.0001053125
+      },
+      "first_violation": {
+        "index": [
+          0
+        ],
+        "original": -0.953125,
+        "candidate": -0.95703125,
+        "absolute_error": 0.00390625,
+        "tolerance": 0.0001053125
+      },
+      "worst": {
+        "index": [
+          3
+        ],
+        "original": -18.375,
+        "candidate": -18.25,
+        "absolute_error": 0.125,
+        "tolerance": 0.0018475000000000002
+      }
+    },
+    "passed": false,
+    "reason": "numerical_mismatch",
+    "status": "measured",
+    "device_id": 8
+  }
+}

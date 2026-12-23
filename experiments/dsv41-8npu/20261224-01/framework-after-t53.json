@@ -1,0 +1,48 @@
+{
+  "after_event": "t54-45c0a04a",
+  "before": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "after": {
+    "world_size": 8,
+    "tp_size": 2,
+    "steps": 30,
+    "warmup": 8,
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "memory_slack": 0.1,
+    "memory_mib": null,
+    "min_gain": 0.02
+  },
+  "effective": "Expose historical unprofiled parent milliseconds and strict savings scale to Lead and optimizer",
+  "changed_at": 1798063086.1160455,
+  "campaign_files": {
+    "campaign.json": "f50cc61b2bc745a648e9cc1aa2b72d1d7be9a0888be614e6b1eff5aec61fbcd4",
+    "mission.json": "bee4d2847cc1aa0b7763347d3c8284fa863ad95c530f0ad99df6d074eea10de4",
+    "rounds.json": "eee75caba4f496616185957c088a8e69764baeb2458e9c028604f93692fc1bf0"
+  },
+  "old_binding": "dea0d2640bb1f6e6f6f29a39621947d7bbd9747b49f5d03fa39efaf2f1460ede",
+  "new_binding": "5b8e8f1fd9df65f0c94958148cd37357e37785ebee35936d82e6976f7480de72",
+  "archived_worker": "<workspace>/ds_v4/torchtitan-npu-cp-v04/outputs/full-cp-accuracy-v073chjm/ram/dsv41-three-20261223-8to15-fresh20-01/lead-10922cb0cde84888a8ff2c6fa13c426c",
+  "old_revision": "0a5424c",
+  "new_revision": "5b255fc",
+  "sources_changed": [
+    "graph_rsi/controller.py"
+  ],
+  "continuous": {
+    "min_gain": 0.003,
+    "patience": 48,
+    "direction_limit": 48,
+    "inherited": "",
+    "origin_id": null,
+    "until_deadline": true
+  }
+}

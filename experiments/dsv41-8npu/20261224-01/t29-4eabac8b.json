@@ -1,0 +1,299 @@
+{
+  "id": "t29-4eabac8b",
+  "stage": "profile-pass",
+  "sha256": "cd6357cb591f84214801c90cd21df25a8bba25dca08915dade0c44ef6abefe12",
+  "hypothesis": {},
+  "parent": "",
+  "restore": false,
+  "direction": "",
+  "decision": "ok",
+  "metrics": {
+    "stage": "profile-pass",
+    "view": "profile",
+    "ops": [
+      {
+        "name": "BatchMatMulV2",
+        "us": 437599.26,
+        "count": 550,
+        "share": 0.17766808009388035
+      },
+      {
+        "name": "MatMulV3",
+        "us": 295690.54000000004,
+        "count": 508,
+        "share": 0.12005223807673426
+      },
+      {
+        "name": "Cast",
+        "us": 185128.88,
+        "count": 3172,
+        "share": 0.07516350160082622
+      },
+      {
+        "name": "GroupedMatmul",
+        "us": 141458.96,
+        "count": 112,
+        "share": 0.05743323659934209
+      },
+      {
+        "name": "Mul",
+        "us": 128589.66,
+        "count": 4582,
+        "share": 0.052208219026981084
+      },
+      {
+        "name": "MaskedFill",
+        "us": 108485.68,
+        "count": 404,
+        "share": 0.04404587540499742
+      },
+      {
+        "name": "Transpose",
+        "us": 93394.08,
+        "count": 1194,
+        "share": 0.0379185899119991
+      },
+      {
+        "name": "Slice",
+        "us": 88695.94,
+        "count": 944,
+        "share": 0.036011115219714965
+      },
+      {
+        "name": "Muls",
+        "us": 80915.28,
+        "count": 818,
+        "share": 0.03285211782090024
+      },
+      {
+        "name": "Add",
+        "us": 79943.18,
+        "count": 5460,
+        "share": 0.032457439044114224
+      },
+      {
+        "name": "ReduceSum",
+        "us": 75798.58,
+        "count": 4716,
+        "share": 0.030774705109058907
+      },
+      {
+        "name": "ConcatD",
+        "us": 73652.92,
+        "count": 556,
+        "share": 0.029903553515397082
+      }
+    ],
+    "comm_fraction": 0.295467279461312,
+    "steps": 2,
+    "source": "op_statistic.csv",
+    "op_count": 100,
+    "offset": 0,
+    "matches": 1557,
+    "next_offset": 20,
+    "kernels": [
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "2,4608,5120;2,4608,5120",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2,4608,4608",
+        "output_types": "DT_BF16",
+        "count": 40,
+        "us": 76086.54,
+        "mean_us": 1902.164
+      },
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "2,4608,4608;2,4608,5120",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2,4608,5120",
+        "output_types": "DT_BF16",
+        "count": 40,
+        "us": 75495.06,
+        "mean_us": 1887.376
+      },
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "2,4608,4608;2,4608,4608",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2,4608,4608",
+        "output_types": "DT_BF16",
+        "count": 40,
+        "us": 71077.52,
+        "mean_us": 1776.938
+      },
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "1,32,2304,3456;1,1,3456,512",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "1,32,2304,512",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 45049.32,
+        "mean_us": 1877.055
+      },
+      {
+        "name": "MaskedFill",
+        "inputs": "1,32,2304,3456;1,1,2304,3456;",
+        "input_types": "DT_BF16;BOOL;DT_BF16",
+        "outputs": "1,32,2304,3456",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 43232.5,
+        "mean_us": 1801.354
+      },
+      {
+        "name": "SoftmaxV2",
+        "inputs": "1,32,2304,3457",
+        "input_types": "FLOAT",
+        "outputs": "1,32,2304,3457",
+        "output_types": "FLOAT",
+        "count": 16,
+        "us": 33908.14,
+        "mean_us": 2119.259
+      },
+      {
+        "name": "BatchMatMulV2",
+        "inputs": "1,32,2304,512;1,1,3456,512",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "1,32,2304,3456",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 33125.1,
+        "mean_us": 1380.213
+      },
+      {
+        "name": "RealDiv",
+        "inputs": "1,1152,4,4;1,1152,1,4",
+        "input_types": "FLOAT;FLOAT",
+        "outputs": "1,1152,4,4",
+        "output_types": "FLOAT",
+        "count": 3200,
+        "us": 29786.56,
+        "mean_us": 9.308
+      },
+      {
+        "name": "MatMulV3",
+        "inputs": "2304,5120;2304,64640",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "5120,64640",
+        "output_types": "DT_BF16",
+        "count": 4,
+        "us": 28649.1,
+        "mean_us": 7162.275
+      },
+      {
+        "name": "MaskedFill",
+        "inputs": "1,32,2304,2304;1,1,2304,2304;",
+        "input_types": "DT_BF16;BOOL;DT_BF16",
+        "outputs": "1,32,2304,2304",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 28521.78,
+        "mean_us": 1188.408
+      },
+      {
+        "name": "Slice",
+        "inputs": "32,2304,3457;3;3",
+        "input_types": "FLOAT;INT64;INT64",
+        "outputs": "32,2304,3456",
+        "output_types": "FLOAT",
+        "count": 16,
+        "us": 27180.2,
+        "mean_us": 1698.763
+      },
+      {
+        "name": "ConcatD",
+        "inputs": "1,32,2304,3456;1,32,2304,1",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "1,32,2304,3457",
+        "output_types": "DT_BF16",
+        "count": 16,
+        "us": 25797.14,
+        "mean_us": 1612.321
+      },
+      {
+        "name": "ReduceSum",
+        "inputs": "1,1152,4,4;1",
+        "input_types": "FLOAT;INT64",
+        "outputs": "1,1152,1,4",
+        "output_types": "FLOAT",
+        "count": 1920,
+        "us": 25650.32,
+        "mean_us": 13.36
+      },
+      {
+        "name": "MatMulV3",
+        "inputs": "2304,5120;64640,5120",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2304,64640",
+        "output_types": "DT_BF16",
+        "count": 4,
+        "us": 25429.86,
+        "mean_us": 6357.465
+      },
+      {
+        "name": "MatMulV3",
+        "inputs": "2304,64640;64640,5120",
+        "input_types": "DT_BF16;DT_BF16",
+        "outputs": "2304,5120",
+        "output_types": "DT_BF16",
+        "count": 4,
+        "us": 25411.54,
+        "mean_us": 6352.885
+      },
+      {
+        "name": "RealDiv",
+        "inputs": "1,1152,4,4;1,1152,4,1",
+        "input_types": "FLOAT;FLOAT",
+        "outputs": "1,1152,4,4",
+        "output_types": "FLOAT",
+        "count": 3040,
+        "us": 24024.58,
+        "mean_us": 7.903
+      },
+      {
+        "name": "SoftmaxV2",
+        "inputs": "1,32,2304,2305",
+        "input_types": "FLOAT",
+        "outputs": "1,32,2304,2305",
+        "output_types": "FLOAT",
+        "count": 16,
+        "us": 23559.02,
+        "mean_us": 1472.439
+      },
+      {
+        "name": "SoftmaxGrad",
+        "inputs": "1,32,2304,3457;1,32,2304,3457",
+        "input_types": "FLOAT;FLOAT",
+        "outputs": "1,32,2304,3457",
+        "output_types": "FLOAT",
+        "count": 8,
+        "us": 23310.06,
+        "mean_us": 2913.758
+      },
+      {
+        "name": "Muls",
+        "inputs": "1,32,2304,3456",
+        "input_types": "DT_BF16",
+        "outputs": "1,32,2304,3456",
+        "output_types": "DT_BF16",
+        "count": 24,
+        "us": 21264.66,
+        "mean_us": 886.028
+      },
+      {
+        "name": "Cast",
+        "inputs": "1,32,2304,3456",
+        "input_types": "FLOAT",
+        "outputs": "1,32,2304,3456",
+        "output_types": "DT_BF16",
+        "count": 16,
+        "us": 21097.68,
+        "mean_us": 1318.605
+      }
+    ],
+    "rank": 0,
+    "kernel_details_available": true
+  }
+}

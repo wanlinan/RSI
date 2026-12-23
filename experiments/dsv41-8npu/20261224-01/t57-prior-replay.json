@@ -1,0 +1,19 @@
+{
+  "layer": "# launches: all_gather_into_tensor_203 all_gather_into_tensor_174 all_gather_into_tensor_149 all_gather_into_tensor_127\n\ndef rewrite(gm):\n    \"\"\"Prefetch output projection weights during attention recomputation.\"\"\"\n    windows = (\n        (\"all_gather_into_tensor_203\", \"_softmax_33\"),\n        (\"all_gather_into_tensor_174\", \"_softmax_30\"),\n        (\"all_gather_into_tensor_149\", \"_softmax_26\"),\n        (\"all_gather_into_tensor_127\", \"_softmax_23\"),\n    )\n    pure = (\n        \"_operator.getitem\", \"<built-in function getitem>\",\n        \"aten._softmax.default\", \"aten._to_copy.default\", \"aten.add.Tensor\",\n        \"aten.cat.default\", \"aten.matmul.default\", \"aten.mul.Tensor\",\n        \"aten.neg.default\", \"aten.repeat_interleave.self_int\", \"aten.slice.Tensor\",\n        \"aten.split_with_sizes.default\", \"aten.stack.default\", \"aten.transpose.int\",\n        \"aten.unbind.int\", \"aten.unsqueeze.default\", \"aten.view.default\",\n    )\n    nodes = list(gm.graph.nodes)\n    positions = {node.name: i for i, node in enumerate(nodes)}\n    moves = []\n    for launch_name, anchor_name in windows:\n        start, end = positions[anchor_name], positions[launch_name]\n        if end + 1 == start:\n            continue\n        launch = nodes[end]\n        if not (\n            end - start == 28\n            and \"_c10d_functional.all_gather_into_tensor\" in str(launch.target)\n            and len(launch.args) == 3\n            and launch.args[1:] == (4, \"fsdp_unit_0\")\n            and launch.args[0].op == \"placeholder\"\n            and positions[launch.args[0].name] < start\n            and len(launch.users) == 1\n            and \"_c10d_functional.wait_tensor\" in str(next(iter(launch.users)).target)\n            and all(str(node.target) in pure for node in nodes[start:end])\n        ):\n            raise ValueError(f\"Unexpected attention recomputation window for {launch_name}\")\n        moves.append((nodes[start], launch))\n    for anchor, launch in moves:\n        anchor.prepend(launch)\n    gm.graph.lint()\n    return gm\n",
+  "sha256": "0b54fc1ce56db649160eef4cf47335e1fc8c6c8bb6da4b32f3a92ac382621748",
+  "reason": {
+    "reason": "unsafe_schedule",
+    "query": "all_gather_into_tensor_203",
+    "direction": "schedule_all_gather_into_tensor_203",
+    "mechanism": "已撤回 t56 的 Muon 布局改动，并在容器工作区保留新的 `pass.py` 供自动送测。 新候选将四次反向注意力输出分组投影的 FSDP all-gather 提前到 softmax 重计算之前，尝试用后续 softmax、切片和 value matmul 覆盖通信。等待点保留在原位。父版 rank 0 FX 回放确认四次移动均保持数据依赖和集合通信顺序，第二次执行未再移动节点。 实际重叠收益和提前驻留的显存代价仍待八卡验证。初筛须相对历史父版严格节省超过 4.598497 ms，晋级仍以同期双组 ABBA 为准。",
+    "examples": [],
+    "diagnostic": {
+      "stage": "schedule",
+      "hint": "保持节点语义、依赖和通信相对顺序，不能跨越释放、阶段或副作用边界。",
+      "attempt": 1
+    }
+  },
+  "parent": "t45-f175de96",
+  "profile": "t47-cefefc4b",
+  "status": "replay rejected, no device timing"
+}

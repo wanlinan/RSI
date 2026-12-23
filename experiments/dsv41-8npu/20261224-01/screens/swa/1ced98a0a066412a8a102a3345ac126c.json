@@ -1,0 +1,279 @@
+{
+  "token": "1ced98a0a066412a8a102a3345ac126c",
+  "mode": "swa",
+  "formal_trial": false,
+  "diagnostic_only": true,
+  "started": 1798039918.1775706,
+  "finished": 1798039931.3432527,
+  "parent": "",
+  "candidate": "3aa8235239e1910f324871d9f270e6a3c38c9b80f99b8266ccc89ddd4ec2d83d",
+  "trial_id": null,
+  "layer_sha256": "3aa8235239e1910f324871d9f270e6a3c38c9b80f99b8266ccc89ddd4ec2d83d",
+  "layer_source": "screens/swa/1ced98a0a066412a8a102a3345ac126c.py",
+  "hypothesis": "把头与查询轴一起展平，使共享键梯度经单次归约后才舍入。",
+  "config": {
+    "length": 2304,
+    "heads": 32,
+    "dim": 512,
+    "window": 128,
+    "dtype": "bfloat16",
+    "offset": 0,
+    "batch": 1,
+    "seed": 17,
+    "device": "npu"
+  },
+  "result": {
+    "diagnostic_only": true,
+    "hit": true,
+    "hit_lines": [
+      268,
+      269,
+      271,
+      272,
+      273,
+      274,
+      278,
+      281,
+      726,
+      727,
+      729,
+      730,
+      733,
+      734,
+      735,
+      736
+    ],
+    "config": {
+      "device": "npu",
+      "length": 2304,
+      "heads": 32,
+      "dim": 512,
+      "window": 128,
+      "dtype": "bfloat16",
+      "batch": 1,
+      "offset": 0,
+      "seed": 17
+    },
+    "blocked": true,
+    "op_shapes": {
+      "forward": [
+        {
+          "op": "matmul",
+          "shapes": [
+            [
+              1,
+              32,
+              256,
+              512
+            ],
+            [
+              1,
+              1,
+              512,
+              256
+            ]
+          ],
+          "count": 1
+        },
+        {
+          "op": "matmul",
+          "shapes": [
+            [
+              1,
+              32,
+              256,
+              512
+            ],
+            [
+              1,
+              1,
+              512,
+              383
+            ]
+          ],
+          "count": 8
+        },
+        {
+          "op": "_softmax",
+          "shapes": [
+            [
+              1,
+              32,
+              2304,
+              2305
+            ]
+          ],
+          "count": 1
+        },
+        {
+          "op": "matmul",
+          "shapes": [
+            [
+              1,
+              32,
+              2304,
+              2304
+            ],
+            [
+              1,
+              1,
+              2304,
+              512
+            ]
+          ],
+          "count": 1
+        }
+      ],
+      "backward": [
+        {
+          "op": "_softmax_backward_data",
+          "shapes": [
+            [
+              1,
+              32,
+              2304,
+              2305
+            ],
+            [
+              1,
+              32,
+              2304,
+              2305
+            ]
+          ],
+          "count": 1
+        },
+        {
+          "op": "matmul",
+          "shapes": [
+            [
+              1,
+              32,
+              2304,
+              2304
+            ],
+            [
+              1,
+              1,
+              2304,
+              512
+            ]
+          ],
+          "count": 1
+        },
+        {
+          "op": "matmul",
+          "shapes": [
+            [
+              1,
+              32,
+              2304,
+              2304
+            ],
+            [
+              1,
+              32,
+              2304,
+              512
+            ]
+          ],
+          "count": 1
+        }
+      ]
+    },
+    "atol": 1e-05,
+    "rtol": 0.0001,
+    "calls": 0,
+    "blocks": [],
+    "output": {
+      "shape": [
+        1,
+        2304,
+        32,
+        512
+      ],
+      "changed": 0,
+      "violations": 0,
+      "max_abs": 0.0,
+      "first": null,
+      "first_violation": null,
+      "worst": null
+    },
+    "dq": {
+      "shape": [
+        1,
+        32,
+        2304,
+        512
+      ],
+      "changed": 0,
+      "violations": 0,
+      "max_abs": 0.0,
+      "first": null,
+      "first_violation": null,
+      "worst": null
+    },
+    "dkv": {
+      "shape": [
+        1,
+        1,
+        2304,
+        512
+      ],
+      "changed": 296895,
+      "violations": 296895,
+      "max_abs": 0.0625,
+      "first": {
+        "index": [
+          0,
+          0,
+          0,
+          4
+        ],
+        "original": -13.875,
+        "candidate": -13.8125,
+        "absolute_error": 0.0625,
+        "tolerance": 0.0013975
+      },
+      "first_violation": {
+        "index": [
+          0,
+          0,
+          0,
+          4
+        ],
+        "original": -13.875,
+        "candidate": -13.8125,
+        "absolute_error": 0.0625,
+        "tolerance": 0.0013975
+      },
+      "worst": {
+        "index": [
+          0,
+          0,
+          0,
+          4
+        ],
+        "original": -13.875,
+        "candidate": -13.8125,
+        "absolute_error": 0.0625,
+        "tolerance": 0.0013975
+      }
+    },
+    "dsink": {
+      "shape": [
+        32
+      ],
+      "changed": 0,
+      "violations": 0,
+      "max_abs": 0.0,
+      "first": null,
+      "first_violation": null,
+      "worst": null
+    },
+    "passed": false,
+    "reason": "numerical_mismatch",
+    "status": "measured",
+    "device_id": 8
+  }
+}

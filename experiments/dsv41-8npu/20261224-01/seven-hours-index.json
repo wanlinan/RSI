@@ -1,0 +1,1049 @@
+{
+  "window": {
+    "start": "2026-12-24T00:21:45+08:00",
+    "deadline": "2026-12-24T07:21:45+08:00",
+    "after_event": "t22-3d952374"
+  },
+  "through": "t61-de2e71c9",
+  "pending_at_snapshot": null,
+  "closed": true,
+  "official": "rounds.json",
+  "analysis": "七小时复盘.md",
+  "counts": {
+    "candidates": 26,
+    "timed": 20,
+    "promotions": 3,
+    "verification": 10
+  },
+  "promoted": [
+    "t28-c416e82d",
+    "t36-d04a3bc3",
+    "t46-052322f2"
+  ],
+  "candidates": [
+    {
+      "window_round": 1,
+      "round": 15,
+      "reference": "rounds.json#/rounds/14",
+      "preflight": "t23-122b1171",
+      "verify": "t24-6fd8c902",
+      "revision": "419bbc9",
+      "source": "t23-122b1171.py",
+      "change": "round-015-t23-122b1171.py",
+      "sha256": "e5df8163fac279d940454e8fa42c02eeb7108edaf47eca1daeffc9f77793d7e4",
+      "decision": "rejected",
+      "reason": "steady_gain",
+      "step_ms": 1707.569612,
+      "counted": true
+    },
+    {
+      "window_round": 2,
+      "round": 16,
+      "reference": "rounds.json#/rounds/15",
+      "preflight": "t25-0e0e122b",
+      "verify": "t26-46bc50de",
+      "revision": "3c8a8c9",
+      "source": "t25-0e0e122b.py",
+      "change": "round-016-t25-0e0e122b.py",
+      "sha256": "34ec49245aea756ba413927cfaea52749d80ffeb8a8f230fd0f9a0f52ac6c97a",
+      "decision": "failed",
+      "reason": "process_killed",
+      "step_ms": 1706.3037335,
+      "counted": true
+    },
+    {
+      "window_round": 3,
+      "round": 17,
+      "reference": "rounds.json#/rounds/16",
+      "preflight": "t27-9a19b526",
+      "verify": "t28-c416e82d",
+      "revision": "22cf666",
+      "source": "t27-9a19b526.py",
+      "change": "round-017-t27-9a19b526.py",
+      "sha256": "cd6357cb591f84214801c90cd21df25a8bba25dca08915dade0c44ef6abefe12",
+      "decision": "accepted",
+      "reason": null,
+      "step_ms": 1568.825275,
+      "counted": true
+    },
+    {
+      "window_round": 4,
+      "round": 18,
+      "reference": "rounds.json#/rounds/17",
+      "preflight": "t30-720d7463",
+      "verify": null,
+      "revision": "41ede99",
+      "source": "t30-720d7463.py",
+      "change": "round-018-t30-720d7463.py",
+      "sha256": "c3ace26d9d305bd807cd2fcd2a59e22c1c6eeed6645fc31c88996a130ff3bcba",
+      "decision": "discard",
+      "reason": "no_effect",
+      "step_ms": 1564.391187,
+      "counted": false
+    },
+    {
+      "window_round": 5,
+      "round": 19,
+      "reference": "rounds.json#/rounds/18",
+      "preflight": "t31-775388d1",
+      "verify": null,
+      "revision": "41ede99",
+      "source": "t31-775388d1.py",
+      "change": "round-019-t31-775388d1.py",
+      "sha256": "c0ac84b36c6047fce2284f375dc08c70db885b7889ca06754f10ebd48adee330",
+      "decision": "failed",
+      "reason": "hp_patch_invalid",
+      "step_ms": null,
+      "counted": false
+    },
+    {
+      "window_round": 6,
+      "round": 20,
+      "reference": "rounds.json#/rounds/19",
+      "preflight": "t32-8c8a6eca",
+      "verify": "t33-6fe1e3a0",
+      "revision": "41ede99",
+      "source": "t32-8c8a6eca.py",
+      "change": "round-020-t32-8c8a6eca.py",
+      "sha256": "5f930ce8f451ddda26fb112bfaba6fa21ebfc80131424f101587283a67d2200e",
+      "decision": "rejected",
+      "reason": "steady_gain",
+      "step_ms": 1558.4703749999999,
+      "counted": true
+    },
+    {
+      "window_round": 7,
+      "round": 21,
+      "reference": "rounds.json#/rounds/20",
+      "preflight": "t34-eed3d44e",
+      "verify": null,
+      "revision": "6a18947",
+      "source": "t34-eed3d44e.py",
+      "change": "round-021-t34-eed3d44e.py",
+      "sha256": "25925c8b90ddcac510a17a69ececdd9697a9a31964403b1ef19da90ee2b56cdb",
+      "decision": "discard",
+      "reason": "memory_limit",
+      "step_ms": 1568.014188,
+      "counted": true
+    },
+    {
+      "window_round": 8,
+      "round": 22,
+      "reference": "rounds.json#/rounds/21",
+      "preflight": "t35-8fc96e22",
+      "verify": "t36-d04a3bc3",
+      "revision": "6a18947",
+      "source": "t35-8fc96e22.py",
+      "change": "round-022-t35-8fc96e22.py",
+      "sha256": "ba604d6f17c09900723fdf1ca6c3dcc89bbbeb25a17fa22faac8fa5072bd194d",
+      "decision": "accepted",
+      "reason": null,
+      "step_ms": 1546.813407,
+      "counted": true
+    },
+    {
+      "window_round": 9,
+      "round": 23,
+      "reference": "rounds.json#/rounds/22",
+      "preflight": "t38-c6b450a0",
+      "verify": null,
+      "revision": "2419ea3",
+      "source": "t38-c6b450a0.py",
+      "change": "round-023-t38-c6b450a0.py",
+      "sha256": "0d7df5f36b3f483935bb856cf0d7e054e4dd5ba24ee9409062b75f37adf39eb8",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1547.110071,
+      "counted": true
+    },
+    {
+      "window_round": 10,
+      "round": 24,
+      "reference": "rounds.json#/rounds/23",
+      "preflight": "t39-c1e6002b",
+      "verify": null,
+      "revision": "2419ea3",
+      "source": "t39-c1e6002b.py",
+      "change": "round-024-t39-c1e6002b.py",
+      "sha256": "308ce232d4c64c52250a09e267e2ee8c94e456833a90c2594300a0b78da0ee1c",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1542.583897,
+      "counted": true
+    },
+    {
+      "window_round": 11,
+      "round": 25,
+      "reference": "rounds.json#/rounds/24",
+      "preflight": "t40-647bbd90",
+      "verify": null,
+      "revision": "e9e096a",
+      "source": "t40-647bbd90.py",
+      "change": "round-025-t40-647bbd90.py",
+      "sha256": "3446eccebf91d0ecd5fd8a9f5af698672226ed9188317f1cd8afdc1942b6295d",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1546.267331,
+      "counted": true
+    },
+    {
+      "window_round": 12,
+      "round": 26,
+      "reference": "rounds.json#/rounds/25",
+      "preflight": "t41-8f404d80",
+      "verify": "t42-daf21313",
+      "revision": "e9e096a",
+      "source": "t41-8f404d80.py",
+      "change": "round-026-t41-8f404d80.py",
+      "sha256": "3c35bca34a107a7b162f6819d51e4b44dd97ade5804123bc1f989c853364e8fd",
+      "decision": "rejected",
+      "reason": "steady_gain",
+      "step_ms": 1540.1796399999998,
+      "counted": true
+    },
+    {
+      "window_round": 13,
+      "round": 27,
+      "reference": "rounds.json#/rounds/26",
+      "preflight": "t43-62f26915",
+      "verify": null,
+      "revision": "3c52b60",
+      "source": "t43-62f26915.py",
+      "change": "round-027-t43-62f26915.py",
+      "sha256": "fd89bab0f928a2631fe22fb0340ef750ea0fe306bf7a3b060e1992c115a64be0",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1543.027963,
+      "counted": true
+    },
+    {
+      "window_round": 14,
+      "round": 28,
+      "reference": "rounds.json#/rounds/27",
+      "preflight": "t44-f0282ef5",
+      "verify": null,
+      "revision": "3c52b60",
+      "source": "t44-f0282ef5.py",
+      "change": "round-028-t44-f0282ef5.py",
+      "sha256": "299c3d53aa0c0424ccf94eef109a0fd48a24e601b705591fcf04e25dc090f369",
+      "decision": "failed",
+      "reason": "numerical_mismatch",
+      "step_ms": null,
+      "counted": false
+    },
+    {
+      "window_round": 15,
+      "round": 29,
+      "reference": "rounds.json#/rounds/28",
+      "preflight": "t45-f175de96",
+      "verify": "t46-052322f2",
+      "revision": "e413348",
+      "source": "t45-f175de96.py",
+      "change": "round-029-t45-f175de96.py",
+      "sha256": "a193d1753fe5ec3549549df29cb3f3430b407c73b02673f2472adbeec52e4501",
+      "decision": "accepted",
+      "reason": null,
+      "step_ms": 1532.8324705,
+      "counted": true
+    },
+    {
+      "window_round": 16,
+      "round": 30,
+      "reference": "rounds.json#/rounds/29",
+      "preflight": "t48-fb0d8931",
+      "verify": null,
+      "revision": "77850a0",
+      "source": "t48-fb0d8931.py",
+      "change": "round-030-t48-fb0d8931.py",
+      "sha256": "755c774ee6ac9cf61da011862c13a9c8b9f67953825063d786881e39412d784b",
+      "decision": "failed",
+      "reason": "experiment_failed",
+      "step_ms": null,
+      "counted": false
+    },
+    {
+      "window_round": 17,
+      "round": 31,
+      "reference": "rounds.json#/rounds/30",
+      "preflight": "t49-6e605d7d",
+      "verify": null,
+      "revision": "77850a0",
+      "source": "t49-6e605d7d.py",
+      "change": "round-031-t49-6e605d7d.py",
+      "sha256": "1c9a3863f0f95ae7d36f5ba1f60fad6f504cf0344fe00965ce5e2c2a17a9f743",
+      "decision": "failed",
+      "reason": "experiment_failed",
+      "step_ms": null,
+      "counted": false
+    },
+    {
+      "window_round": 18,
+      "round": 32,
+      "reference": "rounds.json#/rounds/31",
+      "preflight": "t50-b352ce14",
+      "verify": null,
+      "revision": "0a5424c",
+      "source": "t50-b352ce14.py",
+      "change": "round-032-t50-b352ce14.py",
+      "sha256": "eb8962e1d78d95d3c89419924c180cb5611b38115e5a307327d137b856fe2403",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1535.7526725,
+      "counted": true
+    },
+    {
+      "window_round": 19,
+      "round": 33,
+      "reference": "rounds.json#/rounds/32",
+      "preflight": "t51-a55e3f47",
+      "verify": null,
+      "revision": "0a5424c",
+      "source": "t51-a55e3f47.py",
+      "change": "round-033-t51-a55e3f47.py",
+      "sha256": "3a2415b6af4358846056602ba2c2d962e8efddc6a5a21be67b416bfb8a7f9ab5",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1533.0467445,
+      "counted": true
+    },
+    {
+      "window_round": 20,
+      "round": 34,
+      "reference": "rounds.json#/rounds/33",
+      "preflight": "t52-5cd5fe11",
+      "verify": null,
+      "revision": "0a5424c",
+      "source": "t52-5cd5fe11.py",
+      "change": "round-034-t52-5cd5fe11.py",
+      "sha256": "e2c867f8764a49bbdeb2674781a8771212966b8016edc9741289cc8d470d91b3",
+      "decision": "failed",
+      "reason": "experiment_failed",
+      "step_ms": null,
+      "counted": false
+    },
+    {
+      "window_round": 21,
+      "round": 35,
+      "reference": "rounds.json#/rounds/34",
+      "preflight": "t53-2aeb1f83",
+      "verify": "t54-45c0a04a",
+      "revision": "0a5424c",
+      "source": "t53-2aeb1f83.py",
+      "change": "round-035-t53-2aeb1f83.py",
+      "sha256": "9f88685312d6a23ead6bfda25cbe2a24a6805728ee86d11a09bc782e2791a7a7",
+      "decision": "rejected",
+      "reason": "steady_gain",
+      "step_ms": 1524.2489215,
+      "counted": true
+    },
+    {
+      "window_round": 22,
+      "round": 36,
+      "reference": "rounds.json#/rounds/35",
+      "preflight": "t55-70c196e0",
+      "verify": null,
+      "revision": "5b255fc",
+      "source": "t55-70c196e0.py",
+      "change": "round-036-t55-70c196e0.py",
+      "sha256": "aee5b20430a99f860dbfe48cfb90d7f31b5b64bd15a9f1f52b2e72eb683f2fb8",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1531.879053,
+      "counted": true
+    },
+    {
+      "window_round": 23,
+      "round": 37,
+      "reference": "rounds.json#/rounds/36",
+      "preflight": "t56-97caaa24",
+      "verify": null,
+      "revision": "5b255fc",
+      "source": "t56-97caaa24.py",
+      "change": "round-037-t56-97caaa24.py",
+      "sha256": "c0e9166e8cda24aa8e1603a59ee9cb8292232248f7fc3721b08f9c0adfdec268",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1529.886595,
+      "counted": true
+    },
+    {
+      "window_round": 24,
+      "round": 38,
+      "reference": "rounds.json#/rounds/37",
+      "preflight": "t57-2fec9432",
+      "verify": "t58-4adf6585",
+      "revision": "3ebf530",
+      "source": "t57-2fec9432.py",
+      "change": "round-038-t57-2fec9432.py",
+      "sha256": "dd6f280b4f83845111cf359c95582e2acbf7545d203aa9ebb32249e2d7a475ef",
+      "decision": "rejected",
+      "reason": "steady_gain",
+      "step_ms": 1523.516068,
+      "counted": true
+    },
+    {
+      "window_round": 25,
+      "round": 39,
+      "reference": "rounds.json#/rounds/38",
+      "preflight": "t59-0f6e89fa",
+      "verify": "t60-580a297f",
+      "revision": "e83dd84",
+      "source": "t59-0f6e89fa.py",
+      "change": "round-039-t59-0f6e89fa.py",
+      "sha256": "287e2e18c6ab6769d0312df26277bace4e72b45c9a9c7086ce28af932f6b0a7b",
+      "decision": "rejected",
+      "reason": "steady_gain",
+      "step_ms": 1526.1209895000002,
+      "counted": true
+    },
+    {
+      "window_round": 26,
+      "round": 40,
+      "reference": "rounds.json#/rounds/39",
+      "preflight": "t61-de2e71c9",
+      "verify": null,
+      "revision": "e83dd84",
+      "source": "t61-de2e71c9.py",
+      "change": "round-040-t61-de2e71c9.py",
+      "sha256": "06c7f3bd5e89a54beb3837597674a2a4713d62da386c43eaf987a0a81cf6d874",
+      "decision": "discard",
+      "reason": "insufficient_gain",
+      "step_ms": 1534.7218265000001,
+      "counted": true
+    }
+  ],
+  "events": {
+    "t23-122b1171": {
+      "id": "t23-122b1171",
+      "receipt": "t23-122b1171.json",
+      "receipt_sha256": "dc699242e99ff3a0667320fb810b4b2a409b255497f9d2a4ff481b93a7688110",
+      "revision": "419bbc9",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t23-execution.json",
+        "t23-profile-tail.json"
+      ]
+    },
+    "t24-6fd8c902": {
+      "id": "t24-6fd8c902",
+      "receipt": "t24-6fd8c902.json",
+      "receipt_sha256": "88cbf899610d541f61870f47bdec1f83f93c8c249a5ba9f52e37d0350d178148",
+      "revision": "419bbc9",
+      "stage": "verify",
+      "decision": "rejected",
+      "evidence": []
+    },
+    "t25-0e0e122b": {
+      "id": "t25-0e0e122b",
+      "receipt": "t25-0e0e122b.json",
+      "receipt_sha256": "c8bedff572113fb669935f261d46ff5c59d5a2f3c2bbb65cb3c0d14149bc5c2f",
+      "revision": "3c8a8c9",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t25-gather.json",
+        "t25-overlap.json",
+        "t25-replay.json",
+        "t25-wait-chain.json"
+      ]
+    },
+    "t26-46bc50de": {
+      "id": "t26-46bc50de",
+      "receipt": "t26-46bc50de.json",
+      "receipt_sha256": "28ac0a356aa1c52380814ec37ba9e8c52d46b4042204d403428ff5a7d4460a66",
+      "revision": "3c8a8c9",
+      "stage": "verify",
+      "decision": "failed",
+      "evidence": [
+        "t26-incomplete.json"
+      ]
+    },
+    "t27-9a19b526": {
+      "id": "t27-9a19b526",
+      "receipt": "t27-9a19b526.json",
+      "receipt_sha256": "5102320c08a25e350227011382535ea11bb2412aba9a449bc643a9553a397334",
+      "revision": "22cf666",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t27-communication.json",
+        "t27-gather.json",
+        "t27-screen.json"
+      ]
+    },
+    "t28-c416e82d": {
+      "id": "t28-c416e82d",
+      "receipt": "t28-c416e82d.json",
+      "receipt_sha256": "0936d8f826a7a7f4c6246599e54625f1db164b27b5babaf1978aeb4b09f7ede5",
+      "revision": "22cf666",
+      "stage": "verify",
+      "decision": "accepted",
+      "evidence": [
+        "t28-rank-steps.json"
+      ]
+    },
+    "t29-4eabac8b": {
+      "id": "t29-4eabac8b",
+      "receipt": "t29-4eabac8b.json",
+      "receipt_sha256": "13c2ea22d2683903d140a6973d47d925e564e9cb363a66842e8c8104887febd1",
+      "revision": "22cf666",
+      "stage": "profile-pass",
+      "decision": "ok",
+      "evidence": [
+        "t29-kl-breakdown.json",
+        "t29-network-costs.json"
+      ]
+    },
+    "t30-720d7463": {
+      "id": "t30-720d7463",
+      "receipt": "t30-720d7463.json",
+      "receipt_sha256": "720219588a7614344079467a8046dca11bf91a6a8e6817bcd3dff2e839909ced",
+      "revision": "41ede99",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": []
+    },
+    "t31-775388d1": {
+      "id": "t31-775388d1",
+      "receipt": "t31-775388d1.json",
+      "receipt_sha256": "4da9d979560f1e8f32b9662d4c817845cd15693c2d4a475e1916829043e4ddcd",
+      "revision": "41ede99",
+      "stage": "preflight",
+      "decision": "failed",
+      "evidence": []
+    },
+    "t32-8c8a6eca": {
+      "id": "t32-8c8a6eca",
+      "receipt": "t32-8c8a6eca.json",
+      "receipt_sha256": "37e1b21ea5b3d05bc2fe3f8fd388ac2b2df81e02eff23ae2a1e712ed8401a360",
+      "revision": "41ede99",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t32-8c8a6eca-rank-steps.json",
+        "t32-communication.json",
+        "t32-kl-breakdown.json"
+      ]
+    },
+    "t33-6fe1e3a0": {
+      "id": "t33-6fe1e3a0",
+      "receipt": "t33-6fe1e3a0.json",
+      "receipt_sha256": "41b3d389484d485b762d8e842c3f4406d9740e4f7f6b7d8b4c03bb6805182d06",
+      "revision": "41ede99",
+      "stage": "verify",
+      "decision": "rejected",
+      "evidence": [
+        "t33-rank-steps.json"
+      ]
+    },
+    "t34-eed3d44e": {
+      "id": "t34-eed3d44e",
+      "receipt": "t34-eed3d44e.json",
+      "receipt_sha256": "89084116a6f451ac65e1da74f7e72b0a10aecfce1e721128f2dbed34d1b3cc5c",
+      "revision": "6a18947",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t34-attention.json",
+        "t34-eed3d44e-rank-steps.json",
+        "t34-fx.json",
+        "t34-shapes.json"
+      ]
+    },
+    "t35-8fc96e22": {
+      "id": "t35-8fc96e22",
+      "receipt": "t35-8fc96e22.json",
+      "receipt_sha256": "d0eda9eb1e0f602d94fec202aa74157b43c5f79d5c8d08360065fd8f064682a9",
+      "revision": "6a18947",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t35-8fc96e22-rank-steps.json",
+        "t35-collective.json",
+        "t35-host-launch.json",
+        "t35-mask-references.json",
+        "t35-mask.json"
+      ]
+    },
+    "t36-d04a3bc3": {
+      "id": "t36-d04a3bc3",
+      "receipt": "t36-d04a3bc3.json",
+      "receipt_sha256": "1953e7ac7058516251b13e284aa80319391d909a3e637013201924de9c326e18",
+      "revision": "6a18947",
+      "stage": "verify",
+      "decision": "accepted",
+      "evidence": [
+        "t36-hyperparallel.patch",
+        "t36-patch.json",
+        "t36-rank-steps.json"
+      ]
+    },
+    "t37-7c8c46f9": {
+      "id": "t37-7c8c46f9",
+      "receipt": "t37-7c8c46f9.json",
+      "receipt_sha256": "55e0917bc39544c88aecb27d39c81970b8d659b19e0401328c5b52c7d1f26265",
+      "revision": "6a18947",
+      "stage": "profile-pass",
+      "decision": "ok",
+      "evidence": [
+        "t37-network-costs.json"
+      ]
+    },
+    "t38-c6b450a0": {
+      "id": "t38-c6b450a0",
+      "receipt": "t38-c6b450a0.json",
+      "receipt_sha256": "9d57daa8edd0d6db4aeccfef1794583abe08fe575e6ccad4f634a1800d9ce079",
+      "revision": "2419ea3",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t38-c6b450a0-rank-steps.json",
+        "t38-kl-mask.json",
+        "t38-signatures.json"
+      ]
+    },
+    "t39-c1e6002b": {
+      "id": "t39-c1e6002b",
+      "receipt": "t39-c1e6002b.json",
+      "receipt_sha256": "3673af443031cca37139aa5bcebe94874cedf5fc49a3600d769bfe01373333e0",
+      "revision": "2419ea3",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t39-attention.json",
+        "t39-c1e6002b-rank-steps.json"
+      ]
+    },
+    "t40-647bbd90": {
+      "id": "t40-647bbd90",
+      "receipt": "t40-647bbd90.json",
+      "receipt_sha256": "21b0bae3a7a398743fb0dff909ae05c65e0a8d025b7b5993dbb764c73daa6cfe",
+      "revision": "e9e096a",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t40-647bbd90-rank-steps.json",
+        "t40-steady-variation.json",
+        "t40-topk-collectives.json",
+        "t40-topk.json"
+      ]
+    },
+    "t41-8f404d80": {
+      "id": "t41-8f404d80",
+      "receipt": "t41-8f404d80.json",
+      "receipt_sha256": "82d7818e4caa6436a96874488896da4b1dc89d92b85cbc597580ff3d4ece21da",
+      "revision": "e9e096a",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t41-8f404d80-rank-steps.json",
+        "t41-steady-variation.json",
+        "t41-topk-collectives.json",
+        "t41-topk.json",
+        "t41-wait-summary.json"
+      ]
+    },
+    "t42-daf21313": {
+      "id": "t42-daf21313",
+      "receipt": "t42-daf21313.json",
+      "receipt_sha256": "0afb28d6b0036887f7c55f8c0cb9839da2f6e350dfb2bddb036aa74568baed61",
+      "revision": "e9e096a",
+      "stage": "verify",
+      "decision": "rejected",
+      "evidence": [
+        "t42-rank-steps.json"
+      ]
+    },
+    "t43-62f26915": {
+      "id": "t43-62f26915",
+      "receipt": "t43-62f26915.json",
+      "receipt_sha256": "8757f7bc6e4fc3b4c3669f0c589a9910e9416e71789df7e2983fe46ec305ad98",
+      "revision": "3c52b60",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t43-62f26915-rank-steps.json",
+        "t43-window.json"
+      ]
+    },
+    "t44-f0282ef5": {
+      "id": "t44-f0282ef5",
+      "receipt": "t44-f0282ef5.json",
+      "receipt_sha256": "e8734448673ca25a871cd280f3ff86801fb5ceb110065e6f591b51f3417950cb",
+      "revision": "3c52b60",
+      "stage": "preflight",
+      "decision": "failed",
+      "evidence": [
+        "t44-f0282ef5-rank-steps.json"
+      ]
+    },
+    "t45-f175de96": {
+      "id": "t45-f175de96",
+      "receipt": "t45-f175de96.json",
+      "receipt_sha256": "8e32d2db6e6d4186886ded9379a117e7ac48e3824bec8e141a1bd4429318d33e",
+      "revision": "e413348",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t45-combined.json",
+        "t45-f175de96-rank-steps.json",
+        "t45-host-launch.json",
+        "t45-wait-summary.json"
+      ]
+    },
+    "t46-052322f2": {
+      "id": "t46-052322f2",
+      "receipt": "t46-052322f2.json",
+      "receipt_sha256": "d4ef75a93d6a397ac753427479c85fe996b7ffc469b1c0d0aa66d48390fcbd36",
+      "revision": "e413348",
+      "stage": "verify",
+      "decision": "accepted",
+      "evidence": [
+        "t46-hyperparallel.patch",
+        "t46-patch.json",
+        "t46-rank-steps.json"
+      ]
+    },
+    "t47-cefefc4b": {
+      "id": "t47-cefefc4b",
+      "receipt": "t47-cefefc4b.json",
+      "receipt_sha256": "77bee6eb26e47cb52ac75b7c9c2da26cae4aa0cf0509a034f7aa82cc74f7fe17",
+      "revision": "e413348",
+      "stage": "profile-pass",
+      "decision": "ok",
+      "evidence": [
+        "t47-attention-gathers.json",
+        "t47-combined.json",
+        "t47-ep-counts.json",
+        "t47-ep-fsdp-fx.json",
+        "t47-ep-windows.json",
+        "t47-scatter.json",
+        "t47-sinkhorn-adjacent-casts.json",
+        "t47-sinkhorn.json",
+        "t47-wait-summary.json"
+      ]
+    },
+    "t48-fb0d8931": {
+      "id": "t48-fb0d8931",
+      "receipt": "t48-fb0d8931.json",
+      "receipt_sha256": "53d9711ef1248905b06baca251660ed80f38c1cea586b98f3bbf4f2f7e1380a9",
+      "revision": "77850a0",
+      "stage": "preflight",
+      "decision": "failed",
+      "evidence": []
+    },
+    "t49-6e605d7d": {
+      "id": "t49-6e605d7d",
+      "receipt": "t49-6e605d7d.json",
+      "receipt_sha256": "7d70556ae8001662035359708564827654edd8fd72609389486158f11c27726d",
+      "revision": "77850a0",
+      "stage": "preflight",
+      "decision": "failed",
+      "evidence": []
+    },
+    "t50-b352ce14": {
+      "id": "t50-b352ce14",
+      "receipt": "t50-b352ce14.json",
+      "receipt_sha256": "91c419efff500d229679fcf4954592777309bafc7c146f367e36a756f9eb4bd8",
+      "revision": "0a5424c",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t50-b352ce14-rank-steps.json",
+        "t50-kl-sink.json"
+      ]
+    },
+    "t51-a55e3f47": {
+      "id": "t51-a55e3f47",
+      "receipt": "t51-a55e3f47.json",
+      "receipt_sha256": "8926c99e00c3fa8e86dae365720984151ac5dfa7960c5ab4f43ee4c0a1732b04",
+      "revision": "0a5424c",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t51-a55e3f47-rank-steps.json",
+        "t51-ep-counts.json"
+      ]
+    },
+    "t52-5cd5fe11": {
+      "id": "t52-5cd5fe11",
+      "receipt": "t52-5cd5fe11.json",
+      "receipt_sha256": "12681209a417fc0c2ce8358955f74830e57739dc78ed250bcc42824195167d60",
+      "revision": "0a5424c",
+      "stage": "preflight",
+      "decision": "failed",
+      "evidence": [
+        "t52-parent-engram.json"
+      ]
+    },
+    "t53-2aeb1f83": {
+      "id": "t53-2aeb1f83",
+      "receipt": "t53-2aeb1f83.json",
+      "receipt_sha256": "14cf0cda7ddec90221cdf47896c260cd133edec738c41289a53f5f15af6338d4",
+      "revision": "0a5424c",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t53-2aeb1f83-rank-steps.json",
+        "t53-comparison-history.json",
+        "t53-controls.json",
+        "t53-engram.json"
+      ]
+    },
+    "t54-45c0a04a": {
+      "id": "t54-45c0a04a",
+      "receipt": "t54-45c0a04a.json",
+      "receipt_sha256": "be1efc57985583037b7c048e41f0a281fb0452f13774ff2edc5ba2dbdc8f2afc",
+      "revision": "0a5424c",
+      "stage": "verify",
+      "decision": "rejected",
+      "evidence": [
+        "t54-rank-steps.json"
+      ]
+    },
+    "t55-70c196e0": {
+      "id": "t55-70c196e0",
+      "receipt": "t55-70c196e0.json",
+      "receipt_sha256": "79aad36d829ecbd496204f3ce0630a680ec116e96d1eaf23f1e5513e9fd6104c",
+      "revision": "5b255fc",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t55-70c196e0-rank-steps.json",
+        "t55-sinkhorn.json"
+      ]
+    },
+    "t56-97caaa24": {
+      "id": "t56-97caaa24",
+      "receipt": "t56-97caaa24.json",
+      "receipt_sha256": "8528973a16105f7e4d3658a0fcdb3314b4c953be54355c55199bdf2c4d0e36c2",
+      "revision": "5b255fc",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t56-97caaa24-rank-steps.json",
+        "t56-muon.json"
+      ]
+    },
+    "t57-2fec9432": {
+      "id": "t57-2fec9432",
+      "receipt": "t57-2fec9432.json",
+      "receipt_sha256": "045c31e2bddbad81f83c9b2bd4a20d1372b92aac643af3ff825ad6cbcfd1d68d",
+      "revision": "3ebf530",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t57-2fec9432-rank-steps.json",
+        "t57-attention-gathers.json",
+        "t57-cross-rank.json",
+        "t57-fixed-replay.json",
+        "t57-prior-replay.json"
+      ]
+    },
+    "t58-4adf6585": {
+      "id": "t58-4adf6585",
+      "receipt": "t58-4adf6585.json",
+      "receipt_sha256": "e01dd6d06d9241d3b94975d3cb1a1cc75295c89016800ab2e4668931e784a973",
+      "revision": "3ebf530",
+      "stage": "verify",
+      "decision": "rejected",
+      "evidence": [
+        "t58-rank-steps.json"
+      ]
+    },
+    "t59-0f6e89fa": {
+      "id": "t59-0f6e89fa",
+      "receipt": "t59-0f6e89fa.json",
+      "receipt_sha256": "3a20867006c206052a743f396d9c96f6f2378e1c455e702a586ca2d86e5dfcf5",
+      "revision": "e83dd84",
+      "stage": "preflight",
+      "decision": "keep",
+      "evidence": [
+        "t59-0f6e89fa-rank-steps.json",
+        "t59-attention-gathers.json",
+        "t59-cross-rank.json",
+        "t59-host-launch.json"
+      ]
+    },
+    "t60-580a297f": {
+      "id": "t60-580a297f",
+      "receipt": "t60-580a297f.json",
+      "receipt_sha256": "00dda5a58dcc4367ceea8cbfd588a36ef4d30dae8a712f45ecc35e04eeb1a37a",
+      "revision": "e83dd84",
+      "stage": "verify",
+      "decision": "rejected",
+      "evidence": [
+        "t60-rank-steps.json"
+      ]
+    },
+    "t61-de2e71c9": {
+      "id": "t61-de2e71c9",
+      "receipt": "t61-de2e71c9.json",
+      "receipt_sha256": "ee47676187114dc5ab8fc5c3379ab33467702287a3242e536747f31b5165b75e",
+      "revision": "e83dd84",
+      "stage": "preflight",
+      "decision": "discard",
+      "evidence": [
+        "t61-de2e71c9-rank-steps.json",
+        "t61-offsets.json"
+      ]
+    }
+  },
+  "frameworks": [
+    {
+      "file": "framework-after-t22.json",
+      "after_event": "t22-3d952374",
+      "activated": "2026-12-24T00:23:41+08:00",
+      "before": "721140c",
+      "revision": "419bbc9",
+      "commit": "419bbc9257c7e9450adf48d44615dcbca4932a1a",
+      "change": "Verify actual warmup line execution on every rank for non-FX code and support time-limited campaigns",
+      "binding": "2d20370fe3ebc7d3649717fa34a0b2dcd4e92ae611907b5e00d5fa598f41ce3b",
+      "previous_binding": "b264fbe351868350f03cf18e7b93df589c691fab366a062ebc7122f141e499a3"
+    },
+    {
+      "file": "framework-after-t23.json",
+      "after_event": "t24-6fd8c902",
+      "activated": "2026-12-24T00:53:14+08:00",
+      "before": "419bbc9",
+      "revision": "3c8a8c9",
+      "commit": "3c8a8c9300034454dd7d848531541c83a8aacce4",
+      "change": "Delete specialized SWA tooling, direct archiving, whole graph rewrite without forced node selection",
+      "binding": "f85e8a2e88482fc355433d943501dd6ff16fbfa6d7a8344eb54299ab3ae10821",
+      "previous_binding": "2d20370fe3ebc7d3649717fa34a0b2dcd4e92ae611907b5e00d5fa598f41ce3b"
+    },
+    {
+      "file": "framework-after-t25.json",
+      "after_event": "t26-46bc50de",
+      "activated": "2026-12-24T01:13:02+08:00",
+      "before": "3c8a8c9",
+      "revision": "22cf666",
+      "commit": "22cf6662a068c65c8542929247e981ccf920a5df",
+      "change": "Allow immutable schedule tables and FX recompile, report the first reversed effect pair in replay",
+      "binding": "43fcde4f9a4bc44c7da912f5c4568bad0aa54f3ffa4f6266f97f959c87027c35",
+      "previous_binding": "f85e8a2e88482fc355433d943501dd6ff16fbfa6d7a8344eb54299ab3ae10821"
+    },
+    {
+      "file": "framework-after-t27.json",
+      "after_event": "t29-4eabac8b",
+      "activated": "2026-12-24T01:46:17+08:00",
+      "before": "22cf666",
+      "revision": "41ede99",
+      "commit": "41ede9907821decfa183f3c28db2b2aca80f1719",
+      "change": "Supply isolated code reviewers with changed functions and local helpers from frozen code or the FX caller, leaving validation unchanged",
+      "binding": "6a0363cc028571bcf14259ac9669497632ecc0f378d49352a7c7cb637fae5169",
+      "previous_binding": "43fcde4f9a4bc44c7da912f5c4568bad0aa54f3ffa4f6266f97f959c87027c35"
+    },
+    {
+      "file": "framework-after-t32.json",
+      "after_event": "t33-6fe1e3a0",
+      "activated": "2026-12-24T02:25:21+08:00",
+      "before": "41ede99",
+      "revision": "6a18947",
+      "commit": "6a18947b407196ca3946d66ac8c7a128a78c7690",
+      "change": "Allow compatible optional HP keywords, preserve the optimization rationale and stop advertising a fixed target on timed runs and verify added eager code against the direct HP parent on every rank",
+      "binding": "557ddd9b4964bdb055ca23fae49a4fe3dbfefa1f5624809f369148cd16194374",
+      "previous_binding": "6a0363cc028571bcf14259ac9669497632ecc0f378d49352a7c7cb637fae5169"
+    },
+    {
+      "file": "framework-after-t35.json",
+      "after_event": "t37-7c8c46f9",
+      "activated": "2026-12-24T03:07:42+08:00",
+      "before": "6a18947",
+      "revision": "2419ea3",
+      "commit": "2419ea3e91f6b36d9013814ff0641cf15c9f3d38",
+      "change": "Give the optimizer direct paths to measured profiles and label new trials by their largest change rather than the first filename",
+      "binding": "38d8c69c3f577638bea56633bb2621bfc126cdb2994cca69bb741ab1e385d76f",
+      "previous_binding": "557ddd9b4964bdb055ca23fae49a4fe3dbfefa1f5624809f369148cd16194374"
+    },
+    {
+      "file": "framework-after-t39.json",
+      "after_event": "t39-c1e6002b",
+      "activated": "2026-12-24T03:30:39+08:00",
+      "before": "2419ea3",
+      "revision": "e9e096a",
+      "commit": "e9e096a872116d23a06087c43097d0bb63946d7e",
+      "change": "Split same-shape kernels by type, retain scalar slots and expose unpaired signatures from existing measurements",
+      "binding": "c15b8da35abced6f7cad75fd1ed08629d4bdf2e99fb29a3cfc8b71e5f494f5a7",
+      "previous_binding": "38d8c69c3f577638bea56633bb2621bfc126cdb2994cca69bb741ab1e385d76f"
+    },
+    {
+      "file": "framework-after-t41.json",
+      "after_event": "t42-daf21313",
+      "activated": "2026-12-24T04:09:02+08:00",
+      "before": "e9e096a",
+      "revision": "3c52b60",
+      "commit": "3c52b607d1204660d01e26f4134cbecf944c1417",
+      "change": "Show directly imported frozen HP helpers and referenced constants to code reviewers",
+      "binding": "0b772d8b5e4cd7f088e98389244e1e2b52c51617df09cb504371452aeddc140b",
+      "previous_binding": "c15b8da35abced6f7cad75fd1ed08629d4bdf2e99fb29a3cfc8b71e5f494f5a7"
+    },
+    {
+      "file": "framework-after-t44.json",
+      "after_event": "t44-f0282ef5",
+      "activated": "2026-12-24T04:27:47+08:00",
+      "before": "3c52b60",
+      "revision": "e413348",
+      "commit": "e413348d052bfd703494a5be744e37da2914e2a8",
+      "change": "Include prior same-parent timing and profile deltas in direct optimizer context",
+      "binding": "2b54a7bd91f3a34bb75f5cc31e50c6456b4e6fe2e88fe00e4b703983b64bbb43",
+      "previous_binding": "0b772d8b5e4cd7f088e98389244e1e2b52c51617df09cb504371452aeddc140b"
+    },
+    {
+      "file": "framework-after-t45.json",
+      "after_event": "t47-cefefc4b",
+      "activated": "2026-12-24T04:57:37+08:00",
+      "before": "e413348",
+      "revision": "77850a0",
+      "commit": "77850a0b04782807ce7c0eeae7390158362883a3",
+      "change": "Observe local card availability during research with fresh final probe",
+      "binding": "60a5e4775edabc827cec4982268d7396058e1b5a3846919d0db61705cefa71d2",
+      "previous_binding": "2b54a7bd91f3a34bb75f5cc31e50c6456b4e6fe2e88fe00e4b703983b64bbb43"
+    },
+    {
+      "file": "framework-after-t49.json",
+      "after_event": "t49-6e605d7d",
+      "activated": "2026-12-24T05:07:25+08:00",
+      "before": "77850a0",
+      "revision": "0a5424c",
+      "commit": "0a5424c550ed873dcc34027597dd11a77474fd27",
+      "change": "Report HP graph contract mismatch without weakening the baseline check",
+      "binding": "dea0d2640bb1f6e6f6f29a39621947d7bbd9747b49f5d03fa39efaf2f1460ede",
+      "previous_binding": "60a5e4775edabc827cec4982268d7396058e1b5a3846919d0db61705cefa71d2"
+    },
+    {
+      "file": "framework-after-t53.json",
+      "after_event": "t54-45c0a04a",
+      "activated": "2026-12-24T05:58:06+08:00",
+      "before": "0a5424c",
+      "revision": "5b255fc",
+      "commit": "5b255fca050900288f98aba667a98f3541c71cc7",
+      "change": "Expose historical unprofiled parent milliseconds and strict savings scale to Lead and optimizer",
+      "binding": "5b8e8f1fd9df65f0c94958148cd37357e37785ebee35936d82e6976f7480de72",
+      "previous_binding": "dea0d2640bb1f6e6f6f29a39621947d7bbd9747b49f5d03fa39efaf2f1460ede"
+    },
+    {
+      "file": "framework-after-t56.json",
+      "after_event": "t56-97caaa24",
+      "activated": "2026-12-24T06:19:25+08:00",
+      "before": "5b255fc",
+      "revision": "3ebf530",
+      "commit": "3ebf530f36b9a10c4c239fa9af75c7f9f419f922",
+      "change": "Surface observed HP warmup source lines for each rank to separate conditional checks from optimized operations",
+      "binding": "9e77b79bb7f599fb1c4e14509b223831dedc20112c8a5b644fbb68d6ed71d4db",
+      "previous_binding": "5b8e8f1fd9df65f0c94958148cd37357e37785ebee35936d82e6976f7480de72"
+    },
+    {
+      "file": "framework-after-t57.json",
+      "after_event": "t58-4adf6585",
+      "activated": "2026-12-24T06:47:25+08:00",
+      "before": "3ebf530",
+      "revision": "e83dd84",
+      "commit": "e83dd84a00520cdaba8df147ef1da77109d8e6f7",
+      "change": "Permit safe FSDP backward parameter prefetch through pure recomputation with unchanged waits and effects",
+      "binding": "e819f4bea734d1c6824b1f661e922ae4b647473f58ecf327ba1cf95f3ae62c48",
+      "previous_binding": "9e77b79bb7f599fb1c4e14509b223831dedc20112c8a5b644fbb68d6ed71d4db"
+    }
+  ]
+}

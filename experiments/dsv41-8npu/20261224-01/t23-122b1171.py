@@ -1,0 +1,4 @@
+hp_edits = (
+    ('hyper_parallel/core/optimizer/muon.py', '                update.mul_(scale)\n                reshaped_input.copy_(update.contiguous().view_as(reshaped_input))\n\n', '                update.mul_(scale)\n                if update.shape == reshaped_input.shape:\n                    reshaped_input.copy_(update)\n                else:\n                    reshaped_input.copy_(update.contiguous().view_as(reshaped_input))\n\n'),
+    ('hyper_parallel/core/optimizer/muon.py', '\n        merged_input = torch.cat(state["inputs_3d"], dim=0)\n\n', '\n        inputs_3d = state["inputs_3d"]\n        if self.zeropower_fn is None and len(inputs_3d) == 1 and inputs_3d[0].is_contiguous():\n            # Native NS normalizes out of place before mutating its work matrix.\n            merged_input = inputs_3d[0]\n        else:\n            merged_input = torch.cat(inputs_3d, dim=0)\n\n'),
+)

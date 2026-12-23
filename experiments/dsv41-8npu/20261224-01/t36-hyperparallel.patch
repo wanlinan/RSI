@@ -1,0 +1,55 @@
+diff --git a/hyper_parallel/components/functional/sparse_lightning_indexer_kl_loss_grad.py b/hyper_parallel/components/functional/sparse_lightning_indexer_kl_loss_grad.py
+--- a/hyper_parallel/components/functional/sparse_lightning_indexer_kl_loss_grad.py
++++ b/hyper_parallel/components/functional/sparse_lightning_indexer_kl_loss_grad.py
+@@ -103,6 +103,19 @@
+         bank: Key bank with shape [batch, keys, dimension].
+         indices: Safe, nonnegative indices with shape [batch, queries, selected].
+     """
++    # Use a direct table lookup for the single-bank KL chunks. This keeps
++    # the selection order, including repeated IDs, and avoids index offsets.
++    if (
++        bank.device.type == "npu"
++        and bank.dtype == torch.bfloat16
++        and bank.shape[0] == 1
++        and bank.shape[1] == 1152
++        and bank.shape[2] in (128, 512)
++        and indices.shape == (1, 256, 512)
++        and indices.dtype in (torch.int32, torch.int64)
++    ):
++        return torch.nn.functional.embedding(indices, bank[0])
++
+     offsets = torch.arange(bank.shape[0], device=bank.device).view(-1, 1, 1) * bank.shape[1]
+     flat_indices = (indices + offsets).reshape(-1)
+     selected = bank.reshape(-1, bank.shape[-1]).index_select(0, flat_indices)
+diff --git a/hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py b/hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py
+--- a/hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py
++++ b/hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py
+@@ -256,7 +256,11 @@
+     allowed_counts.scatter_add_(2, safe_indices, valid.to(torch.int32))
+     allowed = allowed_counts > 0
+     logits = torch.matmul(query, key_value.transpose(-1, -2)) * scale
+-    logits = logits.masked_fill(~allowed.unsqueeze(1), float("-inf"))
++    if logits.device.type == "npu" and logits.dtype == torch.bfloat16:
++        # Select directly from the visibility mask without materializing its inverse.
++        logits = torch.where(allowed.unsqueeze(1), logits, logits.new_full((), float("-inf")))
++    else:
++        logits = logits.masked_fill(~allowed.unsqueeze(1), float("-inf"))
+     sink_logits = sinks.view(1, num_heads, 1, 1).expand(batch_size, -1, sequence_length, -1)
+     probabilities = torch.cat((logits, sink_logits), dim=-1).softmax(dim=-1, dtype=torch.float32)
+     return torch.matmul(probabilities[..., :-1].to(key_value.dtype), key_value).transpose(1, 2)
+diff --git a/hyper_parallel/components/ops/impl/deepseek_sparse_attention.py b/hyper_parallel/components/ops/impl/deepseek_sparse_attention.py
+--- a/hyper_parallel/components/ops/impl/deepseek_sparse_attention.py
++++ b/hyper_parallel/components/ops/impl/deepseek_sparse_attention.py
+@@ -233,7 +233,11 @@
+     allowed_counts.scatter_add_(2, safe_indices, valid.to(torch.int32))
+     allowed = allowed_counts > 0
+     logits = torch.matmul(query, key_value.transpose(-1, -2)) * scale
+-    logits = logits.masked_fill(~allowed.unsqueeze(1), float("-inf"))
++    if logits.device.type == "npu" and logits.dtype == torch.bfloat16:
++        # Select directly from the visibility mask without materializing its inverse.
++        logits = torch.where(allowed.unsqueeze(1), logits, logits.new_full((), float("-inf")))
++    else:
++        logits = logits.masked_fill(~allowed.unsqueeze(1), float("-inf"))
+     sink_logits = sinks.view(1, num_heads, 1, 1).expand(batch_size, -1, sequence_length, -1)
+     probabilities = torch.cat((logits, sink_logits), dim=-1).softmax(dim=-1, dtype=torch.float32)
+     return torch.matmul(probabilities[..., :-1].to(key_value.dtype), key_value).transpose(1, 2)

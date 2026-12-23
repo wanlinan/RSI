@@ -1,0 +1,77 @@
+{
+  "id": "t48-fb0d8931",
+  "stage": "preflight",
+  "sha256": "755c774ee6ac9cf61da011862c13a9c8b9f67953825063d786881e39412d784b",
+  "hypothesis": {
+    "observation": "已在容器工作副本保留新的可见性掩码候选，供自动送测。两处 NPU BF16 参考注意力直接写入布尔掩码，省去 INT32 计数张量和 `> 0` 比较。填充索引写入独立槽，重复索引仍只标记一次可见。 CPU 对照覆盖两种实际键长、全填充行和重复键，掩码逐元素一致。NPU 布尔 scatter 的实际分派、八卡无 Prof 稳态步时、训练数值和逐卡显存仍待验证。 当前父版 t46 两组 ABBA 分别降低步时 1.314% 和 1.060%，累计已验证降幅为 11.82%。",
+    "mechanism": "已在容器工作副本保留新的可见性掩码候选，供自动送测。两处 NPU BF16 参考注意力直接写入布尔掩码，省去 INT32 计数张量和 `> 0` 比较。填充索引写入独立槽，重复索引仍只标记一次可见。 CPU 对照覆盖两种实际键长、全填充行和重复键，掩码逐元素一致。NPU 布尔 scatter 的实际分派、八卡无 Prof 稳态步时、训练数值和逐卡显存仍待验证。 当前父版 t46 两组 ABBA 分别降低步时 1.314% 和 1.060%，累计已验证降幅为 11.82%。",
+    "falsifier": "以同期整网对照为准，精度、显存或任一组稳态收益不达标均不晋级",
+    "overlap_anchor": "__whole_model__",
+    "overlap_purpose": "improve",
+    "reference_id": "t47-cefefc4b",
+    "report_sha256": "619f1d8d557fc6c17ebb801f203bc12370ffca731e2353eed7b3a61c41a1189c",
+    "authorship": "deb6ecd2fb4c1b043594c5b5b19eac9517bf43179df685016a560325e2377710",
+    "citations": [],
+    "origin": {
+      "mode": "authored"
+    }
+  },
+  "parent": "a193d1753fe5ec3549549df29cb3f3430b407c73b02673f2472adbeec52e4501",
+  "restore": false,
+  "direction": "hp_compressed_sparse_attention2",
+  "decision": "failed",
+  "metrics": {
+    "stage": "preflight/755c774ee6ac9cf61da011862c13a9c8b9f67953825063d786881e39412d784b",
+    "reason": "experiment_failed",
+    "errors": [
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ERR99999"
+        ]
+      },
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ChildFailedError"
+        ]
+      },
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ERR99999",
+          "ERR99999"
+        ]
+      },
+      {
+        "file": "train.log",
+        "issues": [],
+        "codes": [
+          "ValueError"
+        ]
+      }
+    ],
+    "pass_lines": [],
+    "contemporary_parent": {
+      "diagnostic_only": true,
+      "parent_sha256": "a193d1753fe5ec3549549df29cb3f3430b407c73b02673f2472adbeec52e4501",
+      "candidate_sha256": "755c774ee6ac9cf61da011862c13a9c8b9f67953825063d786881e39412d784b",
+      "available": false,
+      "stages": {
+        "A1": {
+          "start": 1798059545.5495384,
+          "end": 1798059661.8591385,
+          "step_ms": 1527.0924734999999
+        },
+        "B": {
+          "start": 1798059663.5076582
+        }
+      },
+      "queued_before": [],
+      "reason": "no_matched_window"
+    }
+  }
+}

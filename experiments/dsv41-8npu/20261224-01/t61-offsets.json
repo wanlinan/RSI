@@ -1,0 +1,5730 @@
+{
+  "t45-f175de96": {
+    "sha256": "a193d1753fe5ec3549549df29cb3f3430b407c73b02673f2472adbeec52e4501",
+    "group": "profiles",
+    "rows": [
+      {
+        "rank": 0,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.27101,
+            "compute_ms": 0.26924,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05008,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08106000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08416,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047259999999999996,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27138,
+            "compute_ms": 0.2696,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05094,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00538,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08152,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08448,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045880000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27447,
+            "compute_ms": 0.27268,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05034,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08352,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08474,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00158,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04722,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26997,
+            "compute_ms": 0.26814,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05038,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08106000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08424,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04572,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1652.91825,
+          "Computing": 1211.4107400000023,
+          "Communication(Not Overlapped)": 397.65828000000073,
+          "Overlapped": 0.3189599999998463,
+          "Free": 43.84920000000404
+        }
+      },
+      {
+        "rank": 0,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.27166,
+            "compute_ms": 0.26978,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05008,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00532,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08086,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08404,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00132,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.048159999999999994,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.2735,
+            "compute_ms": 0.27174,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05066,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.0815,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08738,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.0455,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27359,
+            "compute_ms": 0.27170000000000005,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05072,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004980000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08226000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08504,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04734000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.2711,
+            "compute_ms": 0.26911999999999997,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0503,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004980000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08188,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08434,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00152,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.0461,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1665.41425,
+          "Computing": 1203.4029400000006,
+          "Communication(Not Overlapped)": 399.2376600000004,
+          "Overlapped": 0.29772000000008847,
+          "Free": 62.77367999998528
+        }
+      },
+      {
+        "rank": 1,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.27088,
+            "compute_ms": 0.26896000000000003,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0497,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.0808,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.0839,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047880000000000006,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26892,
+            "compute_ms": 0.26698,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049920000000000006,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00552,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.07972,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08398,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04642,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27378,
+            "compute_ms": 0.27190000000000003,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00532,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08418,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08320000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04778,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26922,
+            "compute_ms": 0.2672,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05048,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.0803,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04672,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1691.901,
+          "Computing": 1195.1887999999951,
+          "Communication(Not Overlapped)": 460.3605400000002,
+          "Overlapped": 0.42297999999992314,
+          "Free": 36.35176000000695
+        }
+      },
+      {
+        "rank": 1,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.26961,
+            "compute_ms": 0.26774,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05008,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004940000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08008,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.0839,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04736,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27072,
+            "compute_ms": 0.26894,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049280000000000004,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0050999999999999995,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08209999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08484,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04622,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27143,
+            "compute_ms": 0.26966,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.04954,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0054600000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08208,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08342000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00148,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04768,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26895,
+            "compute_ms": 0.26704,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049659999999999996,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005019999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08084000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08336,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046700000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1668.77825,
+          "Computing": 1193.5818399999966,
+          "Communication(Not Overlapped)": 439.98718000000105,
+          "Overlapped": 0.39995999999978815,
+          "Free": 35.20928000000698
+        }
+      },
+      {
+        "rank": 2,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.269749,
+            "compute_ms": 0.268054,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050159,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081218,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083078,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046999000000000006,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.270089,
+            "compute_ms": 0.268075,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051039,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051600000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081259,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083358,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045839,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26989,
+            "compute_ms": 0.268035,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050919,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00526,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081718,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083119,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.001379,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04564,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27220900000000003,
+            "compute_ms": 0.27037500000000003,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051819000000000004,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00512,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08107800000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083039,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047959,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1692.667,
+          "Computing": 1196.5062749999981,
+          "Communication(Not Overlapped)": 382.38939400000004,
+          "Overlapped": 0.3268719999999739,
+          "Free": 113.77121199999705
+        }
+      },
+      {
+        "rank": 2,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.272459,
+            "compute_ms": 0.270534,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050179,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00512,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.086098,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082278,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045459000000000006,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.272559,
+            "compute_ms": 0.27087500000000003,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051879,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00544,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.082499,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083098,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046558999999999996,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26903900000000003,
+            "compute_ms": 0.267114,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051279000000000005,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00512,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.080758,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082538,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046039000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26792900000000003,
+            "compute_ms": 0.26609499999999997,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050419,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051600000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.080838,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082979,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00152,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045179000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1658.642,
+          "Computing": 1207.9986090000066,
+          "Communication(Not Overlapped)": 407.0788699999997,
+          "Overlapped": 0.29177200000017184,
+          "Free": 43.56460100000452
+        }
+      },
+      {
+        "rank": 3,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.27032100000000003,
+            "compute_ms": 0.268706,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052281,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00522,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.079062,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08388200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014399999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046821,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.270641,
+            "compute_ms": 0.269005,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05026100000000001,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00544,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.079861,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084502,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0013000000000000002,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047640999999999996,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26854100000000003,
+            "compute_ms": 0.266826,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049860999999999996,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.080421,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083622,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046541,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26897,
+            "compute_ms": 0.267305,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049921,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00538,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.07988200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08408199999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00132,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04672,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1686.4785,
+          "Computing": 1194.8262980000072,
+          "Communication(Not Overlapped)": 453.1540479999997,
+          "Overlapped": 0.3615239999999176,
+          "Free": 38.49812900000526
+        }
+      },
+      {
+        "rank": 3,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.271311,
+            "compute_ms": 0.269505,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052121,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00514,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.080362,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083881,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014399999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046561,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.270471,
+            "compute_ms": 0.268945,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050601,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00522,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.079841,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083622,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014399999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.048221,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.271111,
+            "compute_ms": 0.269646,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051141,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00518,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.080402,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08360200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047861,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.268581,
+            "compute_ms": 0.267105,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050381,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005200000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08014199999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083341,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046581000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1668.74475,
+          "Computing": 1197.9825800000015,
+          "Communication(Not Overlapped)": 436.5694850000003,
+          "Overlapped": 0.3638239999998477,
+          "Free": 34.19273700000678
+        }
+      },
+      {
+        "rank": 4,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.274291,
+            "compute_ms": 0.272685,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050281,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0053,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08642100000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08216200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00148,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047041,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27197,
+            "compute_ms": 0.270225,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050801000000000006,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08130200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083341,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.001281,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04822,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.269211,
+            "compute_ms": 0.267825,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050481000000000005,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051600000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08114199999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082701,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046961,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.270001,
+            "compute_ms": 0.268606,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050581,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005501000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.080841,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082282,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.048001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1706.844,
+          "Computing": 1182.3290699999986,
+          "Communication(Not Overlapped)": 458.0714060000001,
+          "Overlapped": 0.39900299999985145,
+          "Free": 66.44350699998759
+        }
+      },
+      {
+        "rank": 4,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.271831,
+            "compute_ms": 0.27014600000000005,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05026100000000001,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051210000000000006,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081321,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08496200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047081000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.270181,
+            "compute_ms": 0.268584,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05026100000000001,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00518,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081461,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082661,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00134,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047681,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.271681,
+            "compute_ms": 0.270106,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05044100000000001,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00714,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081342,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082642,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047181,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.271991,
+            "compute_ms": 0.270285,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050521,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0054,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081702,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083021,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.048241,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1654.7465,
+          "Computing": 1192.8434620000135,
+          "Communication(Not Overlapped)": 418.1078510000001,
+          "Overlapped": 0.30150599999999395,
+          "Free": 43.79540900000461
+        }
+      },
+      {
+        "rank": 5,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.27313,
+            "compute_ms": 0.27134,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0522,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00514,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08072,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08336,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015400000000000001,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.048380000000000006,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.2716,
+            "compute_ms": 0.26968000000000003,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05216,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00514,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08112000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08328,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.0466,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27153,
+            "compute_ms": 0.26972,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0521,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005019999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08045999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08352,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00134,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04728,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27105,
+            "compute_ms": 0.26928,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052360000000000004,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0054,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08109999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08386,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00126,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.0453,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1687.30325,
+          "Computing": 1180.74416,
+          "Communication(Not Overlapped)": 418.4329800000004,
+          "Overlapped": 0.37231999999977416,
+          "Free": 88.12621999999594
+        }
+      },
+      {
+        "rank": 5,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.27143,
+            "compute_ms": 0.26958000000000004,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05186,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00544,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08086,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08334000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04668,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27208,
+            "compute_ms": 0.27026,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05348,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0050999999999999995,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08062000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08312,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046579999999999996,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27161,
+            "compute_ms": 0.26992,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05212,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00514,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08062000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08326,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04736,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27083,
+            "compute_ms": 0.2691,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05258,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08070000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08312,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00134,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046079999999999996,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1668.31275,
+          "Computing": 1177.8309800000015,
+          "Communication(Not Overlapped)": 437.5086000000003,
+          "Overlapped": 0.339519999999844,
+          "Free": 52.97318000000428
+        }
+      },
+      {
+        "rank": 6,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.26979,
+            "compute_ms": 0.26806,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05122,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0053,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08036,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08374,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04604,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27138,
+            "compute_ms": 0.26966,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05364,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00538,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08040000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08238,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00148,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046380000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26811,
+            "compute_ms": 0.26638,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0511,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00514,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08028,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08212000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04636,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27119,
+            "compute_ms": 0.26964,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05304,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00554,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08028,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08306000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00128,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04644,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1688.975,
+          "Computing": 1178.3920399999906,
+          "Communication(Not Overlapped)": 403.1515600000001,
+          "Overlapped": 0.37879999999987196,
+          "Free": 107.43156000000452
+        }
+      },
+      {
+        "rank": 6,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.27023,
+            "compute_ms": 0.2687,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05136,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0050999999999999995,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08084000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.0829,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00152,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04698,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27788,
+            "compute_ms": 0.27628,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05336,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00496,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08462,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08462,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00134,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047380000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27052,
+            "compute_ms": 0.26886,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05126,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0050999999999999995,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08088,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08354,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015600000000000002,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046520000000000006,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.27075,
+            "compute_ms": 0.26914,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05192,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00518,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08022,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08358,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00124,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1656.527,
+          "Computing": 1181.614199999995,
+          "Communication(Not Overlapped)": 409.9896599999997,
+          "Overlapped": 0.32432000000006517,
+          "Free": 64.92283999998507
+        }
+      },
+      {
+        "rank": 7,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.273251,
+            "compute_ms": 0.271886,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050161000000000004,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00492,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.080362,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.087162,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00128,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.048001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.270411,
+            "compute_ms": 0.268905,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050781,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081942,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082341,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014399999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047161,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.268561,
+            "compute_ms": 0.267025,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050521,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005019999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08038200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083601,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014399999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046061,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.269881,
+            "compute_ms": 0.268225,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05008100000000001,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004980000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081501,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083762,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00152,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046381,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1687.936,
+          "Computing": 1182.5017870000017,
+          "Communication(Not Overlapped)": 469.4371320000008,
+          "Overlapped": 0.3755059999998193,
+          "Free": 35.99702600000692
+        }
+      },
+      {
+        "rank": 7,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.270231,
+            "compute_ms": 0.26866500000000004,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050701,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051600000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08038100000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08410200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00134,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046981,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.270081,
+            "compute_ms": 0.268405,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050661000000000005,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00504,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.08064199999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083621,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047081000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.26871100000000003,
+            "compute_ms": 0.267345,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050461,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.080582,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083201,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046461,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.269461,
+            "compute_ms": 0.267766,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049921,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Sub",
+                "duration": 0.081182,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082922,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046961,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1668.72825,
+          "Computing": 1172.9894650000049,
+          "Communication(Not Overlapped)": 423.6602690000001,
+          "Overlapped": 0.3444839999998221,
+          "Free": 72.07846799999233
+        }
+      }
+    ],
+    "fx": [
+      {
+        "target": "aten.ge.Scalar",
+        "phase": "forward",
+        "name": "ge_38",
+        "args": [
+          {
+            "node": "cat_21"
+          },
+          0
+        ],
+        "users": [
+          "where_20"
+        ],
+        "recomputed": false,
+        "dtype": "torch.bool"
+      },
+      {
+        "target": "aten._to_copy.default",
+        "phase": "forward",
+        "name": "_to_copy_248",
+        "args": [
+          {
+            "node": "cat_21"
+          }
+        ],
+        "users": [
+          "sub_33"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.sub.Tensor",
+        "phase": "forward",
+        "name": "sub_33",
+        "args": [
+          {
+            "node": "_to_copy_248"
+          },
+          0
+        ],
+        "users": [
+          "add_271"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.add.Tensor",
+        "phase": "forward",
+        "name": "add_271",
+        "args": [
+          {
+            "node": "sub_33"
+          },
+          2304
+        ],
+        "users": [
+          "where_20"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.where.self",
+        "phase": "forward",
+        "name": "where_20",
+        "args": [
+          {
+            "node": "ge_38"
+          },
+          {
+            "node": "add_271"
+          },
+          {
+            "node": "scalar_tensor_18"
+          }
+        ],
+        "users": [
+          "cat_32"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.ge.Scalar",
+        "phase": "forward",
+        "name": "ge_45",
+        "args": [
+          {
+            "node": "cat_21"
+          },
+          0
+        ],
+        "users": [
+          "where_23"
+        ],
+        "recomputed": false,
+        "dtype": "torch.bool"
+      },
+      {
+        "target": "aten._to_copy.default",
+        "phase": "forward",
+        "name": "_to_copy_290",
+        "args": [
+          {
+            "node": "cat_21"
+          }
+        ],
+        "users": [
+          "sub_37"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.sub.Tensor",
+        "phase": "forward",
+        "name": "sub_37",
+        "args": [
+          {
+            "node": "_to_copy_290"
+          },
+          0
+        ],
+        "users": [
+          "add_375"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.add.Tensor",
+        "phase": "forward",
+        "name": "add_375",
+        "args": [
+          {
+            "node": "sub_37"
+          },
+          2304
+        ],
+        "users": [
+          "where_23"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.where.self",
+        "phase": "forward",
+        "name": "where_23",
+        "args": [
+          {
+            "node": "ge_45"
+          },
+          {
+            "node": "add_375"
+          },
+          {
+            "node": "scalar_tensor_20"
+          }
+        ],
+        "users": [
+          "cat_41"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      }
+    ]
+  },
+  "t61-de2e71c9": {
+    "sha256": "06c7f3bd5e89a54beb3837597674a2a4713d62da386c43eaf987a0a81cf6d874",
+    "group": "candidate-profiles",
+    "rows": [
+      {
+        "rank": 0,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.18878,
+            "compute_ms": 0.18786,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05106,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00512,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08502,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.19029,
+            "compute_ms": 0.1893,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0524,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051600000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.0843,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04604,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.19013000000000002,
+            "compute_ms": 0.18916000000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05124,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00518,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08456000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0013000000000000002,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046880000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18958000000000003,
+            "compute_ms": 0.18868,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0519,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00518,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08416,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046079999999999996,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1692.3965,
+          "Computing": 1209.219179999994,
+          "Communication(Not Overlapped)": 436.4420000000004,
+          "Overlapped": 0.41363999999989753,
+          "Free": 46.73544000000403
+        }
+      },
+      {
+        "rank": 0,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.18862,
+            "compute_ms": 0.18772,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05116,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08428000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04562,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.19239,
+            "compute_ms": 0.19126,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05176,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0053,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08776,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0013000000000000002,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04514,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.19135999999999997,
+            "compute_ms": 0.19052000000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05322,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005019999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08506000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04586,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18949,
+            "compute_ms": 0.18846000000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051680000000000004,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005059999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.0849,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00158,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04524,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1720.20275,
+          "Computing": 1201.3933199999956,
+          "Communication(Not Overlapped)": 459.5312200000004,
+          "Overlapped": 0.3627599999998347,
+          "Free": 59.27853999998481
+        }
+      },
+      {
+        "rank": 1,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.18964000000000003,
+            "compute_ms": 0.18862,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05242,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00544,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08272,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04664,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18807000000000001,
+            "compute_ms": 0.18692,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0526,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00534,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08270000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04482,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18858000000000003,
+            "compute_ms": 0.18764,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05208,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005059999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08304,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046079999999999996,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18823,
+            "compute_ms": 0.18724000000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05206,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004980000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08234000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04648,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1698.3955,
+          "Computing": 1196.6768000000047,
+          "Communication(Not Overlapped)": 458.3873800000006,
+          "Overlapped": 0.38437999999994643,
+          "Free": 43.33126000000457
+        }
+      },
+      {
+        "rank": 1,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.18778,
+            "compute_ms": 0.18674000000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052360000000000004,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005019999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08222,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04578,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18963000000000002,
+            "compute_ms": 0.18902,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05244,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0050999999999999995,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08258,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00152,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047380000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18819000000000002,
+            "compute_ms": 0.1873,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05212,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00508,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08326,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04544,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18806,
+            "compute_ms": 0.18698,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05242,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00512,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08195999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046060000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1720.494,
+          "Computing": 1194.8687000000045,
+          "Communication(Not Overlapped)": 493.0751199999999,
+          "Overlapped": 0.38886000000010246,
+          "Free": 32.550120000006906
+        }
+      },
+      {
+        "rank": 2,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.188929,
+            "compute_ms": 0.188076,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051899,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005059999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084398,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015400000000000001,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045179000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.189109,
+            "compute_ms": 0.18837600000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052419,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00518,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084498,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.044859,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.189659,
+            "compute_ms": 0.188736,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052259,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00522,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084678,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045159,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.190209,
+            "compute_ms": 0.18905600000000003,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052779000000000006,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004940000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084958,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.044959000000000006,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1705.352,
+          "Computing": 1196.5224409999985,
+          "Communication(Not Overlapped)": 407.05739500000067,
+          "Overlapped": 0.4030109999998822,
+          "Free": 101.772370999999
+        }
+      },
+      {
+        "rank": 2,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.19009900000000002,
+            "compute_ms": 0.189276,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051659,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084838,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014399999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046098999999999994,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18986899999999998,
+            "compute_ms": 0.188976,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052419,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084478,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045619,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.19039899999999998,
+            "compute_ms": 0.189536,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052779000000000006,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051600000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084798,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045399,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18964899999999998,
+            "compute_ms": 0.188617,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.052059,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005059999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08459900000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045399,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1710.92225,
+          "Computing": 1207.7958309999979,
+          "Communication(Not Overlapped)": 447.9158549999997,
+          "Overlapped": 0.3617119999998249,
+          "Free": 55.210589999993076
+        }
+      },
+      {
+        "rank": 3,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.186181,
+            "compute_ms": 0.185284,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049741,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00504,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083342,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00148,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045681,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.186871,
+            "compute_ms": 0.18602400000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049441000000000006,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0054,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08360200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046121,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18611100000000003,
+            "compute_ms": 0.18502400000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049741,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005200000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08374200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00148,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.044861,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18477100000000002,
+            "compute_ms": 0.183924,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.048561,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00508,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08386199999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045021,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1691.9745,
+          "Computing": 1194.9961660000033,
+          "Communication(Not Overlapped)": 450.65739299999996,
+          "Overlapped": 0.33714199999987615,
+          "Free": 46.3208670000049
+        }
+      },
+      {
+        "rank": 3,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.18705100000000002,
+            "compute_ms": 0.185984,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049561,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00522,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084062,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00134,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045801,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18880100000000002,
+            "compute_ms": 0.187964,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050401,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00514,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08372199999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.047301,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18658100000000002,
+            "compute_ms": 0.185584,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049720999999999994,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004961,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08428100000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015400000000000001,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045081,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18611100000000003,
+            "compute_ms": 0.185084,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.049281,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0054600000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084062,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.044861,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1720.2455,
+          "Computing": 1198.03833500001,
+          "Communication(Not Overlapped)": 485.5587300000004,
+          "Overlapped": 0.34210399999970104,
+          "Free": 36.648626000005294
+        }
+      },
+      {
+        "rank": 4,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.18733100000000003,
+            "compute_ms": 0.186503,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050061,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00496,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.085021,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045081,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18649100000000002,
+            "compute_ms": 0.18578400000000003,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050801000000000006,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00508,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08360200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015600000000000002,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.044741,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.186791,
+            "compute_ms": 0.18572399999999997,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050180999999999996,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00518,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08386199999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045041,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18791100000000002,
+            "compute_ms": 0.186964,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051141,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084202,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00122,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045161,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1677.846,
+          "Computing": 1182.692682000011,
+          "Communication(Not Overlapped)": 424.2236399999996,
+          "Overlapped": 0.37660800000000744,
+          "Free": 70.9296819999878
+        }
+      },
+      {
+        "rank": 4,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.18705000000000002,
+            "compute_ms": 0.186123,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05008100000000001,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00496,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.084981,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0013009999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.0448,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.188311,
+            "compute_ms": 0.18732400000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050180999999999996,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00534,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08488200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045561000000000004,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18780100000000002,
+            "compute_ms": 0.18676399999999999,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.050180999999999996,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00684,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083482,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.044801,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.187701,
+            "compute_ms": 0.18690400000000001,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051001,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004980000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08496200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00126,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.044701000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1711.25775,
+          "Computing": 1194.1891180000098,
+          "Communication(Not Overlapped)": 462.22528100000005,
+          "Overlapped": 0.3222459999998682,
+          "Free": 54.84339099998793
+        }
+      },
+      {
+        "rank": 5,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.18623,
+            "compute_ms": 0.18525999999999998,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0498,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005240000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08331999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04548,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.19284,
+            "compute_ms": 0.19172,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.054740000000000004,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00514,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.0836,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04684000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18701,
+            "compute_ms": 0.18602,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05006,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00526,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.0831,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00134,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046259999999999996,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.19246999999999997,
+            "compute_ms": 0.19148,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.055740000000000005,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.004980000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08314,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04622,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1667.039,
+          "Computing": 1180.3442999999993,
+          "Communication(Not Overlapped)": 420.62090000000023,
+          "Overlapped": 0.34237999999983004,
+          "Free": 66.07385999998468
+        }
+      },
+      {
+        "rank": 5,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.18587,
+            "compute_ms": 0.18495999999999999,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.04944,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0053,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08266,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014399999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04612,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18558000000000002,
+            "compute_ms": 0.18476,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.04934,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00504,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08336,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014399999999999999,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04558,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.1865,
+            "compute_ms": 0.18578,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.04968,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051600000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08356000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18548,
+            "compute_ms": 0.18467999999999998,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0493,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0051600000000000005,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08331999999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04548,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1720.4905,
+          "Computing": 1177.357439999992,
+          "Communication(Not Overlapped)": 435.1516799999995,
+          "Overlapped": 0.34819999999995344,
+          "Free": 107.98132000002269
+        }
+      },
+      {
+        "rank": 6,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.18583000000000002,
+            "compute_ms": 0.18524000000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05054,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00492,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08278,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04558,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18608000000000002,
+            "compute_ms": 0.1852,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05116,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0050999999999999995,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04558,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18743,
+            "compute_ms": 0.18658,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05102,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00542,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08254,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00142,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04618,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18644000000000002,
+            "compute_ms": 0.18572,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05092,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00532,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08174,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0013000000000000002,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04644,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1701.9135,
+          "Computing": 1178.634179999999,
+          "Communication(Not Overlapped)": 436.4570800000003,
+          "Overlapped": 0.45097999999992316,
+          "Free": 86.82203999998963
+        }
+      },
+      {
+        "rank": 6,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.18801,
+            "compute_ms": 0.18704,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051340000000000004,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00528,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08316,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0015,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04576,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18634,
+            "compute_ms": 0.18544000000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05072,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.0053,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08172,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00136,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046340000000000006,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18760000000000002,
+            "compute_ms": 0.18666000000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.05094,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00508,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08328,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00126,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.0461,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18667,
+            "compute_ms": 0.18574,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.0509,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00522,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.0828,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.0014,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.04542,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1712.0835,
+          "Computing": 1181.3868800000034,
+          "Communication(Not Overlapped)": 464.7367600000001,
+          "Overlapped": 0.4126000000000931,
+          "Free": 65.9599399999847
+        }
+      },
+      {
+        "rank": 7,
+        "step": 9,
+        "windows": [
+          {
+            "elapsed_ms": 0.18700100000000003,
+            "compute_ms": 0.18628400000000003,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051301000000000006,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00508,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08316200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00124,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045501,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.190161,
+            "compute_ms": 0.189264,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051801,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005200000000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08522199999999999,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045661,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18811100000000003,
+            "compute_ms": 0.187384,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051421,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00532,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083262,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00152,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045861,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18752100000000002,
+            "compute_ms": 0.18682400000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051341000000000005,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00534,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.08266200000000001,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00146,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.046021,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1706.03075,
+          "Computing": 1182.3440719999987,
+          "Communication(Not Overlapped)": 475.92754800000034,
+          "Overlapped": 0.36672499999968566,
+          "Free": 47.759107000004704
+        }
+      },
+      {
+        "rank": 7,
+        "step": 10,
+        "windows": [
+          {
+            "elapsed_ms": 0.187541,
+            "compute_ms": 0.186784,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051761,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00508,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082922,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00148,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045541,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.186861,
+            "compute_ms": 0.186144,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051141,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00504,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.082782,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00132,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045861,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18757100000000002,
+            "compute_ms": 0.18682300000000002,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051621,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.00496,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083041,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00138,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045821,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          },
+          {
+            "elapsed_ms": 0.18796100000000002,
+            "compute_ms": 0.18712399999999998,
+            "kernels": [
+              {
+                "op": "GreaterEqual",
+                "duration": 0.051461,
+                "dtype": "BOOL",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Cast",
+                "duration": 0.005261,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Add",
+                "duration": 0.083101,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              },
+              {
+                "op": "Fill",
+                "duration": 0.00134,
+                "dtype": "INT64",
+                "shape": "1"
+              },
+              {
+                "op": "SelectV2",
+                "duration": 0.045961,
+                "dtype": "INT64",
+                "shape": "1,2304,512"
+              }
+            ]
+          }
+        ],
+        "trace_ms": {
+          "Stage": 1720.4205,
+          "Computing": 1173.6195000000068,
+          "Communication(Not Overlapped)": 502.13415399999974,
+          "Overlapped": 0.33792299999995157,
+          "Free": 44.66660000000474
+        }
+      }
+    ],
+    "fx": [
+      {
+        "target": "aten.ge.Scalar",
+        "phase": "forward",
+        "name": "ge_38",
+        "args": [
+          {
+            "node": "cat_21"
+          },
+          0
+        ],
+        "users": [
+          "where_20"
+        ],
+        "recomputed": false,
+        "dtype": "torch.bool"
+      },
+      {
+        "target": "aten._to_copy.default",
+        "phase": "forward",
+        "name": "_to_copy_248",
+        "args": [
+          {
+            "node": "cat_21"
+          }
+        ],
+        "users": [
+          "add_271"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.add.Tensor",
+        "phase": "forward",
+        "name": "add_271",
+        "args": [
+          {
+            "node": "_to_copy_248"
+          },
+          2304
+        ],
+        "users": [
+          "where_20"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.where.self",
+        "phase": "forward",
+        "name": "where_20",
+        "args": [
+          {
+            "node": "ge_38"
+          },
+          {
+            "node": "add_271"
+          },
+          {
+            "node": "scalar_tensor_18"
+          }
+        ],
+        "users": [
+          "cat_32"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.ge.Scalar",
+        "phase": "forward",
+        "name": "ge_45",
+        "args": [
+          {
+            "node": "cat_21"
+          },
+          0
+        ],
+        "users": [
+          "where_23"
+        ],
+        "recomputed": false,
+        "dtype": "torch.bool"
+      },
+      {
+        "target": "aten._to_copy.default",
+        "phase": "forward",
+        "name": "_to_copy_290",
+        "args": [
+          {
+            "node": "cat_21"
+          }
+        ],
+        "users": [
+          "add_375"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.add.Tensor",
+        "phase": "forward",
+        "name": "add_375",
+        "args": [
+          {
+            "node": "_to_copy_290"
+          },
+          2304
+        ],
+        "users": [
+          "where_23"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      },
+      {
+        "target": "aten.where.self",
+        "phase": "forward",
+        "name": "where_23",
+        "args": [
+          {
+            "node": "ge_45"
+          },
+          {
+            "node": "add_375"
+          },
+          {
+            "node": "scalar_tensor_20"
+          }
+        ],
+        "users": [
+          "cat_41"
+        ],
+        "recomputed": false,
+        "dtype": "torch.int64"
+      }
+    ]
+  }
+}
