@@ -9,10 +9,13 @@ description: 用 Codex 分析 HyperParallel graph_trainer 的静态图训练性�
 
 ## 选择实验
 
+DSV4.1 持续优化由主 Agent 自选调查顺序和优化范围。可以研究算子异常、单处等待、FSDP 梯度归约提前、EP 分块或跨层联合调度。结合当前父版和历史经验，证据充分时一次送审一层改动，明确所有目标。独立审查、调度回放、整组命中和逐卡验收继续生效。
+
 - 新建 DSV4.1 八卡持续优化任务时，优先使用[双角色流程](../../../docs/graph-rsi-autonomous.md)的 `api-multi --backend codex --executor local --autonomous-pass`。主 Agent 直接查 Prof、FX 和训练源码，写 Pass 并复盘，独立 Reviewer 审查。复用兼容的经验库、设备标识与历史任务父目录。原任务用同一入口和原目录续跑。
 
-- 已有 Ascend prof、通信计算重叠或跨卡分析使用 [ascend-prof-analysis](../ascend-prof-analysis/SKILL.md)。在持续模式加 `--profile-run <已归档持续任务>` 从历史采样开始。只看新采样时用 `--analyze-prof`。已连接 MCP 时按 next_action 先完成诊断与回放。
-- 用户要求在 DSV4.1 上持续优化、叠加 Pass 或继承最优版本时，如已连接 MCP，先 inspect。若返回 continuous=true，读取 [设备操作](references/npu-lead.md) 和 [持续模式](references/continuous.md)，以持续模式的顺序和终止条件为准，不再启动其他会话。
+- 已连接 `rsi_lab` 时，调用 `observe` 读取当前回执和提交字段。在同一会话按需查询证据，通过 `review_pass` 一次交付完整方案。由控制器调度设备和验收，不重复启动实验。
+- 已有 Ascend prof、通信计算重叠或跨卡分析使用 [ascend-prof-analysis](../ascend-prof-analysis/SKILL.md)。在持续模式加 `--profile-run <已归档持续任务>` 从历史采样开始。只看新采样时用 `--analyze-prof`。旧版 `graph_rsi` MCP 按 next_action 完成诊断与回放。
+- 用户要求在 DSV4.1 上持续优化、叠加 Pass 或继承最优版本时，如已连接提供 `inspect` 的 `graph_rsi` MCP，先 inspect。若返回 continuous=true，读取 [设备操作](references/npu-lead.md) 和 [持续模式](references/continuous.md)，以持续模式的顺序和终止条件为准，不再启动其他会话。
 
 - 旧版单会话 lead 模式未连接 MCP 时，未结束的原任务用 `python -m graph_rsi lead --trust-python --out <原目录> --resume`。新任务用 `lead --npu ... --continuous`，保留原配置和 `--memory`，改用新 `--out`。首次从已结案的单次模式任务导入用 `--inherit-run <旧目录>`。详见[持续运行](../../../docs/graph-rsi-continuous.md)。核对初始 inherited 摘要，空值表示从原图开始。
 

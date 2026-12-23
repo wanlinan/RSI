@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
+import csv
 from decimal import Decimal, InvalidOperation
 import json
 import math
 from pathlib import Path
 import re
 
-from graph_rsi.tools.profiler import profile
+from graph_rsi.tools.profiler import operators, profile
 
 _TRACE = dict(stage_us="Stage", compute_us="Computing", comm_us="Communication",
               exposed_us="Communication(Not Overlapped)", overlap_us="Overlapped",
@@ -208,7 +209,7 @@ def _safe(value, pattern, maximum=48):
     return value if len(value) <= maximum and re.fullmatch(pattern, value, re.ASCII) else "?"
 
 
-def _kernels(root, devices, steps):
+def _kernels(root, devices, steps, *, rank=0, signals=None):
     events = defaultdict(list)
     stats = defaultdict(Counter)
     path = root / "kernel_details.csv"
@@ -224,11 +225,17 @@ def _kernels(root, devices, steps):
         if steps and step not in steps:
             skipped += 1
             continue
+        comm = row["Accelerator Core"].strip().upper() == "COMMUNICATION"
+        if rank and comm:
+            continue
         start = _ns(row["Start Time(us)"])
         duration = _ns(row["Duration(us)"])
         if not duration:
             continue
-        comm = row["Accelerator Core"].strip().upper() == "COMMUNICATION"
+        if signals is not None and not comm:
+            signals.add(rank, step, row, duration)
+        if rank:  # Only rank zero needs the full timeline and hardware counters.
+            continue
         raw = row["Type"].strip()
         if comm:
             op = _collective(raw)
@@ -370,10 +377,17 @@ def build(folder: Path) -> dict:
     """Summarize rank zero. Compare durations only for step IDs shared across ranks."""
     exports = _exports(Path(folder))
     root = exports[0]
-    devices = set()
-    trace = _trace(root, devices)
-    traces = {rank: _trace(p, set()) if rank else trace for rank, p in exports.items()}
-    events, stats, skipped = _kernels(root, devices, trace)
+    devices = {rank: set() for rank in exports}
+    traces = {rank: _trace(p, devices[rank]) for rank, p in exports.items()}
+    trace = traces[0]
+    signals = operators.Signals(traces)
+    events, stats, skipped = _kernels(root, devices[0], trace, signals=signals)
+    for rank, path in sorted(exports.items()):
+        if rank and not signals.reason:
+            try:
+                _kernels(path, devices[rank], signals.steps, rank=rank, signals=signals)
+            except (OSError, ValueError, ArithmeticError, csv.Error):
+                signals.reason = "invalid_peer_export"
     communication, timeline = _window(events, skipped)
     from graph_rsi.tools.profiler import stream as prof_stream
     timeline["stream_wait"] = prof_stream.build(root, events)
@@ -391,5 +405,5 @@ def build(folder: Path) -> dict:
         imbalance.update(hccl_by_rank=comparison, hccl_basis="event sums in ms on common steps, nonadditive")
     return dict(step_breakdown=dict(rank=0, **_breakdown(trace)),
                 communication=dict(rank=0, **communication), timeline=dict(rank=0, **timeline),
-                kernel_hardware=dict(rank=0, **_hardware(stats)),
+                kernel_hardware=dict(rank=0, **_hardware(stats), operator_signals=signals.summary()),
                 rank_imbalance=dict(rank=0, **imbalance))

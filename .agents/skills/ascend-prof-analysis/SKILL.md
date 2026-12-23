@@ -9,11 +9,11 @@ description: 分析 Ascend 多卡训练 Prof、通信计算掩盖、HCCL 等待�
 
 ## 选择入口
 
-- 对于 `api-multi --autonomous-pass`，按任务绑定的父版及候选证据做诊断。角色只能使用控制器下发的测量和只读查询。不可引入 RSI 内置 Pass 或示例。归因时分别标明 HyperParallel 上游调用和 Agent 独立实现，训练复验及掩盖率改善需分别报告。
+- 对于 `api-multi --autonomous-pass`，按任务绑定的父版及候选证据做诊断。持续 Codex 主会话通过 `rsi_lab` 的 `observe` 读取回执，按需选择 `prof_*`、`inspect_target`、`experience` 和 `hp_source` 等只读工具。不可引入 RSI 内置 Pass 或示例。归因时分别标明 HyperParallel 上游调用和 Agent 独立实现，训练复验及掩盖率改善需分别报告。
 
 - 独立诊断时，在仓库根目录执行 `python -m graph_rsi.prof_analysis <采样目录>`。可单独加 `--compare <参考目录>`、`--causes` 或 `--query <有界JSON查询>`。目录可为采样阶段、包含各卡的父目录或第零卡的 ASCEND_PROFILER_OUTPUT。需要多卡分析时传入各卡共同的父目录。独立分析不启动训练。
-- 多角色任务中，控制器负责设备调用。每个角色只使用本次工具下发的证据和提交协议。开发角色在独立的源码调查轮次提出只读请求，常规开发轮次才提交选定的调用代码或自主实现。不能据此假设每个角色都能直接访问设备、文件或外部服务。
-- 在单会话 lead 中只使用 graph_rsi 授权的 MCP 工具。跟随 `inspect()` 的 next_action，写入后刷新 context_id。pending 时调用 wait，断线先恢复原任务。不要重复提交。在实测数 measured、剩余有效实验 measured_left、提交次数 attempts_left 和时间预算内工作。
+- 多角色任务中，控制器负责设备调用。每个角色只使用本次工具下发的证据和提交协议。Codex 主 Agent 自主选择读取顺序和研究范围，在证据充分时一次 `review_pass` 送审。使用分轮 API 的后端按当前任务字段交付。不能据此假设每个角色都能直接访问设备、文件或外部服务。
+- 旧版单会话 lead 使用 `graph_rsi` 授权的 MCP 工具。跟随 `inspect()` 的 next_action，写入后刷新 context_id。pending 时调用 wait，断线先恢复原任务。不要重复提交。在实测数 measured、剩余有效实验 measured_left、提交次数 attempts_left 和时间预算内工作。
 
 ## 1. 先明确口径
 
@@ -23,7 +23,11 @@ description: 分析 Ascend 多卡训练 Prof、通信计算掩盖、HCCL 等待�
 2. 按步确定最慢卡和次慢卡的差距。若接近并列，记录其他卡接替成为瓶颈的可能。说明关键现象能否跨卡、跨步重现。少量相邻采样步不能作为独立重复实验。
 3. 从训练的真实完成时刻追溯阻塞。检查 communication_path 的 steps、windows 和 async_streams，核对主流等待、未覆盖通信和实际通信工作与计算的时间交集。单独看通知等待。不能把重叠的区间重复相加，也不能把主机累计耗时、设备核累计耗时或 FX 等权路径当作整步耗时。
 
-## 2. 识别等待来源
+## 2. 按需核对算子与通信等待
+
+针对当前最优 Pass 检查 `kernel_hardware.operator_signals`。用 frequent 查重复小核，用 rank_skew 查同一步各卡调用数相同、签名匹配时的单次耗时差异。核对卡数、共同步、缺失字段、被跳过的记录和跨步复现情况。区分形状、类型、布局、专家负载与真实的执行异常。回查原始 CSV、FX 及调用上下文。核耗时之和不能当作整步可节省时间。
+
+按真实并行组检查未掩盖区间，可以看单次发起，也可追踪跨层依赖。找输入最后写入到实际发起之间的空档、等待到首读之间的独立计算。对 EP 评估按 chunk 交错分发、专家计算、合并，覆盖空块、尾块、收发顺序、逆置和反向依赖。对 TP、序列并行和 DP/FSDP 检查提前下发与推迟等待，CP、PP 仅在启用时分析。估计额外启动和显存代价，记录否证条件。
 
 核对 collective_wait 的成员、组、调用次序、步号和载荷。对照 matched、unmatched 和可验证记录的覆盖范围。用 upstream 和 wait_causes 比较同组成员从前一事件结束到本次提交的本地间隔。不可直接相减不同卡的绝对时间戳。
 
@@ -47,7 +51,7 @@ description: 分析 Ascend 多卡训练 Prof、通信计算掩盖、HCCL 等待�
 
 多角色开发中，调用 HyperParallel 上游 Pass 时固定 kind=rewrite，必须用 read 查阅该类的实际定义行和 run 实现，并在 observation 中引用类定义文件及一基行号。核对适用条件、配置字段和执行语义。顶层只允许两条无别名导入和入口函数。用 `from hyper_parallel.compile.passes.<定义模块> import <公开类名>` 从实际定义模块导入一个以 Pass 结尾的公开类，再用 `from hyper_parallel.compile.pass_config import PassConfig` 导入配置类。rewrite(gm) 内唯一语句为 `类名().run(gm, PassConfig(标量关键字常量))`，可在前面加 return。仅使用经源码核实的标量关键字常量，无需设置时使用空配置。不附带其他变换或辅助代码。自主实现时由开发者自己编写图变换逻辑，遵守本轮 FX 接口和安全约束。
 
-单会话 lead 遵守当前工具清单和以下顺序。
+以下两步仅适用于提供 `inspect` 的旧版 `graph_rsi` MCP。
 
 1. diagnose 时按 views_due 读取要求的 inspect 视图、profile 和 graph。需要历史对照时调用 compare_profiles。依证据用 inspect_communication_windows、inspect_upstream、inspect_wait_causes、inspect_experience 或 run_profile_analysis 补充查询。按 diagnose 要求填 findings、opportunities、risks、falsifier。
 2. draft 仅提交允许的种类，恢复后用 inspect_draft 重新核验。纯调度先做 replay_schedule，检查命中、边界和显存风险。按 trial 协议提交完整新增层。若要求目标和目的，使用当前父版的真实锚点并区分性能实验与机制探测。既有经验须对照当前图重新核实，未通过层不能当作已验证父版。
@@ -58,5 +62,5 @@ description: 分析 Ascend 多卡训练 Prof、通信计算掩盖、HCCL 等待�
 
 - 使用 compare_candidate_profiles 或对应的 cross_rank，确认候选和提交当时父版、采样配置、共同卡步。delta 为候选减父版，时间单位看字段后缀，overlap_pp 为百分点。逐步核对 by_step、runner_up_gaps_us、慢卡身份和 slowest_comm_with_compute_us。若出现方向分歧，不凭均值宣布稳定改善。
 - 对照 target_comparison 的族、阶段和上下游变化。检查暴露变化是否来自新增重叠或通信自身变长。family_delta_ms 同时给出可区分的受益族和受损族，各族变化不能直接求和。关注未兑现收益、替代解释及逐卡代价。局部饱和不代表整个图已经饱和。
-- 用无采样步时、总耗时、吞吐、数值和逐卡峰值判断。用 inspect_trial_pressure 对照原图和父版。首步已包含在预热时间中，不能重复相加。诊断采样不能推翻显存否决，也不能代替独立复验。初筛通过仅获得复验资格。双组 ABBA 验收通过并获取新父版采样后，才基于新版本继续。
+- 持续模式以无采样稳态步时、两组对照波动、数值和逐卡峰值判断，编译与总耗时仅作诊断。用 inspect_trial_pressure 对照原图和父版。首步已包含在预热时间中，不能重复相加。诊断采样不能推翻显存否决，也不能代替独立复验。初筛通过仅获得复验资格。双组 ABBA 验收通过并获取新父版采样后，才基于新版本继续。
 - 记录适用范围、假设、实际改动、关键数字、反证及下一次否证条件。若预测被推翻，定位失败环节。只有保留原假设仍有证据且有明确可验证的新变量时才修订。无效测量、设备忙、证据缺失和真实负向结果分开记录。

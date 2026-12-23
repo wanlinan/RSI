@@ -228,6 +228,7 @@ def inspect_windows(folder):
                                              stop=anchor["stop"], bytes=anchor["size"], window=window))
                     observed.add(key)
                     options.append(dict(mode=mode, budget_mib=budget, depth=depth, sites=len(chosen),
+                                        launches=[s["launch"] for s in chosen],
                                         peak_bytes=anchor["size"], launch=anchor["launch"], window=window,
                                         prepare_bytes=max(s["transient"] for s in chosen),
                                         retained_output_bytes=sum(s["output"] for s in chosen)))

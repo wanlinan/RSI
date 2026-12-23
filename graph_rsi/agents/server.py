@@ -35,7 +35,7 @@ def device_catalog(role, view):
         hint = "给出独立送测裁决和依据。"
     elif task == "diagnose":
         fields = dict.fromkeys(prof_lead.NOTES, STR)
-        hint = "按卡和步核对父版 Prof 与 FX 图，报告瓶颈、证据缺口和可否证的机会。"
+        hint = "归档对父版的实测发现、可验证的优化机会、风险和否证条件。自行选择研究范围和取证方法。"
     elif task == "candidate":
         from graph_rsi.experiment import candidate_review
         fields = dict.fromkeys(candidate_review.FIELDS, STR)
@@ -44,14 +44,21 @@ def device_catalog(role, view):
     elif task == "plan":
         fields = dict(developer=_choice(["lead", "stop"]), reason=STR, query=STR)
         hint = ("自己实现选 lead，query 复制一个已观察到的精确 FX 节点名（最多100字符）。"
-                "说明预期整步收益和否证条件。无安全假设选 stop，query 填无。")
+                "在 reason 说明算子排查结论、所用经验编号及适用性、整步假设与否证条件。无安全假设选 stop，query 填无。")
         if view.get("overlap_goal"):
             fields["purpose"] = _choice(["improve", "probe"])
             if not view.get("autonomous"):
                 fields["focus"] = _choice(DEVELOPERS)
-                hint += "focus 为改动方向，通信选 comm，显存选 memory，其他图变换选 graph。"
+                hint += "算子改写选 graph 并绑定计算节点，通信调度选 comm 并绑定发起节点，显存选 memory。"
         if view.get("refinement"):
             fields["strategy"] = _choice(["refine", "new"])
+        if "parallel_strategies" in view:
+            options = list(view["parallel_strategies"]["choices"])
+            fields["strategy_group"] = _choice([*options, "custom", "operator", "stop"])
+            fields["member_names"] = STR
+            hint += ("从 parallel_strategies.choices 选整组，query 填该组的主发起名。"
+                     "自定义多点用 custom，member_names 用英文逗号分隔所有发起名，至少两处并包含 query。"
+                     "独立计算改写用 operator，停止用 stop。除 custom 外 member_names 填 -。")
     elif task == "research":
         options = ("query", "ready") if view.get("can_finish") else ("query",)
         fields = dict(action=_choice(options), requests=STR)
@@ -70,7 +77,8 @@ def device_catalog(role, view):
                      "可自写或经核实调用上游 Pass，后者选 rewrite 并阅读类定义及 run，引用类定义行。禁止复用 RSI Pass。")
     elif task == "reflect":
         fields = dict.fromkeys(("trigger", "mechanism", "claim", "limits"), STR)
-        hint = "依据实测回执记录经验，区分局部现象、整步结论和适用边界。每项中文不超过400字符，不含路径或代码。"
+        hint = ("按实测区分局部与整步收益、精度或显存失败。记录适用边界及与其他改动互补或冲突的证据。"
+                "超差时按回执说明最早异常的步、卡、指标及容差。每项中文不超过400字符，不含路径或代码。")
     else:
         raise ValueError("未知角色")
     return [tool("read_" + role, "读取本轮授权的 DSV4.1 证据。", {}),

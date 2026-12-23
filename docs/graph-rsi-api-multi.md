@@ -64,7 +64,7 @@ flowchart TD
 
 1. [编排器](../graph_rsi/agents/team.py) 为每个角色创建本次运行独有的会话 ID，单独读取它的 `SKILL.md`。每次调用只带该角色最近三次已校验的输出和当前允许读取的字段。跨角色传递表中列出的结果，其他会话消息和推理项不会整体转发。
 2. [API 客户端](../graph_rsi/agents/client.py) 使用独立请求，设置 `store=false`，不使用 `previous_response_id` 或共享会话。第一次请求只能读证据，第二次带上同一角色的工具返回值，只能提交。每步只向模型提供一个严格函数定义。完整响应项只在本次调用过程中保留。协议可参考 [OpenAI 工具调用说明](https://developers.openai.com/api/docs/guides/function-calling)。
-3. 每次角色执行都有一个新的本地 [MCP 服务进程](../graph_rsi/agents/server.py)。控制器通过 stdio 完成初始化、工具发现和调用，把授权视图放在初始化参数里。模型没有原始 JSON-RPC 通道。服务端检查工具名、顺序、字段集合、枚举和文本长度，不能切换角色、越权读、改门槛、执行 Shell 或反复提交。参见 [MCP 工具规范](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)。
+3. 模拟、CPU 和分轮 API 路径通过独立的本地 [MCP 服务进程](../graph_rsi/agents/server.py)交付角色任务。八卡 Codex 主 Agent 使用[持续的 MCP 会话](graph-rsi-autonomous.md#主-agent-怎样直接查-prof)。分轮调用时，控制器通过 stdio 完成初始化、工具发现和调用，把授权视图放在初始化参数里。模型没有原始 JSON-RPC 通道。服务端检查工具名、顺序、字段集合、枚举和文本长度，不能切换角色、越权读、改门槛、执行 Shell 或反复提交。参见 [MCP 工具规范](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)。
 4. 默认模拟模式中，模型只提交选项名和证据。Python 决定候选配置、绑定当前 `context_id`、检查是否已有相同实验，调用原有 [proposal.resolve](../graph_rsi/backends/simulation/proposal.py) 和 [controller.step](../graph_rsi/backends/simulation/protocol.py)。只有显式启用 `--write-pass --trust-python` 才会运行生成的 Python 源码。
 5. 这套权限面向模型工具调用。编排器是受信任的本地进程，持有所有配置。MCP 子进程不继承 API 密钥，仍以当前操作系统用户运行。具有工作目录读取权的人可以查看各角色记录。需要防范不可信本地程序时，应另设系统账户或容器并限制目录访问。
 
@@ -157,6 +157,14 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 
 `summary.json` 的 `recalled` 是召回的历史，`restoration` 是新任务的逐层复验，`rounds` 是本次新写的提案，`published` 表示是否更新共享库。判断达标应看 `target_confirmed`。用 `--budget-s` 设置总预算，CPU 默认 1800 秒。超时、基线过噪和没有有效测量分别记录为 `time_budget_exhausted`、`baseline_noise` 和 `no_valid_trial`。候选保留或程序正常退出都不能代替复测结论。
 
+## 每轮如何选择优化方向
+
+八卡 Codex 模式由同一个主 Agent 决定研究顺序、范围和送审时机。它可以对照 `kernel_hardware.operator_signals`、原始 CSV 和 FX 核实一处异常，也可以直接追踪全网关键路径。`observe` 获取当前实验回执，`review_pass` 一次向独立 Reviewer 提交完整方案。
+
+通信调度可以只改一个发起点，也可自选部分成员、跨层调整或采用完整命名组。[送测前检查](graph-rsi-autonomous.md#自选范围与送测前检查)会逐一核对声明和回放位置。EP 分块还需要核对分发、专家计算、合并、逆置和反向的顺序，覆盖空分片与额外缓冲。无法维持集合通信协议的改写不得送测。
+
+主 Agent 可以在同一会话查询成功经验和失败反例。控制器从本次任务与最近一次兼容归档中最多选出六个同父版、仅因性能未通过的候选，记录在 `performance_misses`。它会复核回执、评审、图审计、反思与已请求的采样文件。未开启候选采样时只能参考计时结果。组合需解释各实验的互补机制、冲突和反例，作为一个新层独立评审、计时和复验。旧结论和最优前缀保持不变。
+
 ## 每一轮怎样利用上一轮的 Prof
 
 新建 NPU 任务加 `--profile-candidates` 即可启用。使用 `--measured-trials 10 --max-rounds 30` 时，目标是完成 10 个有实际图变化的有效计时，允许额外尝试以弥补编译失败等情况。预算耗尽或触发其他停止条件仍会提前结束。旧任务续跑保留原开关和状态机。
@@ -164,13 +172,13 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 1. **先计时，再诊断。** 在已验收的版本上追加一层。用无 Prof 的训练检查稳态步时、吞吐、数值和逐卡显存。图有变化且数值通过时，即使收益不足，也单独采集候选的八卡 Prof。新部署的多 Agent 模式对完成训练、逐卡审计有效但显存增长超标的候选也做独立诊断，维持淘汰决定。真实 OOM、输入或数值不符、缺卡、采样失败时报告证据缺口，不推算缺失值。
 2. **主 Agent 诊断候选。** 控制器收到初筛回执后进入 `diagnose_candidate`，以该次初筛 ID 配对当时父版。主 Agent 看候选源码和假设、两侧共同卡步、最慢卡通信等待、上下游通信组、异步流、热点核以及显存生命周期。它要解释哪一段改善、代价转到哪里、哪些证据与假设相反，再给可证伪的下一步。只有两步采样时，标明方向是否一致。证据不足写 `insufficient`。若候选进入复核，主 Agent 还要对照两组 ABBA 判定是否成立。
 3. **按证据修订。** 主 Agent 和 Reviewer 能看到最近三条候选诊断。主 Agent 可选 `refine`，基于一个有潜力的落选末层源码改动一个变量，也可选 `new` 换机制。修订时只把修改后的层接到已验收的父版上。每条分支最多修订两次。数值或显存不合格、无实际改图、缺少采样文件或来源无法核验的候选不能作为修订源码。首次提案还可从同一上级目录下最近的兼容已关闭任务找正向落选样本，检查设备、经验库、父版图指纹、代码和评审回执。
-4. **用实测验收。** 主 Agent 的建议不能批准发布。低于门槛就保留原父版并写入经验。通过初筛的仍要独立复验，只有复验全部通过才切换父版并重新采集。假如一个候选的重叠率提高了 3 个百分点，整步只快了 0.4%，在 0.5% 门槛下可以继续改它，但下一轮对照仍是已验收版本。
+4. **用实测验收。** 主 Agent 的建议不能批准发布。低于门槛就保留原父版并写入经验。通过初筛的仍要独立复验，只有复验全部通过才切换父版并重新采集。例如，重叠率提高 3 个百分点、稳态步时缩短 0.4% 的候选满足默认 0.3% 的初筛性能要求。若任一组对照波动达到 0.4%，则两组的稳态步时降幅都须严格超过这一波动才可晋级。
 
-查看 `candidate-evidence-<初筛ID>.json` 和 `candidate-diagnosis-<初筛ID>.json` 可复查前后证据及建议。`campaign.json` 的 `candidate_diagnoses` 保存诊断，修订回执的 `hypothesis.revision_of` 指明参考来源。查看 `api-*/sessions/lead` 中 `view.task=plan` 记录的 `view.candidate_analyses` 及 `result` 能核对下一轮实际收到了哪些诊断，以及为何采用或放弃。诊断与证据会按摘要校验，断线后复用已保存的证据。
+查看 `candidate-evidence-<初筛ID>.json` 和 `candidate-diagnosis-<初筛ID>.json` 可复查前后证据及建议。`campaign.json` 的 `candidate_diagnoses` 保存诊断，修订回执的 `hypothesis.revision_of` 指明参考来源。查阅 `api-*/sessions/lead` 中的查询和提交记录，核对后续方案引用的证据。诊断与证据会按摘要校验，断线后复用已保存的证据。
 
 ## 接入已有的 NPU 实验控制器
 
-[七份设备角色提示词和运行流程](../graph_rsi/README.md#各个-agent-怎么做决定) · [八卡三轮候选实测](graph-rsi-overlap-validation.md) · [CPU 调查和方法库](graph-rsi-profiler-loop.md)
+[主 Agent 与独立 Reviewer 的角色指令和运行流程](../graph_rsi/README.md#各个-agent-怎么做决定) · [八卡三轮候选实测](graph-rsi-overlap-validation.md) · [CPU 调查和方法库](graph-rsi-profiler-loop.md)
 
 | 训练位置 | 启动参数 | 连接方式 |
 |---|---|---|

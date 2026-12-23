@@ -113,6 +113,7 @@ def _continuous_tools():
     schema["properties"]["mode"]["enum"] = ["new"]
     schema["properties"]["direction"] = STR
     schema["properties"]["overlap_anchor"] = STR
+    schema["properties"]["operator_anchor"] = STR
     schema["properties"]["overlap_purpose"] = STR
     schema["required"].extend(["direction", "source"])
     by_name["trial"]["description"] = "Append ONE new layer to current best. Stable direction label [a-z][a-z0-9_]{1,47}."
@@ -150,7 +151,7 @@ def _exclusive(out, filename=".npu.lock"):
 
 
 def _receipt(pending, result, config):
-    from graph_rsi.backends.npu.verify import WINDOWS
+    from graph_rsi.backends.npu.verify import WINDOWS, valid_timing
     stage = pending["stage"]
     outcomes = {"baseline": {"ok"}, "profile": {"ok"}, "profile-pass": {"ok"},
                 "preflight": {"keep", "discard"}, "verify": {"accepted", "rejected", "discard"}}
@@ -168,8 +169,10 @@ def _receipt(pending, result, config):
                          and data["min_gain"] == pending["min_gain"] and data["cumulative_gain"] > 0))
                      and data["gain"] == min(w["gain"] for w in windows)
                      and len(windows) == len(WINDOWS)
+                     and ("performance_metric" not in data or "parent" in pending)
+                     and valid_timing(data)
                      and all(tuple(w["runs"]) == names and w["accepted"] is True and not w["reasons"]
-                             and w["total_gain"] > 0 and data["gate"] < w["gain"] < 1
+                             and data["gate"] < w["gain"] < 1
                              for w, names in zip(windows, WINDOWS)))
         except (KeyError, ValueError, TypeError):
             valid = False
@@ -190,7 +193,8 @@ def _short(event):
     metrics = event["metrics"]
     row = {key: event[key] for key in ("id", "stage", "decision", "sha256")}
     row.update({k: metrics[k] for k in ("step_ms", "total_ms", "tokens_per_s", "gain", "memory", "max_error", "reason",
-                                        "hits", "layer_hits", "cumulative_gain", "mismatch", "errors", "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
+                                        "hits", "layer_hits", "cumulative_gain", "performance_metric", "mismatch", "errors",
+                                        "pass_lines", "peak_allocated_mib", "peak_reserved_mib")
                 if k in metrics})
     if "candidate_profile" in metrics:
         sample = metrics["candidate_profile"]
@@ -235,7 +239,8 @@ def _next(state, left, remaining, goal):
 class DeviceTools(Tools):
     catalog = TOOLS
 
-    def __init__(self, out):
+    def __init__(self, out, *, persistent_lead=False):
+        self.persistent_lead = persistent_lead
         self.out = out
         self.spec = load(out / "mission.json")
         self.device = self.spec["device"]

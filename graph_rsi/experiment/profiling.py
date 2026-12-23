@@ -13,7 +13,7 @@ VIEWS = dict(target_overlap="Per-family FSDP exposure, sites, wait and transfer 
              step_breakdown="Step trace timings, microseconds",
              communication="Communication vs compute unions, per-step and HCCL breakdown",
              timeline="Idle gaps and longest exposed intervals with neighbors",
-             kernel_hardware="Hot shapes, durations and observed hardware counters",
+             kernel_hardware="Hot shapes, durations, observed hardware counters and per-rank operator signals",
              rank_imbalance="Aligned per-rank step durations or an explicit evidence gap",
              fx_dependency="FSDP enqueue, wait, first consumer and movable windows",
              critical_path="FX unit-weight dependency proxy, not elapsed time",
@@ -91,6 +91,11 @@ def status(tools, state, result):
     due = [name for name in (*VIEWS, "graph", "profile") if name not in reads]
     if len(profiles) > 1 and "compare" not in reads:
         due.append("compare")
+    # A persistent Lead can use raw traces or Python instead of summary views.
+    # _report still verifies the parent receipt and hash when a note is saved.
+    # Keep the actual reads in the archive; never manufacture a read to pass a checklist.
+    if getattr(tools, "persistent_lead", False):
+        due = []
     result.update(analysis_id=key, analysis_parent=event["sha256"], views_due=due,
                   diagnosis=diagnosis, draft_sha256=state.get("draft", {}).get("sha256"))
     if tools.spec.get("profile_candidates"):
@@ -247,15 +252,18 @@ def _windows(tools, state, entry, report, query):
                                                diagnosis=dict(report_sha256=digest), window_sha256=hashes[key]))
     if not index:
         raise ValueError("Missing previously indexed graph")
-    result = dict(available=True, analysis_id=key, nodes=len(index["rows"]), sites=len(index["sites"]),
+    result = dict(available=True, analysis_id=key, report_sha256=digest, window_sha256=hashes[key],
+                  nodes=len(index["rows"]), sites=len(index["sites"]),
                   groups=index["summary"][:64], total_groups=len(index["summary"]),
+                  collective_windows=window_index.collective_windows(index),
                   capabilities=index["capabilities"])
     from graph_rsi.tools.graph import opportunities
     from graph_rsi.tools import research
     free = tools.spec.get("autonomous", False)
     result["overlap_opportunities"] = research.overview(index) if free else opportunities.build(index)
     if query:
-        result["window"] = window_index.neighborhood(index, query, any_node=free)
+        result["window"] = (window_index.neighborhood(index, query, any_node=free)
+                            or window_index.operator_window(index, query))
     return result
 
 

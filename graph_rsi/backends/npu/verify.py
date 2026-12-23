@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 from statistics import harmonic_mean, median
@@ -24,6 +25,28 @@ WINDOWS = (("A1", "B1", "B2", "A2"), ("A3", "B3", "B4", "A4"))
 CONTRACT = {key: DEFAULT[key] for key in (
     "world_size", "tp_size", "steps", "warmup", "atol", "rtol", "memory_slack", "memory_mib", "min_gain")}
 SHA = r"[0-9a-f]{64}"
+STEADY_METRIC = "steady_step_ms"
+
+
+def valid_timing(data):
+    """Check the timing policy recorded by the verifier, including historical receipts."""
+    continuous = "parent_sha256" in data
+    steady = "performance_metric" in data
+    if steady and (not continuous or data["performance_metric"] != STEADY_METRIC):
+        return False
+
+    def valid_total(value):
+        return (type(value) in (float, int) and math.isfinite(value) and value < 1
+                and (steady or value > 0))
+
+    windows = data["windows"]
+    if not all(valid_total(w["total_gain"]) for w in windows):
+        return False
+    if not continuous:
+        return True
+    return (0 < data["cumulative_gain"] == min(w["cumulative_gain"] for w in windows)
+            and all(valid_total(w["cumulative_total_gain"]) for w in windows)
+            and data["cumulative_total_gain"] == min(w["cumulative_total_gain"] for w in windows))
 
 
 def _require(ok, reason):
@@ -100,7 +123,8 @@ def _window(names, stats, gate, noise, original=None):
     total_gain = (a["total_ms"] - b["total_ms"]) / a["total_ms"]
     if gain <= gate:
         reasons.append("steady_gain")
-    if total_gain <= 0:
+    # In continuous comparisons compilation is diagnostic, outside the steady-state objective.
+    if original is None and total_gain <= 0:
         reasons.append("total_gain")
     cumulative = {}
     if original is not None:
@@ -115,9 +139,8 @@ def _window(names, stats, gate, noise, original=None):
         cumulative = dict(cumulative_memory=initial,
                           cumulative_gain=1 - b["step_ms"] / original["step_ms"],
                           cumulative_total_gain=1 - b["total_ms"] / (2 * original["total_ms"]))
-        for key in ("cumulative_gain", "cumulative_total_gain"):
-            if cumulative[key] <= 0:
-                reasons.append(key)
+        if cumulative["cumulative_gain"] <= 0:
+            reasons.append("cumulative_gain")
     return dict(runs=names, control=a, candidate=b, variation=noise, gain=gain, total_gain=total_gain,
                 throughput_gain=b["tokens_per_s"] / a["tokens_per_s"] - 1,
                 max_error=_errors(controls + candidates), memory=memory,
@@ -177,7 +200,8 @@ def verify(root: Path, pass_py: Path, *, parent_sha256="", min_gain=None):
     windows = [_window(names, stats, gate, delta, original) for names, delta in zip(WINDOWS, noise)]
     cumulative = {}
     if original is not None:
-        cumulative = dict(parent_sha256=parent_sha256, min_gain=min_gain, original=_group([original]),
+        cumulative = dict(parent_sha256=parent_sha256, min_gain=min_gain, performance_metric=STEADY_METRIC,
+                          original=_group([original]),
                           cumulative_gain=min(w["cumulative_gain"] for w in windows),
                           cumulative_total_gain=min(w["cumulative_total_gain"] for w in windows))
     changed = {key: [i for i, values in enumerate(ranks) if len(values) > 1] for key, ranks in prints.items()}

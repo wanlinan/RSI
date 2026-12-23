@@ -6,8 +6,9 @@ import time
 
 from graph_rsi.tools.graph import chain as npu_chain
 from graph_rsi.experiment import profiling as prof_lead
+from graph_rsi.experiment.contract import DSV41_PARALLELISM
 from graph_rsi.memory import experience as npu_memory
-from graph_rsi.tools.graph import window_index
+from graph_rsi.tools.graph import parallel_strategy, window_index
 from graph_rsi.experiment.source import sha
 from graph_rsi.experiment.records import load, save
 from graph_rsi.tools import research
@@ -42,10 +43,13 @@ class Controller:
         self.measured_goal = False
         self.graph_pages = {}
         self.replayed = {}
+        self.strategy_runs = []
         self.sample_cache = {}
         self.prior_rejections = []
         if hasattr(tools, "out"):
             summaries = sorted(tools.out.glob("api-*/summary.json"), key=lambda p: p.stat().st_mtime)
+            for path in summaries:
+                self.strategy_runs.extend(load(path).get("strategy_runs", []))
             for path in summaries[-2:]:
                 previous = load(path)
                 self.prior_rejections.extend(previous.get("rejections", [])[-3:])
@@ -97,6 +101,7 @@ class Controller:
 
     def ask(self, role, **evidence):
         evidence.setdefault("profile_id", self.profile_id)
+        evidence.setdefault("parallelism", DSV41_PARALLELISM)
         attempts = 3 if self.autonomous else 2
         for attempt in range(attempts):
             self.turn += 1
@@ -104,6 +109,8 @@ class Controller:
                 return self.team.ask(role, self.turn, dict(mode="npu", limits=self.limits,
                                                            autonomous=self.autonomous, **evidence))
             except RuntimeError as exc:
+                if role == "lead" and getattr(self.team, "live", None):
+                    raise
                 if attempt == attempts-1:
                     raise
                 if self.autonomous and str(exc).startswith(("Codex 角色请求失败", "Codex 角色请求超时")):
@@ -137,11 +144,16 @@ class Controller:
 
     def diagnose(self, status):
         self.graph_pages.clear()
+        live = getattr(self.team, "live", None)
+        if live:
+            return live.diagnose(status)
         reports = {key: _sample(self.call(name, {})) for name, key in prof_lead.READ.items()}
         reports["upstream"] = _sample(self.call("inspect_upstream", {}))
         reports["wait_causes"] = _sample(self.call("inspect_wait_causes", {}))
         if status.get("profile_candidates") and status["analysis_id"] != "archive":
             overview = self.call("inspect_communication_windows", {})
+            if "collective_windows" in overview:
+                reports["collective_windows"] = overview["collective_windows"]
             if not self.autonomous:
                 reports["comm_extensions"] = overview.get("capabilities", {})
             reports["overlap_opportunities"] = overview.get("overlap_opportunities", {})
@@ -155,7 +167,8 @@ class Controller:
         if not graph.get("items"):
             raise ValueError("缺少当前父版的有效 FX 图")
         note = self.ask("lead", task="diagnose", reports=reports, profile=profile, graph=graph,
-                        profile_id=status["analysis_id"], parent=status["analysis_parent"])
+                        profile_id=status["analysis_id"], parent=status["analysis_parent"],
+                        min_gain=status["min_gain"], **self.experience(status))
         self.call("diagnose", dict(context_id=status["context_id"], **note))
 
     def diagnose_candidate(self, status):
@@ -173,6 +186,8 @@ class Controller:
         item = dict(turn=self.turn, layer_sha256=digest, reason=reason)
         self.refusals.append(item)
         self.log["rejections"].append(item)
+        if getattr(self.team, "live", None):
+            self.team.live.review = dict(verdict="reject", reason=reason, layer_sha256=digest)
         if self.autonomous and getattr(self.team, "directory", None):
             save(self.team.directory.parent / "rejections.json", self.log["rejections"])
         # With an explicit measurement goal, give other directions a bounded chance
@@ -200,11 +215,33 @@ class Controller:
             self.sample_cache[trial_id] = self.call("compare_candidate_profiles", dict(trial_id=trial_id))
         return self.sample_cache[trial_id]
 
+    def experience(self, status):
+        """Refresh lessons at each decision, even when several trials share a single Prof."""
+        parent = status["analysis_parent"]
+        if self.autonomous:
+            # Autonomous authoring consumes measured outcomes, never historical recipes.
+            lessons = research.outcomes(self.out, self.tools.scope, parent, status["lessons"])
+        else:
+            lessons = []
+            seen = set()
+            for quality in ("validated", "negative"):
+                items = self.call("inspect_experience", dict(query=quality))["items"]
+                for row in items:
+                    key = row["trial_id"], row["pass_sha256"]
+                    if row["qualification"] == quality and key not in seen:
+                        lessons.append(row)
+                        seen.add(key)
+        misses = []
+        if self.out and status.get("analysis_id") not in (None, "archive"):
+            from graph_rsi.memory import refinement
+            misses = refinement.performance_misses(self.out, status)
+        return dict(lessons=lessons, performance_misses=misses)
+
     def planning_evidence(self, status):
         """Bind planning to the measured parent and compatible experience."""
         action, history = status["next_action"], status["history"]
         evidence = dict(diagnosis=status["diagnosis"], parent=status["analysis_parent"],
-                        lessons=[] if self.autonomous else self.call("inspect_experience", {})["items"], recent=history[-5:],
+                        **self.experience(status), recent=history[-5:],
                         remaining=status["attempts_left"], missed=status["missed_directions"],
                         target_speedup=status["target_speedup"], measured=status["measured"],
                         min_gain=status["min_gain"], rejected=list(self.refusals[-4:]), phase=action)
@@ -230,12 +267,9 @@ class Controller:
         evidence["prior_rejections"] = self.prior_rejections
         if self.prior_rejections:
             evidence["revision"] = "此前提案连续未通过。依据当前证据选择不同安全窗口或其他优化机制，禁止照搬。"
-        if not self.autonomous:
-            notes = {r["trial_id"] for r in evidence["lessons"]}
-            for row in self.call("inspect_experience", dict(query="validated"))["items"][:3]:
-                if row["trial_id"] not in notes:
-                    evidence["lessons"].append(row)
-                    notes.add(row["trial_id"])
+        kernel = self.call("inspect_kernel_hardware", {})
+        if "operator_signals" in kernel:
+            evidence["operator_signals"] = _sample(kernel["operator_signals"])
         evidence["windows"] = _sample(self.call("inspect_fx_dependency", {}))
         evidence["path_steps"] = _sample(self.call("inspect_communication_path", {}).get("steps", []))
         evidence["tried"] = [{k: row.get(k) for k in ("direction", "decision", "reason", "gain")}
@@ -243,9 +277,11 @@ class Controller:
         index = window_index.fetch(self.out, status) if self.out else None
         if index:
             evidence["all_windows"] = index["summary"]
+            evidence["collective_windows"] = window_index.collective_windows(index)
             if not self.autonomous:
                 evidence["comm_extensions"] = index["capabilities"]
-            if status.get("candidate_analysis") and status.get("window_sha256") and index.get("sites"):
+            if (status.get("candidate_analysis") and status.get("window_sha256")
+                    and (index.get("sites") or any(r.get("op") == "call_function" for r in index.get("rows", [])))):
                 from graph_rsi.tools.graph import opportunities
                 evidence["overlap_opportunities"] = research.overview(index) if self.autonomous else opportunities.build(index)
                 parent = next((row for row in history if row["id"] == status["best_id"]), history[0])
@@ -268,11 +304,14 @@ class Controller:
         if self.autonomous:
             if not index or not evidence.get("overlap_goal"):
                 raise ValueError("自主设计需要本轮父版的图索引与 Prof")
-            # Preserve the authenticated parent and past outcomes. Prior scripts,
-            # mechanism recommendations and cookbook entries are not prompts.
-            scoped = status["lessons"]
-            evidence["lessons"] = research.outcomes(self.out, self.tools.scope, status["analysis_parent"], scoped)
         return evidence, index, reference
+
+    def parent_layers(self, status):
+        if status["analysis_id"] == "archive":
+            return self.call("inspect", dict(view="source"))["layers"]
+        if status["best_id"]:
+            return self.call("inspect", dict(view="source", trial_id=status["best_id"]))["layers"]
+        return []
 
     def developer_evidence(self, status, evidence, plan, query, graph):
         """Bind the selected graph region and failed layer after planning."""
@@ -293,11 +332,7 @@ class Controller:
             evidence["other_windows"] = [self.neighborhood(items[0]["position"])
                                          for items in evidence["other_sites"]
                                          if items and type(items[0].get("position")) is int]
-        layers = []
-        if status["analysis_id"] == "archive":
-            layers = self.call("inspect", dict(view="source"))["layers"]
-        elif status["best_id"]:
-            layers = self.call("inspect", dict(view="source", trial_id=status["best_id"]))["layers"]
+        layers = self.parent_layers(status)
         if status["draft_sha256"] and status["analysis_parent"] == status["inherited"]:
             evidence["archived_draft"] = self.call("inspect_draft", {})
         if history and history[-1]["rolled_back"]:
@@ -314,23 +349,35 @@ class Controller:
         return layers
 
     def propose(self, status):
-        """Ask for one plan, one implementation and an independent review."""
-        action = status["next_action"]
         self.measured_goal = bool(status.get("measured_left"))
+        live = getattr(self.team, "live", None)
+        if not live:
+            return self.staged_proposal(status)
+        try:
+            candidate = live.submission(status)
+        except (ValueError, SyntaxError) as exc:
+            return self.reject(str(exc)[:300])
+        if candidate is None:
+            return "lead_paused"
+        return self.review_candidate(status, **candidate)
+
+    def staged_proposal(self, status):
+        """Compatibility path for backends without a live Codex conversation."""
+        action = status["next_action"]
         history = status["history"]
         evidence, index, reference = self.planning_evidence(status)
-        live = getattr(self.team, "live", None)
-        if live:
-            from graph_rsi.tools.graph.review import python_api
-            # One Lead submission contains the target and implementation. Preserve
-            # separate, typed controller receipts for the existing verifier.
-            plan = self.ask("lead", task="plan", **evidence, python_api=python_api(),
-                            revision_source=reference["source"] if reference else None)
-        else:
-            plan = self.ask("lead", task="plan", **evidence)
+        if action == "trial" and index and evidence.get("overlap_goal"):
+            menu, bindings = parallel_strategy.catalog(index, self.autonomous)
+            if bindings or menu["ep"]["groups"] or menu["fsdp"]["total"] > 1:
+                evidence["parallel_strategies"] = menu
+                evidence["previous_strategies"] = [
+                    dict(group=r["group"], direction=r["direction"], count=len(r["positions"]))
+                    for r in self.strategy_runs if r["parent"] == status["analysis_parent"]]
+                tried = {r["group"] for r in evidence["previous_strategies"]}
+                preferred = ["grad_ready_256_1", "fsdp_grad_early", "ep_chunk_overlap"]
+                menu["untried_priority"] = [k for k in preferred if k in bindings and k not in tried]
+        plan = self.ask("lead", task="plan", **evidence)
         if plan["developer"] == "stop":
-            if live:
-                return "lead_paused"
             if self.measured_goal and len(self.refusals) < 4:
                 return self.reject(dict(planner_stop=plan["reason"], action="复查未探索的安全机制"))
             return "planner_stop"
@@ -338,8 +385,18 @@ class Controller:
         if revising:
             evidence["revision_source"] = reference["source"]
         query = plan["query"][:100]
+        group = None
+        if "parallel_strategies" in evidence:
+            try:
+                group = parallel_strategy.select(index, menu, bindings, plan)
+            except ValueError as exc:
+                return self.reject(str(exc))
+            if group:
+                evidence["joint_strategy"] = group
         if index:
             region = window_index.neighborhood(index, query, any_node=self.autonomous)
+            if not region and not self.autonomous and plan.get("focus") in ("graph", "memory"):
+                region = window_index.operator_window(index, query)
             if region:
                 evidence["exact_window"] = region
             elif evidence.get("overlap_goal"):
@@ -354,9 +411,7 @@ class Controller:
                     and self.last_proposal["query"] == query and self.refusals):
                 evidence["previous_rejected"] = self.last_proposal["proposal"]
             try:
-                if live:
-                    evidence["research_history"] = live.source_reads()
-                elif getattr(self.team, "direct_research", False):
+                if getattr(self.team, "direct_research", False):
                     evidence["research_catalog"] = research.directory(self)
                 else:
                     evidence["research_history"] = research.investigate(self, "lead", evidence, index)
@@ -367,6 +422,14 @@ class Controller:
         if "research_catalog" in evidence:
             del evidence["research_catalog"]
             evidence["research_history"] = self.team.source_reads
+        return self.review_candidate(status, evidence, index, author, layers, reference if revising else None)
+
+    def review_candidate(self, status, evidence, index, author, layers, reference):
+        """Same independent reviewer, chain checks and submission for both transports."""
+        action, history = status["next_action"], status["history"]
+        live = getattr(self.team, "live", None)
+        query = author["scope"]["anchor"] if live else evidence["plan"]["query"][:100]
+        group = evidence.get("joint_strategy")
         author_turn = self.turn
         if author["action"] == "stop":
             if status.get("measured_left"):
@@ -378,7 +441,7 @@ class Controller:
         if self.autonomous:
             self.last_proposal = dict(parent=status["analysis_parent"], query=query, proposal=author)
         digest = sha(source.encode())
-        if revising and source.strip() == reference["source"].strip():
+        if reference and source.strip() == reference["source"].strip():
             return self.reject("需要修改所引用的候选层", digest)
         key = (action, status["analysis_parent"], digest)
         if key in self.seen or source in layers:
@@ -387,11 +450,15 @@ class Controller:
         if not re.fullmatch("[a-z][a-z0-9_]{1,47}", author["direction"]):
             return self.reject("direction 需为小写英文开头的 2 至 48 位小写英文、数字或下划线", digest)
         try:
+            if group:
+                parallel_strategy.check_source(group, author)
+            elif "parallel_strategies" in evidence and author["kind"] != "rewrite":
+                raise ValueError("单算子路径不接受通信调度，请选择整组通信目标")
             if self.autonomous:
                 research.check_layer(source.encode())
                 research.origin(author, evidence["research_history"], self.revision)
             chain = sha(npu_chain.pack([*layers, source]))
-        except ValueError as exc:
+        except (ValueError, SyntaxError) as exc:
             return self.reject(str(exc)[:300], digest)
         if any(row["sha256"] == chain for row in history):
             return self.reject("本父版上已实测过相同源码", digest)
@@ -403,13 +470,16 @@ class Controller:
         if self.call("inspect", {})["next_action"] == "finish":
             return None
         return self.submit(status, evidence, index, author, author_turn, digest, chain,
-                           reference["trial_id"] if revising else None)
+                           reference["trial_id"] if reference else None)
 
     def submit(self, status, evidence, index, author, author_turn, digest, chain, revision_of):
         """Replay reviewed schedules before spending a trial. Never resubmit on disconnect."""
         ctx = dict(context_id=status["context_id"])
-        plan, review_turn = evidence["plan"], self.turn
-        query, source = plan["query"][:100], author["source"]
+        review_turn = self.turn
+        live = "scope" in author
+        binding = author["scope"] if live else evidence["plan"]
+        query = binding["anchor"] if live else binding["query"][:100]
+        source = author["source"]
         fields = {k: author[k] for k in prof_lead.PLAN}
         if status["next_action"] == "draft":
             reply = self.call("draft", dict(**ctx, **fields))
@@ -423,8 +493,13 @@ class Controller:
                 from graph_rsi.legacy.comm_pass import request
                 native = request(ast.parse(source.removeprefix("\ufeff")))
                 gradient = native and native["mode"] == "grad_ready"
-            if evidence.get("overlap_goal"):
-                fields.update(overlap_anchor=query, overlap_purpose=plan["purpose"])
+            if not self.autonomous and evidence.get("exact_window", {}).get("node"):
+                if author["kind"] != "rewrite" or native:
+                    return self.reject("纯调度和通信改写必须绑定通信发起节点", digest)
+                if status.get("candidate_analysis") or not live:
+                    fields["operator_anchor"] = query
+            elif evidence.get("overlap_goal"):
+                fields.update(overlap_anchor=query, overlap_purpose=binding["purpose"])
             if gradient and author["kind"] != "rewrite":
                 return self.reject("梯度准备链调度需要按受审结构改写提交", digest)
             if author["kind"] == "schedule" or gradient:
@@ -435,19 +510,25 @@ class Controller:
                 if replay.get("valid") is not True or replay.get("available") is not True:
                     return self.reject(dict(reason=replay.get("reason"), query=query, direction=author["direction"],
                                         mechanism=author["mechanism"], examples=replay.get("examples", [])[:2]), digest)
+                if evidence.get("joint_strategy"):
+                    mismatch = parallel_strategy.check_hits(evidence["joint_strategy"], replay)
+                    if mismatch:
+                        return self.reject(mismatch, digest)
                 if self.call("inspect", {})["next_action"] == "finish":
                     return None
                 if self.autonomous and not evidence.get("exact_window", {}).get("site"):
+                    if live and replay.get("affected_launches") != []:
+                        return self.reject(dict(reason="undeclared_launches", anchor=query), digest)
                     if not replay.get("target_changed"):
                         return self.reject(dict(reason="unchanged_target", query=query), digest)
-                elif evidence.get("overlap_goal") and (self.autonomous or gradient or plan.get("focus") == "comm"
+                elif evidence.get("overlap_goal") and (self.autonomous or gradient or binding.get("focus") == "comm"
                                                        or replay.get("affected_launches")):
                     from graph_rsi.tools.graph.overlap import validate_hit
                     mismatch = validate_hit(index, query, replay)
                     if mismatch:
                         return self.reject(mismatch, digest)
                     self.log.setdefault("overlap_replays", []).append(dict(
-                        parent=status["analysis_parent"], chain=chain, anchor=query, purpose=plan["purpose"],
+                        parent=status["analysis_parent"], chain=chain, anchor=query, purpose=binding["purpose"],
                         affected=replay.get("affected_launches", replay.get("planned_launches"))))
                 if replay.get("order_sha256"):
                     replay_key = status["analysis_parent"] + ":" + replay["order_sha256"]
@@ -466,6 +547,12 @@ class Controller:
             if revision_of is not None:
                 fields["revision_of"] = revision_of
             self.call("trial", dict(**ctx, mode="new", **fields))
+            if evidence.get("joint_strategy"):
+                group = evidence["joint_strategy"]
+                run = dict(parent=status["analysis_parent"], chain=chain, direction=author["direction"],
+                           group=group["id"], anchor=query, positions=group["positions"], targets=group["targets"])
+                self.log.setdefault("strategy_runs", []).append(run)
+                self.strategy_runs.append(run)
             if replay_key:
                 self.replayed[replay_key] = author["direction"]
                 self.log.setdefault("replayed", {})[replay_key] = author["direction"]
@@ -480,6 +567,9 @@ class Controller:
         pressure = self.call("inspect_trial_pressure", dict(trial_id=key))
         proposal = self.call("inspect", dict(view="source", trial_id=pressure["trial_id"]))
         evidence = dict(receipt=event, pressure=_sample(pressure), hypothesis=proposal["hypothesis"])
+        previous = next((r for r in reversed(self.strategy_runs) if r["chain"] == event.get("sha256")), None)
+        if previous:
+            evidence["strategy_replay"] = previous
         if status.get("candidate_analysis"):
             evidence["candidate_diagnosis"] = self.call("inspect_candidate_diagnosis",
                                                        dict(trial_id=pressure["trial_id"]))
@@ -492,11 +582,19 @@ class Controller:
             keys = ("control", "candidate", "memory", "cumulative_memory", "variation", "max_error")
             evidence["windows"] = [_sample({k: row[k] for k in keys if k in row})
                                    for row in verification.get("windows", [])]
+        failure = {}
+        if event.get("failure") == "numerical_mismatch":
+            failure = self.call("inspect", dict(view="failure", trial_id=key))
+            # The worker checks ranks in rank order. Find the earliest affected step across ranks.
+            first = {}
+            for row in sorted(failure.get("accuracy_trace", []), key=lambda r: (r["step"], r["rank"])):
+                first.setdefault(row["rank"], row)
+            if first:
+                evidence["first_mismatch_by_rank"] = list(first.values())
         accuracy = getattr(self.team, "accuracy", None)
         if accuracy:
-            failure = (self.call("inspect", dict(view="failure", trial_id=key))
-                       if event.get("failure") == "numerical_mismatch" else {})
-            report = accuracy.device(self.team, event, proposal["hypothesis"].get("overlap_anchor"),
+            target = proposal["hypothesis"].get("operator_anchor") or proposal["hypothesis"].get("overlap_anchor")
+            report = accuracy.device(self.team, event, target,
                                      failure, verification)
             if report:
                 evidence["accuracy"] = report

@@ -294,7 +294,8 @@ def receipt(loop, role, turn, layer, chain, evidence, author, review_turn):
     paths = [root / role / f"{turn:04}.json", root / "reviewer" / f"{review_turn:04}.json"]
     files = [{"path": f.relative_to(out).as_posix(), "sha256": sha(f.read_bytes())} for f in paths]
     obj = dict(role=role, parent=evidence["parent"], layer=layer, chain=chain, revision=loop.revision,
-               anchor=evidence["plan"]["query"], kind=author["kind"], files=files,
+               anchor=author["scope"]["anchor"] if "scope" in author else evidence["plan"]["query"],
+               kind=author["kind"], files=files,
                origin=origin(author, evidence["research_history"], loop.revision),
                citations=citations(evidence["research_history"], author["observation"], loop.revision))
     path = out / ("authorship-" + chain + ".json")
@@ -327,13 +328,20 @@ def verify(tools, parent, chain, source, anchor, digest):
     developer, reviewer = turns
     proposal, view = developer["result"], developer["view"]
     review = reviewer["view"]
+    live = role == "lead" and view.get("task") == "submit_pass"
+    if live:
+        scope = proposal.get("scope")
+        if not isinstance(scope, dict) or scope.get("anchor") != anchor or review.get("scope") != scope:
+            raise ValueError("Changed reviewed submission scope")
+    elif view["plan"]["query"] != anchor or view["plan"]["developer"] != role:
+        raise ValueError("Changed proposal target")
     if role == "lead" and (
-            view.get("task") != "propose" or not developer.get("session_id") or not reviewer.get("session_id")
+            view.get("task") not in ("propose", "submit_pass") or not developer.get("session_id") or not reviewer.get("session_id")
             or developer["session_id"] == reviewer["session_id"] or review.get("layer_sha256") != doc["layer"]
             or len({file["path"].split("/")[0] for file in doc["files"]}) != 1):
         raise ValueError("Expected separate lead and reviewer sessions from the same run")
     if (proposal.get("action") != "propose" or proposal["source"] != source or proposal["kind"] != doc["kind"]
-            or view["parent"] != parent or view["plan"]["query"] != anchor or view["plan"]["developer"] != role
+            or view["parent"] != parent
             or citations(view["research_history"], proposal["observation"], revision) != doc["citations"]
             or origin(proposal, view["research_history"], revision) != doc["origin"]
             or review["parent"] != parent or review["proposal"] != proposal or review["chain_sha256"] != chain

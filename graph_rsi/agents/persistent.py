@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from uuid import uuid4
@@ -9,10 +10,35 @@ from uuid import uuid4
 from graph_rsi.agents import lead_prof, lead_raw, lead_transport, server
 from graph_rsi.agents.client import encode, seconds_left
 from graph_rsi.tools import research
-from graph_rsi.tools.graph import window_index
+from graph_rsi.tools.graph import parallel_strategy, window_index
+from graph_rsi.tools.graph.review import python_api
+from graph_rsi.experiment import profiling
 from graph_rsi.tools.instrument import STR, tool
 
 RECORD = {"diagnose": "parent", "candidate": "candidate", "reflect": "lesson", "accuracy": "accuracy"}
+
+
+def _pass_tool():
+    name = dict(type="string", pattern="^[A-Za-z_][A-Za-z_0-9]{0,99}$")
+    return tool("review_pass", "When ready, submit a complete rewrite(gm) for independent review. "
+                "The anchor binds the final submission only. Declare all affected communication launches "
+                "in member_names including anchor, or use a named strategy_group. Omit both for one "
+                "launch or a compute rewrite. No plan, predefined strategy or inspection sequence is required.",
+                dict(ticket=STR, anchor=name, kind=dict(type="string", enum=["schedule", "rewrite"]),
+                     purpose=dict(type="string", enum=["improve", "probe"]),
+                     strategy=dict(type="string", enum=["new", "refine"]),
+                     strategy_group=STR, member_names=dict(type="array", items=name, minItems=1,
+                                                            maxItems=2048, uniqueItems=True),
+                     **dict.fromkeys(profiling.PLAN, STR)),
+                ["ticket", "anchor", "kind", *profiling.PLAN])
+
+
+def _fragment(value, offset):
+    raw = encode(value)
+    if type(offset) is not int or not 0 <= offset < len(raw):
+        raise ValueError("Invalid evidence offset")
+    end = offset + 10000
+    return dict(fragment=raw[offset:end], next_offset=end if end < len(raw) else None)
 
 
 def catalog(local, autonomous):
@@ -26,13 +52,16 @@ def catalog(local, autonomous):
         tool("record", "Save the required parent/candidate diagnosis, lesson or accuracy response. "
              "Copy ticket and record type from observe. answer is a JSON object encoded as a string.",
              dict(ticket=STR, record=STR, answer=STR), ["ticket", "record", "answer"]),
-        tool("review_pass", "Submit one complete implementation and rationale for independent review. "
-             "Use the exact FX name, a stable direction and full rewrite(gm). If approved, the controller "
-             "checks replay and runs the experiment. Call observe for the verdict and actual result.",
-             dict(ticket=STR, query=STR, reason=STR, purpose=STR, strategy=STR, focus=STR, kind=STR,
-                  direction=STR, source=STR, observation=STR, mechanism=STR, falsifier=STR),
-             ["ticket", "query", "reason", "kind", "direction", "source", "observation", "mechanism", "falsifier"]),
-        tool("inspect_target", "Inspect an exact FX node, neighboring sites, failed layer and Python API.",
+        _pass_tool(),
+        tool("strategies", "Optional rank-zero discovery. Use group='' for the catalog or an exact group "
+             "ID for members and checks. Concatenate JSON fragments via next_offset, starting at zero.",
+             dict(group=STR, offset=dict(type="integer", minimum=0)), ["group", "offset"]),
+        tool("parent_source", "Page through the current Pass chain, starting at offset=0.",
+             dict(offset=dict(type="integer", minimum=0)), ["offset"]),
+        tool("trial_evidence", "Page through a completed preflight's paired measurements. "
+             "Use an id from history. Start at offset=0 and concatenate JSON fragments.",
+             dict(trial_id=STR, offset=dict(type="integer", minimum=0)), ["trial_id", "offset"]),
+        tool("inspect_target", "Optionally inspect an FX compute or launch node, without selecting it for review.",
              dict(query=STR), ["query"]),
         tool("experience", "Search verified and negative observations in this device scope. "
              "query='' for all or use validated / negative. Advance with next_offset.",
@@ -59,24 +88,42 @@ def catalog(local, autonomous):
 
 
 def _contract(view):
+    if view.get("task") == "submit_pass":
+        item = _pass_tool()
+        schema = item["inputSchema"]
+        schema["properties"]["kind"]["enum"] = view["kinds"]
+        if not view.get("refinement"):
+            schema["properties"]["strategy"]["enum"] = ["new"]
+        return dict(hint=item["description"], fields=schema["properties"], required=schema["required"])
     item = server.catalog("lead", view)[-1]
-    return dict(hint=item["description"], fields=item["inputSchema"]["properties"])
-
-
-def _author_view(view):
-    kinds = ["schedule"] if view.get("phase") == "draft" else ["schedule", "rewrite"]
-    return dict(view, task="propose", kinds=kinds, combined_submission=True)
+    schema = item["inputSchema"]
+    return dict(hint=item["description"], fields=schema["properties"], required=schema["required"])
 
 
 def _proposal(view, args):
-    fields = _contract(view)["fields"]
-    plan = dict(developer="lead", **{k: args[k] for k in fields if k != "developer"})
-    author = dict(action="propose", **{k: args[k] for k in _contract(_author_view(view))["fields"] if k != "action"})
-    if set(args) != (set(plan) - {"developer"}) | (set(author) - {"action"}):
-        raise ValueError("Use only the fields in observe, including the indicated optional fields")
-    if len(plan["query"]) > 100:
-        raise ValueError("Use one exact FX node name")
-    return server.check_lead(view, plan), server.check_lead(_author_view(view), author)
+    # The source and scope travel together in a single, immutable Lead receipt.
+    author = dict(action="propose", kind=args["kind"], **{k: args[k] for k in profiling.PLAN})
+    server.check_lead(dict(view, task="propose", combined_submission=True), author)
+    scope = dict(anchor=args["anchor"], purpose=args.get("purpose", "improve"), strategy=args.get("strategy", "new"))
+    if author["kind"] not in view["kinds"] or scope["purpose"] not in ("improve", "probe"):
+        raise ValueError("Invalid implementation kind or purpose")
+    if scope["strategy"] not in ("new", "refine") or (scope["strategy"] == "refine" and not view.get("refinement")):
+        raise ValueError("No matching refinement reference")
+    if "strategy_group" in args:
+        if not isinstance(args["strategy_group"], str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,99}", args["strategy_group"]):
+            raise ValueError("Invalid strategy identifier")
+        scope["strategy_group"] = args["strategy_group"]
+    names = args.get("member_names", [])
+    if not isinstance(names, list) or len(names) > 2048 or ("member_names" in args and not names):
+        raise ValueError("Expected a nonempty array of at most 2048 launches")
+    for n in [scope["anchor"], *names]:
+        if not isinstance(n, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]{0,99}", n):
+            raise ValueError("Expected an exact FX name")
+    if names:
+        if len(set(names)) != len(names) or scope["anchor"] not in names:
+            raise ValueError("Declare distinct launches including the anchor")
+        scope["member_names"] = names
+    return dict(author, scope=scope)
 
 
 class Research:
@@ -90,14 +137,87 @@ class Research:
         self.local = controller.spec["device"].get("executor") == "local"
         self.tools = {t["name"]: t for t in catalog(self.local, controller.autonomous)}
         self.condition = threading.Condition()
-        self.pending = self.answer = self.done = self.review = self.implementation = None
+        self.pending = self.answer = self.done = self.review = None
         self.process = self.transport = None
         self.reads = []
         self.profile = None
         self.queries = []
 
-    def source_reads(self):
-        return list(self.reads)
+    def _index(self, status):
+        """Lazily bind a read or a final submission to the current parent."""
+        if status["analysis_id"] == "archive":
+            return None
+        if not status.get("window_sha256") or not status.get("diagnosis"):
+            info = self.loop.call("inspect_communication_windows", {})
+            if not info.get("available"):
+                return None
+            status = dict(status, window_sha256=info["window_sha256"],
+                          diagnosis=status.get("diagnosis") or dict(report_sha256=info["report_sha256"]))
+        return window_index.fetch(self.out, status)
+
+    def diagnose(self, status):
+        # Archive checks do not select the windows shown to the Lead.
+        note = self.loop.ask("lead", task="diagnose", parent=status["analysis_parent"],
+                             min_gain=status["min_gain"], **self.loop.experience(status))
+        self.loop.call("diagnose", dict(context_id=status["context_id"], **note))
+
+    def submission(self, status):
+        """Give the Lead the ledger and tools. Resolve scope only after it submits."""
+        from graph_rsi.memory import refinement
+        phase = status["next_action"]
+        loop = self.loop
+        evidence = dict(phase=phase, parent=status["analysis_parent"], diagnosis=status["diagnosis"],
+                        min_gain=status["min_gain"], remaining=status["attempts_left"],
+                        measured=status["measured"], measured_left=status.get("measured_left"),
+                        history=status["history"], rejected=loop.prior_rejections + loop.refusals,
+                        previous_strategies=[r for r in loop.strategy_runs if r["parent"] == status["analysis_parent"]],
+                        python_api=python_api(), **loop.experience(status))
+        if getattr(self.team, "accuracy", None) and self.team.accuracy.last:
+            evidence["accuracy"] = self.team.accuracy.last
+        if status.get("draft_sha256") and status["analysis_parent"] == status["inherited"]:
+            evidence["archived_draft"] = loop.call("inspect_draft", {})
+        reference = None
+        if status.get("candidate_analysis") and phase == "trial":
+            analyses = status["candidate_analyses"]
+            evidence["candidate_analyses"] = analyses
+            reference = (refinement.select(self.out, status, analyses) if analyses
+                         else None if loop.autonomous else refinement.seed(self.out, status))
+            if reference:
+                evidence["refinement"] = {k: v for k, v in reference.items() if k != "source"}
+                evidence["revision_source"] = reference["source"]
+        kinds = ["schedule"] if phase == "draft" else ["schedule", "rewrite"]
+        author = loop.ask("lead", task="submit_pass", kinds=kinds, **evidence)
+        if author["action"] == "pause":
+            return None
+        scope = author["scope"]
+        current = loop.call("inspect", {})
+        if current["context_id"] != status["context_id"] or current["analysis_id"] != status["analysis_id"]:
+            raise ValueError("Stale parent or submission context")
+        index = self._index(current)
+        anchor = scope["anchor"]
+        if phase == "draft":
+            if scope.get("strategy_group") or scope.get("member_names"):
+                raise ValueError("Group replay needs a measured parent")
+        else:
+            if not index:
+                raise ValueError("Submission requires a bound parent index")
+            selection = {k: scope[k] for k in ("anchor", "strategy_group", "member_names") if k in scope}
+            group = parallel_strategy.bind(index, loop.autonomous, selection)
+            if group:
+                evidence["joint_strategy"] = group
+            elif not loop.autonomous and author["kind"] != "rewrite":
+                raise ValueError("Use a compute rewrite or declare the affected communication launches")
+            evidence["exact_window"] = window_index.neighborhood(index, anchor, any_node=True)
+            if status.get("candidate_analysis"):
+                evidence["overlap_goal"] = dict(parent_profile=status["analysis_id"], min_gain=status["min_gain"])
+        layers = loop.parent_layers(status)
+        if loop.autonomous:
+            evidence["research_history"] = list(self.reads)
+        if scope["strategy"] != "refine":
+            reference = None
+            evidence.pop("revision_source", None)
+        evidence.update(scope=scope, layer_count=len(layers))
+        return dict(evidence=evidence, index=index, author=author, layers=layers, reference=reference)
 
     def observe(self):
         # Let the controller own all state transitions and all device waits.
@@ -111,13 +231,6 @@ class Research:
             task = view.get("task", "accuracy")
             result = dict(state="research", ticket=self.ticket, review=self.review,
                           record=RECORD.get(task, "pass"), contract=_contract(view))
-            if task == "plan":
-                result["contract"] = dict(
-                    target={k: v for k, v in result["contract"]["fields"].items() if k != "developer"},
-                    implementation=_contract(_author_view(view)))
-                fields = result["contract"]["implementation"]["fields"]
-                fields.pop("action")
-                fields["kind"] = dict(type="string", enum=_author_view(view)["kinds"])
             if task in ("candidate", "reflect"):
                 result["trial_id"] = view["trial_id"]
             # Large FX windows or source layers should not truncate the contract or
@@ -134,14 +247,7 @@ class Research:
             return result
 
     def exchange(self, view):
-        """The two legacy plan/source receipts are split from ONE verified review_pass call."""
-        if view.get("task") == "propose":
-            if not self.implementation or self.implementation[0] != view["plan"]:
-                raise RuntimeError("Missing matching Lead submission")
-            _, author = self.implementation
-            self.implementation = None
-            return dict(result=server.check_lead(view, author), tools=["review_pass"],
-                        queries=[dict(tool="hp_source", result=row) for row in self.reads])
+        """Wait for one receipt in the running Lead process, regardless of tool count."""
         if self.process is None:
             self.start()
         with self.condition:
@@ -149,26 +255,21 @@ class Research:
                 self.profile = view.get("profile_id")
                 self.reads.clear()
             self.ticket, self.pending = uuid4().hex, view
-            self.queries, self.implementation, self.answer = [], None, None
+            self.queries, self.answer = [], None
             self.condition.notify_all()
             try:
                 while self.answer is None:
                     if self.process.poll() is not None:
                         raise RuntimeError("持续 Lead 已退出，保留原任务并使用 --resume，详见 sessions/lead/codex.log")
                     self.condition.wait(timeout=seconds_left(1))
-                return dict(result=self.answer, queries=self.queries, tools=[self.submission])
+                return dict(result=self.answer, queries=self.queries, tools=[self.submitted_tool])
             finally:
                 self.pending = None
 
     def _read(self, view, name, args):
         trial = view.get("trial_id")
         if name == "evidence":
-            offset = args["offset"]
-            raw = encode(view[args["key"]])
-            if type(offset) is not int or not 0 <= offset < len(raw):
-                raise ValueError("Invalid evidence offset")
-            return dict(fragment=raw[offset:offset + 10000],
-                        next_offset=offset + 10000 if offset + 10000 < len(raw) else None)
+            return _fragment(view[args["key"]], args["offset"])
         if name == "experience":
             return self.loop.call("inspect_experience", args)
         if name == "prof_files":
@@ -190,28 +291,40 @@ class Research:
             requests = research.query_batch(args["requests"])
             index = None
             if any(q["operation"] == "fx" for q in requests):
-                if not status.get("diagnosis"):
-                    raise ValueError("Use prof_graph before the parent diagnosis")
-                index = window_index.fetch(self.out, status)
+                index = self._index(status)
                 if index is None:
                     raise ValueError("No bound FX index")
             result = dict(requests=requests, pages=research.execute(self.loop.tools, index, requests))
             if any(research.reads([result])):
                 self.reads = [*self.reads, result][-research.MAX_ROUNDS:]
             return result
-        if name == "inspect_target" and view.get("task") in ("diagnose", "plan"):
+        if name == "trial_evidence":
+            key = args["trial_id"]
+            if not status.get("candidate_analysis") or not any(
+                    e["id"] == key and e["stage"] == "preflight" and not e.get("restore")
+                    for e in status["history"]):
+                raise ValueError("Choose a completed candidate from this campaign")
+            return _fragment(self.loop.call("inspect_candidate_evidence", dict(trial_id=key)), args["offset"])
+        if name == "parent_source":
+            return _fragment(self.loop.parent_layers(status), args["offset"])
+        if name == "strategies":
+            index = self._index(status)
+            if not index:
+                raise ValueError("No bound FX index")
+            menu, _ = parallel_strategy.catalog(index, self.loop.autonomous)
+            menu.pop("priority", None)
+            key = args["group"]
+            if key != "":
+                if key not in menu["choices"]:
+                    raise ValueError("Unknown group on this parent")
+                menu = parallel_strategy.bind(index, self.loop.autonomous,
+                                              dict(anchor=menu["choices"][key]["anchor"], strategy_group=key))
+            return _fragment(menu, args["offset"])
+        if name == "inspect_target":
             query = args["query"]
             if not isinstance(query, str) or not 1 <= len(query) <= 100:
                 raise ValueError("Expected exact FX node")
-            graph = self.loop.graph(query=query)
-            if not graph.get("items"):
-                raise ValueError("Missing target")
-            evidence = {}
-            self.loop.developer_evidence(status, evidence, dict(query=query), query, graph)
-            index = window_index.fetch(self.out, status) if status.get("diagnosis") else None
-            if index:
-                evidence["window"] = window_index.neighborhood(index, query, any_node=self.loop.autonomous)
-            return evidence
+            return self.loop.call("inspect_communication_windows", dict(query=query)).get("window") or self.loop.graph(query=query)
         raise ValueError("Unavailable for this capture")
 
     def call(self, name, args):
@@ -240,21 +353,19 @@ class Research:
                 if task == "reflect":
                     from graph_rsi.memory.experience import _check
                     _check(dict(trial_id=view["receipt"]["id"], **answer))
-            elif name == "review_pass" and task == "plan":
-                answer, author = _proposal(view, {k: v for k, v in args.items() if k != "ticket"})
+            elif name == "review_pass" and task == "submit_pass":
+                answer = _proposal(view, args)
                 if self.loop.autonomous:
-                    research.origin(author, self.reads, self.loop.revision)
-                self.implementation = answer, author
+                    research.origin(answer, self.reads, self.loop.revision)
                 self.review = None
-            elif name == "pause" and task == "plan":
-                answer = dict(developer="stop", reason=args["reason"], query="无")
-                for k, v in _contract(view)["fields"].items():
-                    if k not in answer:
-                        answer[k] = v["enum"][0]
-                server.check_lead(view, answer)
+            elif name == "pause" and task == "submit_pass":
+                reason = args["reason"]
+                if not isinstance(reason, str) or not reason.strip() or len(reason) > 600 or not reason.isprintable():
+                    raise ValueError("Expected a short reason for pausing")
+                answer = dict(action="pause", reason=reason)
             else:
                 raise ValueError("Wrong record. Inspect the outstanding contract with observe.")
-            self.pending, self.answer, self.submission = None, answer, name
+            self.pending, self.answer, self.submitted_tool = None, answer, name
             self.condition.notify_all()
             return dict(received=True, instruction="Call observe for the outcome; do not resubmit.")
 

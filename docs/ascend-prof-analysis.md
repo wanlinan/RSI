@@ -12,6 +12,8 @@
 python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pass --trust-python --npu "$NPU_HOST" --container "$CONTAINER" --devices 0,1,2,3,4,5,6,7 --recipe "$RECIPE" --memory runs/npu-only-memory --out runs/new-comparison --max-rounds 30 --measured-trials 10 --patience 31 --direction-limit 31 --profile-memory --profile-candidates
 ```
 
+下表列出实验控制器的内部查询。八卡 Codex [持续主会话](graph-rsi-autonomous.md#主-agent-怎样直接查-prof)可自行选取窗口，用 `prof_view`、`prof_windows`、`prof_candidate`、`prof_compare` 等工具读取对应证据。无需先提交研究计划。
+
 | 环节 | 能回答的问题 | 需要核对的证据 |
 |---|---|---|
 | `inspect_wait_causes()` | 等待短的成员在这次通信前做了什么？ | 同一组相邻调用。各卡本地窗口按计算、其他通信、仅主流等待、未解释时间依次扣除。比较同一对卡，短等待卡减长等待卡。主机提交间隔另看，不能再加进设备时间。`leading_short/long` 追踪这两张卡各自窗口里未被计算覆盖时间最长的前序通信。`family_short/long` 按组和通信类型取时间并集，便于辨别多次短等待的累积。只在成员齐全、时间可核对且最大值唯一时提供这些线索。同一组中的调用都能唯一关联到同一个优化器时才显示家族的 `optimizer_scope`。 |
@@ -142,7 +144,7 @@ python -m graph_rsi.prof_analysis "$PROFILE" --compare "$REFERENCE"
 python -m graph_rsi lead --npu "$NPU_HOST" --container "$NPU_CONTAINER" \
   --devices "$NPU_DEVICES" --recipe "$NPU_RECIPE" --continuous \
   --memory runs/device-memory --profile-run runs/previous --out runs/next \
-  --trust-python --min-gain 0.005 --target-speedup 1.03 --max-trials 4 \
+  --trust-python --min-gain 0.003 --target-speedup 1.03 --max-trials 4 \
   --patience 4 --direction-limit 3 --wait-devices-s 2700 --budget-s 7200
 ```
 

@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from graph_rsi.experiment import source
 from graph_rsi.experiment.records import load, save
+from graph_rsi.experiment.scheduler import DEFAULT_MIN_GAIN
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILL = ROOT / ".agents/skills/graph-rsi"
@@ -32,7 +33,7 @@ def arguments(sub):
     p.add_argument("--analyze-prof", action="store_true", default=None, help="每轮最优版本采集八卡 prof 并要求诊断")
     p.add_argument("--wait-devices-s", type=int, help="每次启动前最多等待已分配的八卡空闲的秒数，计入总预算")
     p.add_argument("--inherit-run", type=Path, help="首次导入同配置、已归档的单轮 NPU 任务")
-    p.add_argument("--min-gain", type=float, help="相对当前最优的最小步时降幅，默认 0.005")
+    p.add_argument("--min-gain", type=float, help=f"持续优化相对当前最优的最小稳态步时降幅，默认 {DEFAULT_MIN_GAIN}")
     p.add_argument("--patience", type=int, help="连续未晋级的候选上限，默认 10")
     p.add_argument("--direction-limit", type=int, help="未晋级的不同优化方向上限，默认 3")
     p.add_argument("--out", type=Path, required=True)

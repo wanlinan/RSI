@@ -149,7 +149,7 @@ def run_pair(args, defaults, out, spec):
                                          seed_pass=None, max_trials=args.max_rounds,
                                          candidate_analysis=bool(getattr(args, "profile_candidates", False))))
     with npu_lead._exclusive(out, ".lead-session.lock"):
-        tools = npu_lead.DeviceTools(out)
+        tools = npu_lead.DeviceTools(out, persistent_lead=team.direct_research)
         if tools.spec != spec:
             raise ValueError("设备任务配置已更改")
         if spec.get("autonomous") and spec["continuous"].get("inherited"):

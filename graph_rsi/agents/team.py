@@ -88,8 +88,9 @@ class Team:
             if self.direct_research and role == "lead" and view.get("mode") == "npu":
                 queries = data.get("queries", []) if self.live is not None else session["backend"].queries
                 data["queries"] = queries
-                if "research_catalog" in view or (self.live and view.get("task") == "propose" and view["autonomous"]):
-                    self.source_reads = [q["result"] for q in queries if q["tool"] == "hp_source"]
+                if "research_catalog" in view or (self.live and view.get("task") == "submit_pass" and view["autonomous"]):
+                    self.source_reads = (list(self.live.reads) if self.live else
+                                         [q["result"] for q in queries if q["tool"] == "hp_source"])
                     view = dict(view, research_history=self.source_reads)
                 # Only tool evidence crosses the session boundary, never private conversation history.
                 for query in queries:

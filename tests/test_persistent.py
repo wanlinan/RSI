@@ -14,10 +14,10 @@ from graph_rsi.experiment.source import sha
 
 if __package__:
     from . import test_candidate_review as candidate, test_multi_device as device
-    from . import test_autonomous_provenance as upstream
+    from . import test_autonomous_provenance as upstream, test_lead_scope as scope_tests
 else:
     import test_candidate_review as candidate, test_multi_device as device
-    import test_autonomous_provenance as upstream
+    import test_autonomous_provenance as upstream, test_lead_scope as scope_tests
 
 
 class SessionTest(TestCase):
@@ -27,18 +27,21 @@ class SessionTest(TestCase):
     no_sample = False
     autonomous = False
     pause_before_trial = False
+    wrong_scope = False
 
     def rpc(self, device_id, action, **args):
-        if self.autonomous and action == "window_index":
-            rows = [dict(name=name, position=i, op="call_function", target=name, inputs=[])
-                    for i, name in enumerate(["comm", "mm"])]
-            return dict(available=True, rows=rows, sites=[dict(name="comm", launch=0, advance_compute=0,
-                        delay_compute=0, output_bytes=1, private_prepare=False)])
+        if action == "window_index":
+            index = scope_tests.graph()
+            for site in index["sites"]:
+                site.update(private_prepare=False, extra_window_ops=[])
+            return dict(available=True, **index)
+        if action == "replay":
+            return dict(available=True, valid=True, affected_launches=[7, 1])
         if action == "hp_source":
             return dict(results=[upstream.page(upstream.DECLARATION, upstream.METHOD, upstream.BODY, offset=0)])
         result = candidate.CandidateRoleLoopTest.rpc(self, device_id, action, **args)
-        if self.autonomous and action == "analyze":
-            result["report"]["fx_dependency"]["nodes"] = 2
+        if action == "analyze":
+            result["report"]["fx_dependency"]["nodes"] = 9
         return result
 
     def reply(self, body):
@@ -67,7 +70,7 @@ class SessionTest(TestCase):
         while True:
             obs = self.rpc_tool("observe")
             if obs["state"] != "research":
-                self.assertEqual(obs["state"], "paused" if self.pause_before_trial else "closed")
+                self.assertEqual(obs["state"], "paused" if self.pause_before_trial or self.wrong_scope else "closed")
                 return
             view, kind, ticket = obs["evidence"], obs["record"], obs["ticket"]
             self.receipts.append(kind)
@@ -76,7 +79,16 @@ class SessionTest(TestCase):
                 self.rpc_tool("record", ok=False, ticket=old, record=kind, answer="{}")
             old = ticket
             if kind == "parent":
+                self.assertNotIn("reports", view)
+                self.assertNotIn("graph", view)
                 self.rpc_tool("prof_view", view="communication")
+                self.assertIn("node", self.rpc_tool("inspect_target", query="mm_1"))
+                catalog = json.loads(self.rpc_tool("strategies", group="", offset=0)["fragment"])
+                self.assertNotIn("priority", catalog)
+                self.assertNotIn("untried_priority", catalog)
+                chosen = json.loads(self.rpc_tool("strategies", group="family_1", offset=0)["fragment"])
+                self.assertEqual(chosen["positions"], [1, 4, 7])
+                self.rpc_tool("parent_source", offset=0)
                 answer = device.fixture.NOTES
             elif kind == "pass":
                 if self.pause_before_trial:
@@ -85,15 +97,30 @@ class SessionTest(TestCase):
                     continue
                 if len(self.receipts) == 3:
                     self.assertEqual(obs["review"]["verdict"], "reject")
-                self.rpc_tool("inspect_target", query="mm")
-                args = dict(device.fixture.DRAFT, source=next(sources), kind="schedule", query="mm", reason="检查等待")
+                if self.wrong_scope and len(self.receipts) == 3:
+                    self.assertEqual(obs["review"]["reason"]["reason"], "strategy_coverage_mismatch")
+                    self.rpc_tool("pause", ticket=ticket, reason="检查命中不符")
+                    continue
+                self.assertEqual(view["task"], "submit_pass")
+                self.assertNotIn("query", obs["contract"]["fields"])
+                self.assertNotIn("plan", view)
+                self.assertNotIn("parallel_strategies", view)
+                args = dict(device.fixture.DRAFT, source=next(sources), kind="schedule",
+                            anchor="reduce_scatter_tensor_0",
+                            member_names=["reduce_scatter_tensor_0", "reduce_scatter_tensor_2"])
+                if self.wrong_scope:
+                    self.rpc_tool("review_pass", ok=False, ticket=ticket, **dict(args, member_names=[]))
+                    args["member_names"][1] = "reduce_scatter_tensor_1"
                 if self.autonomous:
-                    args.update(upstream.AUTHOR, purpose="improve")
+                    args.pop("member_names")
+                    args.update(upstream.AUTHOR, purpose="improve", anchor="mm_1")
                     self.rpc_tool("review_pass", ok=False, ticket=ticket, **args)
                     batch = [dict(operation="read", path=upstream.FILE, query="", offset=0, limit=50)]
                     self.rpc_tool("hp_source", requests=json.dumps(batch))
                 if view.get("refinement"):
                     self.assertEqual(view["revision_source"], device.FIRST)
+                    self.rpc_tool("trial_evidence", ok=False, trial_id="../not-a-trial", offset=0)
+                    self.rpc_tool("trial_evidence", trial_id=view["refinement"]["trial_id"], offset=0)
                     self.assertTrue(self.rpc_tool("experience", query="negative", offset=0)["items"])
                     args.update(strategy="refine")
                 self.rpc_tool("review_pass", ticket=ticket, **args)
@@ -144,6 +171,38 @@ class SessionTest(TestCase):
         self.assertEqual((summary["promotions"], summary["measured"]), (1, 2))
         self.assertEqual(summary["best_sha256"], sha(device.SECOND.encode()))
         self.assertEqual([task for task, _ in self.views], ["review"] * 3)
+        for _, view in self.views:
+            self.assertNotIn("plan", view)
+            self.assertEqual(view["joint_strategy"]["positions"], [1, 7])
+        run = next((self.root / "live").glob("api-*/summary.json"))
+        self.assertEqual([r["positions"] for r in load(run)["strategy_runs"]], [[1, 7], [1, 7]])
+        turns = [load(path) for path in (run.parent / "sessions/lead").glob("[0-9]*.json")]
+        self.assertEqual(len({r["session_id"] for r in turns}), 1)
+        self.assertEqual(sum(r["view"]["task"] == "submit_pass" for r in turns), 3)
+        self.assertFalse(any(r["view"]["task"] in ("plan", "propose") for r in turns))
+        state = load(run.parent.parent / "campaign.json")
+        self.assertFalse(any("kernel_hardware" in fields for fields in state["views"].values()))
+
+    def test_wrong_members_after_approval_never_wait_or_spend_a_trial(self):
+        self.receipts, self.wrong_scope, self.reviews = [], True, ["approve"]
+        lead = SimpleNamespace(model="fixture", decide=lambda *a: self.fail("Unexpected one-shot Lead"))
+        reviewer = SimpleNamespace(model="review", request=self.reply)
+        with (patch.object(team, "Codex", side_effect=lambda role, _: lead if role == "lead" else reviewer),
+              patch.object(lead_transport, "start", side_effect=self.launch_client) as start,
+              patch.object(lead_transport, "stop", side_effect=lambda lab: self.thread.join(5)),
+              patch("graph_rsi.controller.Controller.wait_for_slot", side_effect=AssertionError) as wait):
+            try:
+                self.assertEqual(self.launch("coverage", "--backend", "codex", "--profile-candidates",
+                                             "--profile-memory", "--measured-trials", "1"), 2)
+            finally:
+                if self.raised:
+                    raise self.raised
+        start.assert_called_once()
+        wait.assert_not_called()
+        self.assertEqual(len(self.views), 1)
+        self.assertFalse(any(t["stage"] == "preflight" for t in self.starts.values()))
+        report = load(next((self.root / "coverage").glob("api-*/summary.json")))
+        self.assertEqual((report["stop_reason"], report["measured"]), ("lead_paused", 0))
 
     def test_cli_resumes_only_own_thread_and_does_not_forward_credentials(self):
         root = self.root
