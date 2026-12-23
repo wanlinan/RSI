@@ -319,8 +319,18 @@ class Controller:
         self.measured_goal = bool(status.get("measured_left"))
         history = status["history"]
         evidence, index, reference = self.planning_evidence(status)
-        plan = self.ask("lead", task="plan", **evidence)
+        live = getattr(self.team, "live", None)
+        if live:
+            from graph_rsi.tools.graph.review import python_api
+            # One Lead submission contains the target and implementation. Preserve
+            # separate, typed controller receipts for the existing verifier.
+            plan = self.ask("lead", task="plan", **evidence, python_api=python_api(),
+                            revision_source=reference["source"] if reference else None)
+        else:
+            plan = self.ask("lead", task="plan", **evidence)
         if plan["developer"] == "stop":
+            if live:
+                return "lead_paused"
             if self.measured_goal and len(self.refusals) < 4:
                 return self.reject(dict(planner_stop=plan["reason"], action="复查未探索的安全机制"))
             return "planner_stop"
@@ -344,7 +354,9 @@ class Controller:
                     and self.last_proposal["query"] == query and self.refusals):
                 evidence["previous_rejected"] = self.last_proposal["proposal"]
             try:
-                if getattr(self.team, "direct_research", False):
+                if live:
+                    evidence["research_history"] = live.source_reads()
+                elif getattr(self.team, "direct_research", False):
                     evidence["research_catalog"] = research.directory(self)
                 else:
                     evidence["research_history"] = research.investigate(self, "lead", evidence, index)
@@ -384,6 +396,8 @@ class Controller:
         if any(row["sha256"] == chain for row in history):
             return self.reject("本父版上已实测过相同源码", digest)
         review = self.ask("reviewer", **evidence, proposal=author, layer_sha256=digest, chain_sha256=chain)
+        if live:
+            live.review = dict(layer_sha256=digest, **review)
         if review["verdict"] != "approve":
             return self.reject(review["reason"], digest)
         if self.call("inspect", {})["next_action"] == "finish":

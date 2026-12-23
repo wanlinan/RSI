@@ -27,6 +27,7 @@ class Team:
         self.directory = args.out / "sessions"
         self.sessions = {}
         self.direct_research = False
+        self.live = None
         self.source_reads = []
         self.profile_id = None
         self.observations = []
@@ -78,13 +79,16 @@ class Team:
         try:
             with until(self.deadline):
                 seconds_left()
-                data = turn(session["backend"], role, session["instructions"], session["history"], view, log)
+                if self.live is not None and role == "lead":
+                    data = self.live.exchange(view)
+                else:
+                    data = turn(session["backend"], role, session["instructions"], session["history"], view, log)
                 seconds_left()
             session["history"] = [*session["history"][-2:], data["result"]]
             if self.direct_research and role == "lead" and view.get("mode") == "npu":
-                queries = session["backend"].queries
+                queries = data.get("queries", []) if self.live is not None else session["backend"].queries
                 data["queries"] = queries
-                if "research_catalog" in view:
+                if "research_catalog" in view or (self.live and view.get("task") == "propose" and view["autonomous"]):
                     self.source_reads = [q["result"] for q in queries if q["tool"] == "hp_source"]
                     view = dict(view, research_history=self.source_reads)
                 # Only tool evidence crosses the session boundary, never private conversation history.

@@ -129,7 +129,7 @@ flowchart TD
 |入口|已实现的行为|
 |---|---|
 |[角色加载](../graph_rsi/agents/team.py)、[角色协议](../graph_rsi/agents/server.py)|八卡只加载 [lead.md](../graph_rsi/agents/skills/npu/lead.md) 和 [reviewer.md](../graph_rsi/agents/skills/npu/reviewer.md)，按任务给出提交字段。|
-|[只读查询](../graph_rsi/agents/lead_mcp.py)、[Prof 视图](../graph_rsi/agents/lead_prof.py)、[原始 CSV](../graph_rsi/agents/lead_raw.py)|Codex 主 Agent 可查询当前父版的等待原因、上游工作、FX 邻域和已绑定候选的差异。容器内本地执行时还能按回执查询各卡的采样 CSV。|
+|[只读查询](../graph_rsi/agents/persistent.py)、[Prof 视图](../graph_rsi/agents/lead_prof.py)、[原始 CSV](../graph_rsi/agents/lead_raw.py)|Codex 主 Agent 可查询当前父版的等待原因、上游工作、FX 邻域和已绑定候选的差异。容器内本地执行时还能[写 Python](../graph_rsi/agents/prof_python.py)分析各卡采样的 CSV 和时间线。|
 |[目标归属](../graph_rsi/tools/profiler/targets.py)、[机会摘要](../graph_rsi/tools/graph/opportunities.py)|在摘要截断前处理各卡完整通信记录。按阶段与参数族汇总，展示有窗口的目标、被阻塞的大热点和图尾归约准备链。|
 |[设备控制器](../graph_rsi/controller.py)、[窗口索引](../graph_rsi/tools/graph/window_index.py)|有当前父版索引时，主 Agent 指定精确发起节点和试验目的，未能定位时重新选题。历史任务缺少新证据时兼容原有协议。|
 |[调度回放](../graph_rsi/tools/profiler/replay.py)、[受审通信接口](../graph_rsi/legacy/comm_pass.py)|普通通信调度核对发起与等待之间的实际节点集合。梯度归约复用真机计划函数，按完整改动检查锚点，跨卡组序在真机验证。|

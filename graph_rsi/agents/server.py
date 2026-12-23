@@ -62,7 +62,9 @@ def device_catalog(role, view):
         fields = dict(action=_choice(["propose", "stop"]), kind=_choice([*view["kinds"], ""]),
                       **dict.fromkeys(prof_lead.PLAN, STR))
         hint = ("按 python_api 写一层完整幂等的 rewrite(gm)，最多24KiB，纯调度选 schedule。"
-                "direction 匹配 [a-z][a-z0-9_]{1,47}。stop 只写 action 与 observation，其余空串。")
+                "direction 匹配 [a-z][a-z0-9_]{1,47}。")
+        if not view.get("combined_submission"):
+            hint += "stop 只写 action 与 observation，其余空串。"
         if view.get("autonomous"):
             hint += ("查阅 HyperParallel 正文，observation 必须引用实际 read 的 文件名.py:行号。"
                      "可自写或经核实调用上游 Pass，后者选 rewrite 并阅读类定义及 run，引用类定义行。禁止复用 RSI Pass。")
@@ -118,6 +120,14 @@ def catalog(role, view):
         submit += "propose 时 source 为完整 Python 源码，最多 24 KiB。stop 时只填写 action、observation，其余填空串。"
     return [tool("read_" + role, "读取本角色获准查看的本轮证据。", {}),
             tool("submit_" + role, submit, fields, fields)]
+
+
+def check_lead(view, answer):
+    """Use the same submission validator for an in-process Lead tool call."""
+    service = RoleServer("lead")
+    service.dispatch("initialize", {"protocolVersion": VERSION, "_meta": {"graph-rsi/view": view}})
+    service.call(dict(name="read_lead", arguments={}))
+    return service.call(dict(name="submit_lead", arguments=answer))
 
 
 class RoleServer:

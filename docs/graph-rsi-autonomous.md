@@ -25,11 +25,15 @@ flowchart TD
     M -->|预算耗尽| N[归档结果和经验]
 ```
 
-八卡 `api-multi` 只创建 [Lead](../graph_rsi/agents/skills/npu/lead.md) 和 [Reviewer](../graph_rsi/agents/skills/npu/reviewer.md) 两个会话。Lead 从父版诊断一路负责到写 Pass 和复盘。Reviewer 只能批准送测或否决，收到提案、引用、关键观测与当前实验约束，不能继承 Lead 的会话历史。启用精度调查时也由 Lead 完成。
+八卡 `api-multi` 只设 [Lead](../graph_rsi/agents/skills/npu/lead.md) 和 [Reviewer](../graph_rsi/agents/skills/npu/reviewer.md) 两个角色。Lead 从父版诊断一路负责到写 Pass 和复盘。Reviewer 只能批准送测或否决，收到提案、引用、关键观测与当前实验约束，不能继承 Lead 的会话历史。启用精度调查时也由 Lead 完成。
 
 ### 主 Agent 怎样直接查 Prof
 
-每次决策从控制器收到当前证据和提交格式，Codex 可以在返回结果前多次调用 [只读工具](../graph_rsi/agents/lead_mcp.py)。一次决策最多记录 16 次成功查询。只有控制器可以提交训练、判定通过和写入经验。
+一次八卡任务使用一个[持续的 Codex 主会话](../graph_rsi/agents/persistent.py)。拿到初始采样后，主 Agent 用 `observe` 读取当前证据、回执和可提交字段。它可以自己选择看哪些卡、先查源码还是先跑分析，按需用 `evidence` 读取较大字段，用 `experience` 检索同一环境下的成功和失败记录。上图给出一种调查顺序。
+
+主 Agent 用 `record` 保存必要的父版诊断、候选对比和复盘，用一次 `review_pass` 同时送出目标、理由、预测和完整源码。旧格式的 `plan` 和 `propose` 两条记录从这一次提交生成，便于沿用原来的来源核验。Reviewer 在独立会话中核对证据和实现。驳回意见、复验结果和新的采样通过 `observe` 回到原主会话。证据不足时，主 Agent 可在送审前用 `pause` 暂停，任务保留待续状态。
+
+只有控制器能执行实验、验收和写入经验库。审查通过仅允许进入后续检查。原有的图回放、数值、逐卡显存、无采样计时、交替复验及晋级条件继续生效。
 
 | 需要回答的问题 | 工具和范围 |
 |---|---|
@@ -37,7 +41,8 @@ flowchart TD
 | 这些现象对应图上的哪一处 | `prof_graph` 查节点和依赖，`prof_windows` 查通信窗口，`prof_profile` 查算子和核的分页数据。 |
 | 两次采样有什么变化 | `prof_compare` 查相邻父版。候选诊断和复盘可用 `prof_candidate` 和 `prof_pressure` 查绑定候选及逐卡压力。 |
 | 原始记录是否支持判断 | 容器内 `--executor local` 可用 `prof_csv_files` 查看指定 rank 的 CSV 文件与列名，再用 `prof_csv_query` 查询。仅开放本次已记录的父版和已绑定的候选采样，SSH 或归档起步阶段仍可查报告。 |
-| 提案依据的源码是什么 | 自主模式写 Pass 时通过 `hp_source` 查当前训练版本的 HyperParallel 或 FX 图，最多 3 批，每批 6 项。须引用实际读取的源码行。 |
+| 如何临时写统计、对齐或时间线分析 | 容器内用 `prof_files` 列出每个 rank 的文件和大小，用 `prof_python` 执行自写脚本。 |
+| 提案依据的源码是什么 | 自主模式用 `hp_source` 查询训练版本的 HyperParallel 或 FX，每批至多 6 项。用 `read` 读取依据，提交时引用实际文件和行号。核验使用同一父版最近 3 批含有效源码行的查询。 |
 
 例如先查 `sample=parent`、`rank=0`，确认存在 `kernel_details.csv`，再指定该文件，传入以下 `script` 字符串。对其他卡使用相同的条件。每次 CSV 查询最多返回 20 行和 16 KiB。并发核的累计耗时不能直接作为可节省的整步时间。
 
@@ -45,7 +50,24 @@ flowchart TD
 {"group_by":"Type","agg":"sum","field":"Duration(us)","sort":"-value","limit":10}
 ```
 
-原始查询结果和已选源码片段会作为证据发给模型。工具只接受结构化参数，不能执行任意脚本。API 直连后端沿用结构化证据及分轮源码查询。
+### 用 Python 分析原始 Prof
+
+在 Linux 容器内使用 `--executor local`。主 Agent 从 `prof_files` 选择 1 至 32 个已绑定的输入。下面的 `inputs` 选择父版两张卡上的同名文件，`source` 是主 Agent 编写的 Python 源码。输出会回到同一会话，可以继续修改脚本、扩大到八卡或对比候选。
+
+```json
+[{"sample":"parent","rank":0,"file":"kernel_details.csv"},{"sample":"parent","rank":1,"file":"kernel_details.csv"}]
+```
+
+```python
+for rank in (0, 1):
+    durations = [float(r["Duration(us)"]) for r in rows(rank) if "allgather" in r["Type"].lower()]
+    if durations:
+        print(rank, len(durations), statistics.median(durations), max(durations))
+```
+
+`rows(i)`、`events(i)` 和 `stream(i)` 的参数是输入列表从 0 开始的下标。用 `events(i)` 流式读取 `trace_view.json`，用 `json.load(stream(i))` 读取较小的 `communication.json` 或 `communication_matrix.json`。核对导出列名和共同训练步后再解释时间差。
+
+[分析进程](../graph_rsi/agents/prof_worker.py)预加载常用标准库，只接收选定文件的只读描述符。禁止打开其他路径、联网或拉起进程。需要 `libseccomp.so.2`，隔离失败时拒绝运行。每次限 512 MiB 地址空间、45 秒 CPU、60 秒总耗时和 32 KiB 输出。分析结果仅作诊断。SSH 模式可以查询报告，OpenAI API 后端沿用分轮查询。
 
 自主模式不向角色发送 RSI 内置变换菜单、旧方案排序或起步源码。候选分析会回到下一轮，允许根据反证修改本任务已提交的候选。失败层不能直接叠加到已接受的版本。跨任务测量摘要只取匹配训练环境和父版、且能核对原始回执的记录。要从原图开始并隔离所有旧代码，使用全新经验库，省略 `--inherit-run`。要延续本次自主实验，后续任务可复用这份独立库。
 
@@ -87,7 +109,7 @@ python3 -m graph_rsi api-multi --help
 
 按终端提示在自己的浏览器里完成授权。账号或工作区需允许[设备码登录](https://learn.chatgpt.com/docs/auth)，也可使用官方文档中的其他登录方式。`--backend codex` 使用该账户的 CLI 登录状态，无需另设 API Key。登录状态只能说明已配置凭据，模型访问还取决于网络、账号权限和可用额度。
 
-**首次部署建议先发一次真实请求。** 这一步使用少量模型额度，不占用 NPU，走与角色相同的 Codex 调用路径。预期输出 `{'status': 'OK'}`。如果失败，先排查容器网络和登录状态，避免采集完 Prof 才发现模型不可用。
+**首次部署可以先验证模型连通性。** 下面的单次请求会使用少量模型额度，不占用 NPU。预期输出 `{'status': 'OK'}`。它只验证 CLI 登录和模型访问，持续会话和 Prof 工具需要在任务中另行核实。
 
 ```bash
 python3 - <<'PY'
@@ -134,7 +156,7 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
   --max-rounds 6 --measured-trials 3 --budget-s 7200 --wait-devices-s 90
 ```
 
-- `--backend codex` 调用已登录的 Codex CLI。控制器维护两个独立的逻辑会话，每轮带入各自最近三次回答，按决策启动只读临时进程，传入 `--ignore-user-config`。模型按 `GRAPH_RSI_LEAD_MODEL` 或 `GRAPH_RSI_REVIEWER_MODEL`、`--model`、CLI 内置默认值的顺序选择。兼容 Codex CLI 0.162.1，遇到不识别 `--no-subagents` 的参数错误时，改用 `--disable multi_agent` 禁用子 Agent。
+- `--backend codex` 使用已登录的 Codex CLI。主 Agent 在一个会话里跨轮工作，Reviewer 每次独立审查。两者禁用子 Agent，并使用 `--ignore-user-config`。模型按 `GRAPH_RSI_LEAD_MODEL` 或 `GRAPH_RSI_REVIEWER_MODEL`、`--model`、CLI 内置默认值的顺序选择。
 - `--executor local` 在当前容器内直接运行，不需要 SSH、Docker 命令、`--npu` 或 `--container`。若训练在另一台机器上，保留[远端启动方式](graph-rsi-api-multi.md#接入已有的-npu-实验控制器)。
 - `--autonomous-pass` 自动开启候选采样，`--profile-memory` 增加独立采样时的显存跟踪。无采样训练决定验收结果。
 - 本例最多提交 6 个候选，目标是拿到 3 次有效计时，总预算 2 小时。设备忙时按 90 秒的等待窗口检查，时间不足、设备阻塞或连续失败都可能提前停止。控制器需要持续运行，断开交互终端前可由作业管理器或 `tmux` 托管进程。
@@ -148,14 +170,22 @@ python3 -m graph_rsi api-multi --backend codex --executor local \
   --write-pass --trust-python --out "$RUN" --resume
 ```
 
-续跑沿用原截止时间、设备、配方、经验库和自主模式。不要重新传入这些参数。控制器先核对已有回执，若有 `pending` 会查询原任务。不要删除状态文件或重发同一候选。已关闭的任务不会追加新轮次。
+续跑沿用原截止时间、设备、配方、经验库和自主模式。控制器先核对已有回执，若有 `pending` 会查询原任务。保留原用户的 `CODEX_HOME` 和任务内的 `events.jsonl`。存在本任务的会话 ID 时，按该 ID 恢复 Codex 对话。没有可识别的会话 ID 时，主 Agent 从已有实验回执起步。不要删除状态文件或重发同一候选。已关闭的任务不会追加新轮次。
 
 **新任务继承经验**时，重新执行第三步，让 `--out` 指向全新目录，保持 `--memory` 不变。控制器会先测原图，再对匹配的历史最优组合做重测。历史未达标的候选只提供线索。要从原图独立开始，换一个空的 NPU 经验目录。
 
-| 需要保留的目录 | 用途 |
+### Skill 和历史经验存在哪里
+
+[主 Agent](../graph_rsi/agents/skills/npu/lead.md)和 [Reviewer](../graph_rsi/agents/skills/npu/reviewer.md) 的指令文件只在启动时读取，`session.json` 记录其摘要。多轮执行不会改写 Skill。`--memory` 指定可跨任务复用的经验库，默认是 `--out` 同级的 `device-memory` 目录。下面以第三步目录为例。
+
+可选的 `--investigate-accuracy` 另有[精度定位方法库](../graph_rsi/agents/accuracy/library.py)。主 Agent 申请保存后，只有后续修复验证通过、定位脚本重放一致，才会新增独立的 `SKILL.md`、`scripts/score.py` 和 `receipt.json`。默认路径是 `$RUN/api-*/accuracy-skills/`。如需跨任务复用，在每次运行时用 `--accuracy-skills` 指定同一个独立目录。常规 Prof 分析脚本只归档，不自动发布为 Skill。
+
+| 需要保留的目录或文件 | 用途 |
 |---|---|
 | `$RUN` | 包含任务设置、实验回执、每轮诊断、角色记录和汇总。保留同一父目录下的已归档任务，便于跨任务核对同父版的测量摘要。 |
-| `runs/device-memory` | 跨任务使用的经验和最优 Pass 组合。与 CPU 经验库分开，使用可信的真实目录。 |
+| `runs/device-memory/graph-rsi-npu-v1/<scope>.json` | 对应环境下的实验经验，包括触发条件、机制、结论、适用边界和关联回执。主 Agent 可按关键词或 `validated`、`negative` 分页查询。 |
+| `runs/device-memory/graph-rsi-npu-v1/<scope>.best.json` | 已验收的最优 Pass 组合。新任务按环境匹配、核验并重测。 |
+| `$RUN/api-*/sessions/lead/` | `events.jsonl` 记录 CLI 事件，`analysis/` 按序号保存 Python 原文、输入标识和输出。独立审查记录位于同级 `reviewer/`。 |
 | `$DSV41_RECIPE/lead-<任务标识>` | 存放执行代码快照、设备任务、训练日志和原始 Prof。续跑需保留该目录、配方和训练资源。 |
 
 **从旧 SSH 控制器迁移**时，在容器中准备好受信任的旧经验库及所需的归档记录。新建任务时将下面两个参数一起追加到第三步的命令，分别填写原任务 `mission.json` 中的 `device.host` 和 `device.container`。

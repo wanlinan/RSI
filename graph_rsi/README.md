@@ -76,9 +76,9 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 
 ### 模型收到哪些提示
 
-[Team 初始化](agents/team.py)按模式读取对应角色的 Markdown。每个角色拥有独立会话，模型每次看到固定角色指令、自己最近三次已校验的结果、本次允许查看的数据和提交格式。CPU Profiler 在调查中还能看到本轮查询记录。其他角色仅收到控制器明确交接的内容。API 密钥可共用或分开，证据和工具的访问由框架控制。
+[Team 初始化](agents/team.py)按模式读取固定角色指令，为每个角色分配独立的记录目录。一般的单次请求带入该角色最近三次已校验的结果。八卡 Codex 主 Agent 保持同一条会话，独立 Reviewer 只接收审查所需的证据、提案和本角色历史。
 
-[API 后端](agents/client.py)将角色文本放入 `instructions`，通过 `read_<角色>` 读取本轮证据，再用 `submit_<角色>` 提交结构化结果。[Codex 后端](agents/codex_backend.py)每次决策启动临时 CLI 会话，由 Team 保存历史并传入当前角色的指令、证据与提交格式。[离线后端](agents/offline.py)使用确定性的 Python 决策程序，不调用大模型。离线模式能验证工具调用和反馈路径，无法证明模型遵守提示词。
+[API 后端](agents/client.py)通过 `read_<角色>` 读取本轮证据，再用 `submit_<角色>` 提交结构化结果。[Codex 后端](agents/codex_backend.py)对独立审查和 CPU 决策使用临时进程。八卡 Codex 主会话通过[本地 MCP 服务](agents/lead_transport.py)收发回执。[离线后端](agents/offline.py)使用确定性的 Python 决策程序，不调用大模型。
 
 八卡模式只加载两份简短指令。[任务协议](agents/server.py)按当前步骤提供提交字段。模拟和 CPU 继续使用[各自的指令](agents/skills)。
 
@@ -87,7 +87,7 @@ python -m graph_rsi api-multi --backend openai --model gpt-6.3-astra --write-pas
 | [主 Agent（lead）](agents/skills/npu/lead.md) | 查 Prof 和 FX 图，选可验证的假设，核对源码，写一层 Pass，比较候选与父版并复盘 | 诊断、目标节点、候选代码、反证和经验。通信、图和显存由同一主 Agent 综合判断 |
 | [Reviewer](agents/skills/npu/reviewer.md) | 独立核对计划、证据、代码来源、语义、同步与逐卡显存风险 | `reject` 给出理由，`approve` 仅允许继续验证 |
 
-使用 Codex 时，主 Agent 可在一次决策中多次调用[只读查询工具](agents/lead_mcp.py)，查看[采样摘要、等待原因、FX 邻域和候选差异](agents/lead_prof.py)。在 `--executor local` 下有对应采样回执时，还能[按卡查原始 CSV](agents/lead_raw.py)。例如先用 `prof_csv_files` 确认可用文件和列名，再用 `prof_csv_query` 查看慢卡上耗时最长的核。Reviewer 只接收控制器提供的证据和提案，使用独立的会话历史。
+使用 Codex 时，[持续主会话](agents/persistent.py)可以随时查询当前阶段绑定的[采样摘要、等待原因、FX 邻域和候选差异](agents/lead_prof.py)。在 Linux 容器内用 `--executor local`，还可[按卡查原始 CSV](agents/lead_raw.py)，或[直接写 Python](agents/prof_python.py)分析 CSV 和时间线。主 Agent 一次提交目标、假设和实现，审查意见与实测结果回到同一会话。详见[工具与经验存储](../docs/graph-rsi-autonomous.md)。
 
 ### 八卡实验如何循环
 
@@ -116,7 +116,7 @@ flowchart TD
 ```
 
 1. **从实际父版出发。** 初次测原图。有历史最佳组合时先在当前环境重跑。父版没有改变时可以复用它的采样。晋级后重新采集。候选和父版要使用同一配置比较。
-2. **按证据开发。** 新任务加 `--autonomous-pass` 会启用候选采样。主 Agent 可用 [源码查询工具](tools/research.py) 进行最多三轮调查，每轮一至六个只读请求，查看目录、搜索、阅读具体源码或查询 FX。提交时要引用实际读取的文件和行号。可以直接调用经核实的 HyperParallel 上游 Pass，或独立实现 `rewrite(gm)`。直接调用要读到类定义和 `run` 方法体，只允许受限的配置与调用形式。自主模式禁止复制 RSI 示例，历史父版同样受检查。
+2. **按证据开发。** 新任务加 `--autonomous-pass` 会启用候选采样。主 Agent 用[源码查询工具](tools/research.py)按需查看目录、搜索、阅读具体源码或查询 FX。每批一至六个只读请求，Codex 将最近三批有效源码阅读交给核验器。提交时引用实际读取的文件和行号。可以调用经核实的 HyperParallel 上游 Pass，或独立实现 `rewrite(gm)`。直接调用要读到类定义和 `run` 方法体，只允许受限的配置与调用形式。自主模式禁止复制 RSI 示例，历史父版同样受检查。
 3. **分开看解释与裁决。** `--profile-candidates` 对符合条件的候选增加独立采样。主 Agent 可以建议继续修订、换方向、送复验或补证据。实际验收看无采样的训练步时、总耗时、训练数值及逐卡显存。初筛 `keep` 还要经过独立复验，只有 `accepted` 才晋级。
 4. **把失败送回下一轮。** 主 Agent 能看到最近的实验、候选对比、未通过原因和剩余预算。修订时，主 Agent 从同一个父版替换失败层，针对一个关键原因作改动。新的假设可以换节点或机制。达到有效测量次数、总轮数、时间或连续失败上限时，控制器停止继续提出候选。设备阻塞和证据缺失也可能中止实验。
 

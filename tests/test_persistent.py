@@ -1,0 +1,216 @@
+"""One scripted MCP client across two full NPU trials. No CLI, API model, SSH or training."""
+import http.client
+import json
+from types import SimpleNamespace
+from threading import Thread
+from unittest import TestCase
+from unittest.mock import patch
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from graph_rsi.agents import lead_transport, team
+from graph_rsi.experiment.records import load
+from graph_rsi.experiment.source import sha
+
+if __package__:
+    from . import test_candidate_review as candidate, test_multi_device as device
+    from . import test_autonomous_provenance as upstream
+else:
+    import test_candidate_review as candidate, test_multi_device as device
+    import test_autonomous_provenance as upstream
+
+
+class SessionTest(TestCase):
+    setUp = candidate.CandidateRoleLoopTest.setUp
+    launch = candidate.CandidateRoleLoopTest.launch
+    captures = 0
+    no_sample = False
+    autonomous = False
+    pause_before_trial = False
+
+    def rpc(self, device_id, action, **args):
+        if self.autonomous and action == "window_index":
+            rows = [dict(name=name, position=i, op="call_function", target=name, inputs=[])
+                    for i, name in enumerate(["comm", "mm"])]
+            return dict(available=True, rows=rows, sites=[dict(name="comm", launch=0, advance_compute=0,
+                        delay_compute=0, output_bytes=1, private_prepare=False)])
+        if action == "hp_source":
+            return dict(results=[upstream.page(upstream.DECLARATION, upstream.METHOD, upstream.BODY, offset=0)])
+        result = candidate.CandidateRoleLoopTest.rpc(self, device_id, action, **args)
+        if self.autonomous and action == "analyze":
+            result["report"]["fx_dependency"]["nodes"] = 2
+        return result
+
+    def reply(self, body):
+        self.assertTrue(body["tool_choice"]["name"].endswith("reviewer"))
+        return device.MultiDeviceTest.reply(self, body)
+
+    def rpc_tool(self, name, ok=True, **args):
+        conn = http.client.HTTPConnection(self.host, timeout=10)
+        try:
+            req = dict(id=1, jsonrpc="2.0", method="tools/call", params=dict(name=name, arguments=args))
+            conn.request("POST", "/mcp", json.dumps(req), {"Authorization": "Bearer " + self.token})
+            reply = json.loads(conn.getresponse().read())["result"]
+            text = reply["content"][0]["text"]
+            self.assertEqual(reply["isError"], not ok, text[:180])
+            return json.loads(text) if ok else text
+        finally:
+            conn.close()
+
+    def conversation(self):
+        sources = iter((device.THIRD, device.FIRST, device.SECOND))
+        denied = http.client.HTTPConnection(self.host, timeout=5)
+        denied.request("POST", "/mcp")
+        self.assertEqual(denied.getresponse().status, 403)
+        denied.close()
+        old = None
+        while True:
+            obs = self.rpc_tool("observe")
+            if obs["state"] != "research":
+                self.assertEqual(obs["state"], "paused" if self.pause_before_trial else "closed")
+                return
+            view, kind, ticket = obs["evidence"], obs["record"], obs["ticket"]
+            self.receipts.append(kind)
+            self.rpc_tool("trial", ok=False)
+            if old:
+                self.rpc_tool("record", ok=False, ticket=old, record=kind, answer="{}")
+            old = ticket
+            if kind == "parent":
+                self.rpc_tool("prof_view", view="communication")
+                answer = device.fixture.NOTES
+            elif kind == "pass":
+                if self.pause_before_trial:
+                    self.assertEqual(self.receipts, ["parent", "pass"])
+                    self.rpc_tool("pause", ticket=ticket, reason="缺少验证假设的证据")
+                    continue
+                if len(self.receipts) == 3:
+                    self.assertEqual(obs["review"]["verdict"], "reject")
+                self.rpc_tool("inspect_target", query="mm")
+                args = dict(device.fixture.DRAFT, source=next(sources), kind="schedule", query="mm", reason="检查等待")
+                if self.autonomous:
+                    args.update(upstream.AUTHOR, purpose="improve")
+                    self.rpc_tool("review_pass", ok=False, ticket=ticket, **args)
+                    batch = [dict(operation="read", path=upstream.FILE, query="", offset=0, limit=50)]
+                    self.rpc_tool("hp_source", requests=json.dumps(batch))
+                if view.get("refinement"):
+                    self.assertEqual(view["revision_source"], device.FIRST)
+                    self.assertTrue(self.rpc_tool("experience", query="negative", offset=0)["items"])
+                    args.update(strategy="refine")
+                self.rpc_tool("review_pass", ticket=ticket, **args)
+                continue
+            elif kind == "candidate":
+                self.assertEqual(obs["review"]["verdict"], "approve")
+                action = "promote" if view["evidence"]["decision"] == "keep" else "refine"
+                answer = dict(candidate.RESULT, recommendation=action)
+            else:
+                self.assertEqual(kind, "lesson")
+                self.results.pop("preflight", None)
+                answer = dict(trigger="等待", mechanism="改变发起位置", limits="本次测试",
+                              claim="结论为" + view["receipt"]["decision"])
+            self.rpc_tool("record", ticket=ticket, record=kind, answer=json.dumps(answer))
+
+    def launch_client(self, lab, url, token):
+        self.token, self.host = token, urlsplit(url).netloc
+        self.raised = None
+
+        def client():
+            try:
+                self.conversation()
+            except BaseException as exc:
+                self.raised = exc
+
+        self.thread = Thread(target=client, daemon=True)
+        self.thread.start()
+        return SimpleNamespace(poll=lambda: 1 if self.raised else None)
+
+    def test_one_live_lead_reviewer_veto_revision_and_verified_winner(self):
+        self.receipts, self.reviews = [], ["reject", "approve", "approve"]
+        self.results["preflight"] = "discard"
+        lead = SimpleNamespace(model="fixture", decide=lambda *a: self.fail("One-shot Lead called"))
+        reviewer = SimpleNamespace(model="review", request=self.reply)
+        with (patch.object(team, "Codex", side_effect=lambda role, _: lead if role == "lead" else reviewer),
+              patch.object(lead_transport, "start", side_effect=self.launch_client) as start,
+              patch.object(lead_transport, "stop", side_effect=lambda lab: self.thread.join(5))):
+            try:
+                self.assertEqual(self.launch("live", "--backend", "codex", "--profile-candidates",
+                                             "--profile-memory", "--max-rounds", "2"), 0)
+            finally:
+                if self.raised:
+                    raise self.raised
+            start.assert_called_once()
+        self.assertEqual(self.receipts[:8], ["parent", "pass", "pass", "candidate", "lesson",
+                                             "pass", "candidate", "lesson"])
+        summary = load(self.root / "live/summary.json")
+        self.assertEqual((summary["promotions"], summary["measured"]), (1, 2))
+        self.assertEqual(summary["best_sha256"], sha(device.SECOND.encode()))
+        self.assertEqual([task for task, _ in self.views], ["review"] * 3)
+
+    def test_cli_resumes_only_own_thread_and_does_not_forward_credentials(self):
+        root = self.root
+        old = root / "api-old/sessions/lead"
+        new = root / "api-new/sessions/lead"
+        old.mkdir(parents=True)
+        new.mkdir(parents=True)
+        thread_id = str(uuid4())
+        (old / "events.jsonl").write_text(json.dumps(dict(type="thread.started", thread_id=thread_id)))
+        session = dict(backend=SimpleNamespace(executable="codex", model="fixture"), instructions="test", log={})
+        lab = SimpleNamespace(out=root, folder=new, team=SimpleNamespace(sessions={"lead": session}))
+        with patch("subprocess.Popen") as launch, patch.dict("os.environ", OPENAI_API_KEY="hidden"):
+            lead_transport.start(lab, "http://127.0.0.1:1234/mcp", "secret")
+        cmd = launch.call_args.args[0]
+        self.assertEqual(cmd[-3:], ["resume", thread_id, "-"])
+        self.assertNotIn("--ephemeral", cmd)
+        self.assertNotIn("secret", " ".join(cmd))
+        self.assertNotIn("OPENAI_API_KEY", launch.call_args.kwargs["env"])
+
+    def test_autonomous_submission_requires_source_and_binds_review(self):
+        self.receipts, self.autonomous = [], True
+        candidate.npu_transport.deploy.return_value["hp"] = upstream.REVISION
+        lead = SimpleNamespace(model="fixture", decide=lambda *a: self.fail("One-shot Lead called"))
+        reviewer = SimpleNamespace(model="review", request=self.reply)
+        with (patch.object(team, "Codex", side_effect=lambda role, _: lead if role == "lead" else reviewer),
+              patch.object(lead_transport, "start", side_effect=self.launch_client) as start,
+              patch.object(lead_transport, "stop", side_effect=lambda lab: self.thread.join(5))):
+            try:
+                self.assertEqual(self.launch("source", "--backend", "codex", "--autonomous-pass",
+                                             "--profile-memory"), 0)
+            finally:
+                if self.raised:
+                    raise self.raised
+            start.assert_called_once()
+        receipt, = (self.root / "source").glob("authorship-*.json")
+        doc = load(receipt)
+        self.assertEqual(doc["origin"]["mode"], "hyperparallel")
+        self.assertEqual(doc["role"], "lead")
+        records = [load(receipt.parent / row["path"]) for row in doc["files"]]
+        self.assertNotEqual(records[0]["session_id"], records[1]["session_id"])
+        self.assertEqual(records[0]["view"]["research_history"], records[1]["view"]["research_history"])
+
+    def test_pause_before_measured_goal_does_not_close_or_claim_success(self):
+        self.receipts, self.pause_before_trial = [], True
+        lead = SimpleNamespace(model="fixture", decide=lambda *a: self.fail("One-shot Lead called"))
+        with (patch.object(team, "Codex", return_value=lead),
+              patch.object(lead_transport, "start", side_effect=self.launch_client),
+              patch.object(lead_transport, "stop", side_effect=lambda lab: self.thread.join(5))):
+            try:
+                self.assertEqual(self.launch("pause", "--backend", "codex", "--profile-memory",
+                                             "--profile-candidates", "--measured-trials", "1"), 2)
+            finally:
+                if self.raised:
+                    raise self.raised
+        folder = self.root / "pause"
+        report = load(next(folder.glob("api-*/summary.json")))
+        self.assertEqual((report["stop_reason"], report["measured"]), ("lead_paused", 0))
+        self.assertFalse(load(folder / "campaign.json")["closed"])
+
+    def test_disconnect_never_spends_a_ticket_or_starts_a_second_lead(self):
+        lead = SimpleNamespace(model="fixture", decide=lambda *a: self.fail("One-shot Lead called"))
+        with (patch.object(team, "Codex", return_value=lead),
+              patch.object(lead_transport, "start", return_value=SimpleNamespace(poll=lambda: 1)) as start,
+              patch.object(lead_transport, "stop"), self.assertRaisesRegex(RuntimeError, "resume")):
+            self.launch("dropped", "--backend", "codex", "--profile-candidates", "--profile-memory")
+        start.assert_called_once()
+        state = load(self.root / "dropped/campaign.json")
+        self.assertIsNone(state["pending"])
+        self.assertFalse(state["closed"])
+        self.assertFalse(any(t["stage"] == "preflight" for t in self.starts.values()))

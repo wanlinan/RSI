@@ -11,6 +11,15 @@ from tempfile import TemporaryDirectory
 from graph_rsi.agents.client import _unique, encode, seconds_left
 
 
+def cli_env():
+    """Use CLI login, never forward model keys or the training environment."""
+    return {k: v for k, v in os.environ.items()
+            if k.upper() in {"SYSTEMROOT", "WINDIR", "TMP", "TEMP", "TMPDIR", "HOME", "USER", "PATH",
+                             "PATHEXT", "USERNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "COMSPEC",
+                             "LANG", "LC_ALL", "CODEX_HOME", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
+                             "ALL_PROXY", "CODEX_CA_CERTIFICATE", "SSL_CERT_FILE", "SSL_CERT_DIR"}}
+
+
 class Codex:
     def __init__(self, role, model):
         self.executable = shutil.which("codex")
@@ -54,12 +63,7 @@ class Codex:
             allowed = lead_mcp.configure(cmd, folder, self.campaign, view) if direct else []
             if self.model != "codex-default":
                 cmd.extend(["--model", self.model])
-            # Use only the CLI login. Never pass any model keys from the parent process.
-            env = {k: v for k, v in os.environ.items()
-                   if k.upper() in {"SYSTEMROOT", "WINDIR", "TMP", "TEMP", "TMPDIR", "HOME", "USER", "PATH",
-                                    "PATHEXT", "USERNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "COMSPEC",
-                                    "LANG", "LC_ALL", "CODEX_HOME", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
-                                    "ALL_PROXY", "CODEX_CA_CERTIFICATE", "SSL_CERT_FILE", "SSL_CERT_DIR"}}
+            env = cli_env()
 
             def request():
                 return subprocess.run([*cmd, *self._isolation, "-"], input=prompt.encode(), capture_output=True,

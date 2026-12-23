@@ -175,7 +175,12 @@ def run_pair(args, defaults, out, spec):
         team.start()
         log = dict(backend=args.backend, status="interrupted", rejections=[])
         try:
-            status = Controller(team, tools, log, defaults).run()
+            controller = Controller(team, tools, log, defaults)
+            if team.direct_research:
+                from graph_rsi.agents.persistent import run
+                status = run(controller)
+            else:
+                status = controller.run()
             log.update({k: status[k] for k in ("stop_reason", "measured", "promotions", "target_confirmed",
                                                "best_sha256", "next_action", "learning_complete")})
             log["status"] = "closed" if status["learning_complete"] else "paused"

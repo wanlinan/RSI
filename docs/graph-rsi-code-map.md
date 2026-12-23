@@ -27,21 +27,21 @@ flowchart TD
 | 阅读顺序 | 重点看什么 |
 |---|---|
 | 1. [controller.py](../graph_rsi/controller.py) | `run` 分派动作。跟进 `diagnose` 看父版分析，再从 `propose` 进入 `planning_evidence` 和 `developer_evidence`，看主 Agent 在选题和实现阶段获得的证据。审查通过后由 `submit` 回放调度并提交。 |
-| 2. [agents/team.py](../graph_rsi/agents/team.py) | `Team.__init__` 为每个角色加载指令、选择模型后端。`Team.ask` 发出一次请求，保存本角色的输入、结果和用量。 |
-| 3. [tools/research.py](../graph_rsi/tools/research.py) | 自主模式下，Codex 通过 [lead_mcp.py](../graph_rsi/agents/lead_mcp.py) 直接请求 `hp_source`，OpenAI 后端通过 `investigate` 收集图与源码证据。`origin` 判断实现来自哪里，`receipt` 与 `verify` 关联模型原始提交、源码引用、审查结果和实际提交的 Pass 链。 |
+| 2. [agents/team.py](../graph_rsi/agents/team.py) | `Team.ask` 为八卡 Codex 主会话交接回执，从同一次提交生成选题和实现记录。Reviewer 单独请求。 |
+| 3. [tools/research.py](../graph_rsi/tools/research.py) | 自主模式下，Codex 通过 [persistent.py](../graph_rsi/agents/persistent.py) 直接请求 `hp_source`，OpenAI 后端通过 `investigate` 收集图与源码证据。`origin` 判断实现来自哪里，`receipt` 与 `verify` 关联模型原始提交、源码引用、审查结果和实际提交的 Pass 链。 |
 | 4. [experiment/session.py](../graph_rsi/experiment/session.py) 与 [scheduler.py](../graph_rsi/experiment/scheduler.py) | `DeviceTools.call` 校验操作并收取回执。`status` 确定还缺哪个步骤、何时停止。`winner` 和 `promote` 决定谁能成为下一轮父版。 |
 | 5. 回到 [controller.py](../graph_rsi/controller.py) | `diagnose_candidate` 检验候选假设，`reflect` 归档经验。下一轮再看 `planning_evidence`，对照这次结果是否进入新提案。 |
 
 ## 改模型行为，先看哪份指令
 
-八卡 `api-multi` 只保留两个角色，每次 Codex 决策各用一个临时 CLI 会话。[Team](../graph_rsi/agents/team.py) 分开维护历史，[server.py](../graph_rsi/agents/server.py) 按角色和任务限定可提交字段。
+八卡 `api-multi` 只保留两个角色。Codex 主会话通过 [lead_transport.py](../graph_rsi/agents/lead_transport.py) 持续运行，Reviewer 在独立的临时会话中审查。[server.py](../graph_rsi/agents/server.py) 按角色和任务校验提交字段。
 
 | 角色 | 任务与记录 |
 |---|---|
 | [主 Agent（lead）](../graph_rsi/agents/skills/npu/lead.md) | 按 `view.task` 追踪父版诊断 `diagnose`、选题 `plan`、提案 `propose`、候选对比 `candidate` 和经验归档 `reflect`。启用 `--investigate-accuracy` 后，[数值失败调查](../graph_rsi/agents/accuracy)也由主 Agent 处理。 |
 | [Reviewer](../graph_rsi/agents/skills/npu/reviewer.md) | 使用独立会话核对实现、来源和风险，提交 `verdict` 和 `reason`。驳回理由返回主 Agent，批准后仍须实测。 |
 
-Codex 主 Agent 通过 [lead_mcp.py](../graph_rsi/agents/lead_mcp.py) 多次查询当前实验允许读取的证据。[lead_prof.py](../graph_rsi/agents/lead_prof.py) 负责 Prof 视图、FX、通信窗口和已绑定候选的对比。[lead_raw.py](../graph_rsi/agents/lead_raw.py) 在容器内本地执行时按采样回执开放逐卡 CSV 查询。自主提案时还可直接读取训练所用的 HyperParallel 源码。
+Codex 主 Agent 通过 [persistent.py](../graph_rsi/agents/persistent.py) 查询当前实验允许读取的证据。[lead_prof.py](../graph_rsi/agents/lead_prof.py) 负责 Prof 视图、FX、通信窗口和候选对比。[lead_raw.py](../graph_rsi/agents/lead_raw.py) 在容器内按回执开放逐卡采样文件，[prof_python.py](../graph_rsi/agents/prof_python.py) 负责受限脚本执行和分析归档。自主提案时还可直接读取训练所用的 HyperParallel 源码。
 
 ## 一次失败怎样进入下一轮
 
@@ -53,7 +53,7 @@ Codex 主 Agent 通过 [lead_mcp.py](../graph_rsi/agents/lead_mcp.py) 多次查�
 | 第二轮 | 扩大调度范围后，掩盖率继续上升，步时收益却降到 0.359%。 | Planner 转向另一个方向，尝试多组参数预取。 |
 | 第三轮 | 训练变慢，单卡预留峰值最大增幅也超过了限制。 | 不晋级，保留三轮的失败证据。 |
 
-在当前代码里，主 Agent 从 `candidate_analyses` 和 `candidate_deltas` 读取候选与父版的差异。若 `refinement` 允许修订且主 Agent 选择 `refine`，控制器才会在提案时提供 `revision_source`，供主 Agent 在同一父版上改写失败的那一层。
+主 Agent 从 `candidate_analyses` 和 `candidate_deltas` 读取候选与父版的差异。若 `refinement` 允许修订，Codex 主会话可以在送审前读取 `revision_source`，选择 `refine` 后在同一父版上改写失败的那一层。
 
 这条链路说明**失败候选可以影响新提案，但不能替换父版**。[memory/refinement.py](../graph_rsi/memory/refinement.py) 检查是否允许修订。[memory/experience.py](../graph_rsi/memory/experience.py) 保存有回执的正负经验，[memory/best.py](../graph_rsi/memory/best.py) 保存通过复验的版本。跨任务启动时先重测继承版。自主模式的 `research.outcomes` 还会从同级已归档任务中选取环境、父版和回执均匹配的实测摘要。闭环积累的是证据和代码，模型权重保持不变。
 

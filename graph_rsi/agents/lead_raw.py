@@ -75,7 +75,11 @@ def _captures(out, trial_id):
 
 
 def catalog(out, trial_id=None):
-    samples = list(_captures(out, trial_id))
+    return descriptors(list(_captures(out, trial_id)))
+
+
+def descriptors(samples):
+    """Static schemas for a long-lived client. Every call rechecks its active binding."""
     if not samples:
         return []
     target = dict(sample=dict(type="string", enum=samples), rank=dict(type="integer", minimum=0, maximum=7))
@@ -89,7 +93,7 @@ def catalog(out, trial_id=None):
     ]
 
 
-def _files(root, rank):
+def _files(root, rank, *, include_json=False):
     base = _plain(root / "sampling" / "profile" / f"rank_{rank}")
     # Only direct or single-capture ASCEND_PROFILER_OUTPUT, never a recursive search.
     exports = [p for p in (base / "ASCEND_PROFILER_OUTPUT", *base.glob("*/ASCEND_PROFILER_OUTPUT"))
@@ -97,12 +101,13 @@ def _files(root, rank):
     if len(exports) != 1:
         raise ValueError("Missing or ambiguous Ascend export")
     files = {}
-    for path in _plain(exports[0]).glob("*.csv"):
-        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,95}\.csv", path.name):
+    for path in _plain(exports[0]).iterdir():
+        extra = include_json and path.name in ("trace_view.json", "communication.json", "communication_matrix.json")
+        if not extra and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,95}\.csv", path.name):
             continue
         info = path.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or len(files) >= 64:
-            raise ValueError("Expected at most 64 regular unlinked CSV exports")
+            raise ValueError("Expected at most 64 regular unlinked Prof exports")
         files[path.name] = path
     return files
 

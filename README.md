@@ -191,7 +191,7 @@ flowchart TD
 | [Reviewer](graph_rsi/agents/skills/reviewer/SKILL.md) | 提案、图证据、约束，源码模式还可看完整代码和摘要 | `read_reviewer`、`submit_reviewer` 只能批准送测或否决并解释原因 |
 | [Reflection](graph_rsi/agents/skills/reflection/SKILL.md) | 实际改图、数值、内存、初筛及复测记录，或被拒绝的原因 | `read_reflection`、`submit_reflection` 提交经验和下一步建议 |
 
-[编排器](graph_rsi/agents/team.py) 给每个角色独立的会话 ID、Skill、最近三次本角色输出和记录目录。跨角色只传递分配给它的证据。每次执行角色都启动一个新的 [MCP 进程](graph_rsi/agents/server.py)，服务端核对角色、函数、字段、取值和顺序，只允许先读一次再提交一次。角色不能通过 MCP 直接启动训练、修改门槛或判定自己的方案通过。
+[编排器](graph_rsi/agents/team.py) 为每个角色分配独立会话 ID、Skill 和记录目录。CPU 和 API 直连模式按决策调用 [MCP 进程](graph_rsi/agents/server.py)。[八卡 Codex 模式](docs/graph-rsi-autonomous.md)让主 Agent 保持一条持续会话，自行查询证据、写 Python 分析 Prof、提交完整实现。独立 Reviewer 审查后，控制器负责实验、验收和经验继承。
 
 **API Key 管模型访问，MCP 管工具权限。** [API 客户端](graph_rsi/agents/client.py) 支持共享 `OPENAI_MODEL`、`OPENAI_API_KEY`，也可用 `GRAPH_RSI_GRAPH_MODEL`、`GRAPH_RSI_REVIEWER_API_KEY` 等变量为单个角色覆盖设置。独立密钥方便分别管理用量，角色隔离由编排器和服务端执行。用量见 `sessions/<角色>/session.json`。
 
