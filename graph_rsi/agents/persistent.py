@@ -18,8 +18,14 @@ from graph_rsi.tools.instrument import STR, tool
 RECORD = {"diagnose": "parent", "candidate": "candidate", "reflect": "lesson", "accuracy": "accuracy"}
 
 
+DIRECTION = r"^[a-z][a-z0-9_]{1,47}$"
+
+
 def _pass_tool():
     name = dict(type="string", pattern="^[A-Za-z_][A-Za-z_0-9]{0,99}$")
+    fields = dict.fromkeys(profiling.PLAN, STR)
+    fields["direction"] = dict(type="string", pattern=DIRECTION,
+                               description="Stable lowercase ASCII identifier, for example advance_group_2.")
     return tool("review_pass", "When ready, submit a complete rewrite(gm) for independent review. "
                 "The anchor binds the final submission only. Declare all affected communication launches "
                 "in member_names including anchor, or use a named strategy_group. Omit both for one "
@@ -29,7 +35,7 @@ def _pass_tool():
                      strategy=dict(type="string", enum=["new", "refine"]),
                      strategy_group=STR, member_names=dict(type="array", items=name, minItems=1,
                                                             maxItems=2048, uniqueItems=True),
-                     **dict.fromkeys(profiling.PLAN, STR)),
+                     **fields),
                 ["ticket", "anchor", "kind", *profiling.PLAN])
 
 
@@ -104,6 +110,8 @@ def _proposal(view, args):
     # The source and scope travel together in a single, immutable Lead receipt.
     author = dict(action="propose", kind=args["kind"], **{k: args[k] for k in profiling.PLAN})
     server.check_lead(dict(view, task="propose", combined_submission=True), author)
+    if not re.fullmatch(DIRECTION, author["direction"]):
+        raise ValueError("direction must match [a-z][a-z0-9_]{1,47}. Correct it and reuse this ticket and source.")
     scope = dict(anchor=args["anchor"], purpose=args.get("purpose", "improve"), strategy=args.get("strategy", "new"))
     if author["kind"] not in view["kinds"] or scope["purpose"] not in ("improve", "probe"):
         raise ValueError("Invalid implementation kind or purpose")

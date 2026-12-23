@@ -109,6 +109,10 @@ class SessionTest(TestCase):
                             anchor="reduce_scatter_tensor_0",
                             member_names=["reduce_scatter_tensor_0", "reduce_scatter_tensor_2"])
                 if self.wrong_scope:
+                    self.assertEqual(obs["contract"]["fields"]["direction"]["pattern"], "^[a-z][a-z0-9_]{1,47}$")
+                    error = self.rpc_tool("review_pass", ok=False, ticket=ticket, **dict(args, direction="前移聚集"))
+                    self.assertIn("reuse this ticket", error)
+                    self.assertEqual(self.rpc_tool("observe")["ticket"], ticket)
                     self.rpc_tool("review_pass", ok=False, ticket=ticket, **dict(args, member_names=[]))
                     args["member_names"][1] = "reduce_scatter_tensor_1"
                 if self.autonomous:

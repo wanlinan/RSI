@@ -443,12 +443,12 @@ class Controller:
         digest = sha(source.encode())
         if reference and source.strip() == reference["source"].strip():
             return self.reject("需要修改所引用的候选层", digest)
+        if not re.fullmatch("[a-z][a-z0-9_]{1,47}", author["direction"]):
+            return self.reject("direction 需为小写英文开头的 2 至 48 位小写英文、数字或下划线", digest)
         key = (action, status["analysis_parent"], digest)
         if key in self.seen or source in layers:
             return self.reject("不得重复已有层或已驳回的源码", digest)
         self.seen.add(key)
-        if not re.fullmatch("[a-z][a-z0-9_]{1,47}", author["direction"]):
-            return self.reject("direction 需为小写英文开头的 2 至 48 位小写英文、数字或下划线", digest)
         try:
             if group:
                 parallel_strategy.check_source(group, author)
