@@ -19,7 +19,7 @@ else:
 
 class LocalLaunchTest(TestCase):
     def setUp(self):
-        self.f = fixture.MultiDeviceTest()
+        self.f = fixture.TeamFixture()
         self.addCleanup(self.f.doCleanups)
         self.f.setUp()
         platform = patch.object(launch, "sys", SimpleNamespace(platform="linux"))
@@ -78,7 +78,7 @@ class LocalLaunchTest(TestCase):
     def test_invalid_flags_cannot_deploy(self):
         for extra in (["--scope-host", "node"], ["--scope-container", "train"], ["--npu", "node"],
                       ["--container", "train"], ["--scope-host", "/bad", "--scope-container", "train"],
-                      ["--devices", "0,0,2,3,4,5,6,7"], ["--backend", "offline"]):
+                      ["--devices", "0,0,2,3,4,5,6,7"]):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 self.local("fail", *extra)
         with patch.object(launch, "sys", SimpleNamespace(platform="win32")), self.assertRaisesRegex(ValueError, "Linux"):

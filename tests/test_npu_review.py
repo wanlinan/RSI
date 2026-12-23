@@ -1,17 +1,10 @@
 """Offline checks. No candidate is imported or executed."""
-from pathlib import Path
 import unittest
 
 from graph_rsi.tools.graph.review import review
 
 
 class NpuReviewTest(unittest.TestCase):
-    def test_dsv41_examples_are_supported(self):
-        root = Path(__file__).resolve().parents[1] / "examples/hyperinfrarsi/dsv41"
-        for file in ("gather.py", "sinkhorn.py", "spread_zero.py"):
-            with self.subTest(file=file):
-                self.assertIsNone(review((root / file).read_bytes()))
-
     def test_new_operators_and_local_helpers(self):
         self.assertIsNone(review(b'''
 import torch

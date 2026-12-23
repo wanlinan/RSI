@@ -1,15 +1,13 @@
-"""Drive the real continuous MCP tools and persistence with synthetic device replies."""
-import argparse
-import json
+"""Drive the continuous experiment tools and persistence with synthetic device replies."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
 from graph_rsi.backends.npu.verify import WINDOWS
-from graph_rsi.agents import lead
+from graph_rsi.main import parser
 from graph_rsi.memory import best as npu_bank
-from graph_rsi.experiment import session as npu_lead
+from graph_rsi.experiment import session, profiling
 from graph_rsi.backends.npu import transport as npu_transport
 from graph_rsi.experiment.source import sha
 from graph_rsi.experiment.records import load
@@ -22,13 +20,20 @@ SECOND = "def rewrite(gm):\n    gm.graph.eliminate_dead_code()\n"
 THIRD = "def rewrite(gm):\n    gm.recompile()\n"
 
 
-class ContinuousToolsTest(TestCase):
+NOTES = dict(findings="通信 20us，主要是 AllGather。", opportunities="先移动等待，再看计算热点。",
+             risks="旧采样仅有单卡，无法推断卡间偏差。", falsifier="暴露缩短但整步不变。")
+DRAFT = dict(direction="delay_wait", source=SECOND, observation="通信后立即等待",
+             mechanism="延迟等待到独立计算后", falsifier="整步没有改善")
+
+
+class DeviceFixture(TestCase):
+    """Stub device measurements, keeping the real parser, session, tools and receipts."""
+    missing = False
+
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.parser = argparse.ArgumentParser()
-        lead.arguments(self.parser.add_subparsers(dest="cmd"))
         self.starts = {}
         self.inspections = []
         self.results = {}
@@ -39,6 +44,18 @@ class ContinuousToolsTest(TestCase):
             self.addCleanup(mocked.stop)
 
     def rpc(self, device, action, **args):
+        if action == "analyze":
+            exposed = 20 if "archive" in args else 15
+            report = {name: dict(available=True, rank=0) for name in profiling.VIEWS}
+            report["rank_imbalance"] = dict(available=False, reason="single_rank")
+            report["communication_path"]["upstream"] = dict(available=True, rows=[{"step": 9}])
+            report["communication"].update(
+                steps=[dict(step=9, exposed_us=exposed, comm_us=20, overlap_us=20 - exposed)],
+                by_op=[dict(step=9, op="allgather", exposed_us=exposed)])
+            report["step_breakdown"].update(steps=[dict(step=9, stage_us=100, exposed_us=exposed)])
+            return dict(metrics={"step_ms": 100.}, report=report)
+        if action == "replay":
+            return dict(available=True, valid=True, measured=False)
         if action == "inspect":
             self.inspections.append(args)
             return {"items": [] if args["query"] == "missing" else [{"op": "mm"}]}
@@ -52,6 +69,8 @@ class ContinuousToolsTest(TestCase):
             self.starts[token] = request
             return {"started": True}
         self.assertEqual(action, "poll")
+        if self.missing:
+            return {"missing": True}
         request = self.starts[token]
         stage = request["stage"]
         decision = self.results.get(stage, {"preflight": "keep", "verify": "accepted"}.get(stage, "ok"))
@@ -74,30 +93,41 @@ class ContinuousToolsTest(TestCase):
         return {"result": dict(decision=decision, metrics=metrics)}
 
     def prepare(self, *extra, name="first"):
-        args = self.parser.parse_args(["lead", "--continuous", "--npu", "test", "--container", "train",
-                                       "--devices", "0,1,2,3,4,5,6,7", "--recipe", "/recipe", "--trust-python",
-                                       "--out", str(self.root / name), *extra])
-        self.out, spec = lead.prepare(args)
+        args = parser().parse_args([
+            "api-multi", "--backend", "openai", "--npu", "test", "--container", "train",
+            "--devices", "0,1,2,3,4,5,6,7", "--recipe", "/recipe", "--trust-python", "--write-pass",
+            "--out", str(self.root / name), *extra,
+        ])
+        self.out, spec = session.prepare(args, args.out)
         self.scope = spec["device"]["scope"]
         self.memory = Path(spec["memory"])
-        self.tools = npu_lead.DeviceTools(self.out)
+        self.tools = session.DeviceTools(self.out)
         return self.call("inspect")
 
-    def call(self, name, **kwargs):
-        if name not in ("inspect", "wait") and "context_id" not in kwargs:
-            kwargs["context_id"] = self.tools.call("inspect", {})["context_id"]
-        result = self.tools.dispatch("tools/call", dict(name=name, arguments=kwargs))
-        text = result["content"][0]["text"]
-        if result["isError"]:
-            raise ValueError(text)
-        return json.loads(text)
+    def call(self, name, **args):
+        schema = next(item["inputSchema"] for item in self.tools.catalog if item["name"] == name)
+        if "context_id" in schema["required"] and "context_id" not in args:
+            args["context_id"] = self.tools.call("inspect", {})["context_id"]
+        return self.tools.call(name, args)
+
+    def read_views(self):
+        self.assertEqual(self.call("inspect")["next_action"], "diagnose")
+        for name in profiling.READ:
+            self.call(name)
+        for view in ("profile", "graph"):
+            self.call("inspect", view=view)
+        return self.call("inspect")["views_due"]
+
+    def diagnose(self):
+        if "compare" in self.read_views():
+            self.call("compare_profiles")
+        return self.call("diagnose", **NOTES)
 
     def ready(self, *args):
         self.prepare(*args)
         self.assertEqual(self.call("baseline")["next_action"], "profile")
-        self.assertEqual(self.call("profile")["next_action"], "inspect_graph")
-        self.call("inspect", view="graph")
-        self.assertEqual(self.call("inspect")["next_action"], "trial")
+        self.assertEqual(self.call("profile")["next_action"], "diagnose")
+        self.assertEqual(self.diagnose()["next_action"], "trial")
 
     def trial(self, layer, direction="lookup"):
         return self.call("trial", source=layer, direction=direction, mode="new",
@@ -126,8 +156,10 @@ class ContinuousToolsTest(TestCase):
         self.assertEqual(load(self.out / "summary.json"), result)
         return result
 
+
+class ContinuousToolsTest(DeviceFixture):
     def test_milestone_refresh_stack_and_reuse_in_new_task(self):
-        self.ready("--max-trials", "2")
+        self.ready("--max-rounds", "2")
         old_profile = self.call("inspect")["profile_id"]
         first = self.confirm(FIRST)
         self.assertTrue(first["target_confirmed"])
@@ -137,13 +169,16 @@ class ContinuousToolsTest(TestCase):
             self.call("finish", reason="已达标", lessons=[])
         self.assertEqual(self.reflect()["next_action"], "profile")
         with self.assertRaises(ValueError):
-            self.call("inspect", view="graph")
+            self.trial(SECOND)
+        for view in ("graph", "profile"):
+            with self.subTest(view=view), self.assertRaisesRegex(ValueError, "Capture the incumbent profile first"):
+                self.call("inspect", view=view)
         fresh = self.call("profile")
         self.assertNotEqual(fresh["profile_id"], old_profile)
         self.call("inspect", view="graph", trial_id=old_profile)
         self.call("inspect", view="graph", query="missing")
-        self.assertEqual(self.call("inspect")["next_action"], "inspect_graph")
-        self.call("inspect", view="graph")
+        self.assertIn("graph", self.call("inspect")["views_due"])
+        self.diagnose()
         self.assertEqual(self.inspections[-1]["winner"], sha(FIRST.encode()))
         with self.assertRaises(ValueError):
             self.trial(FIRST)
@@ -159,7 +194,7 @@ class ContinuousToolsTest(TestCase):
         self.assertEqual(self.call("profile")["stop_reason"], "trials")
         done = self.finish("trials")
         self.assertEqual(len(done["lessons"]), 2)
-        fresh_task = self.prepare("--max-trials", "1", name="restart")
+        fresh_task = self.prepare("--max-rounds", "1", name="restart")
         self.assertEqual(fresh_task["lessons"], done["lessons"])
         self.assertEqual(fresh_task["history"], [])
         self.assertEqual(fresh_task["inherited"], second["best_sha256"])
@@ -169,7 +204,7 @@ class ContinuousToolsTest(TestCase):
         self.assertEqual(restored["attempts_left"], 1)
         self.assertTrue(restored["history"][-1]["restore"])
         self.assertEqual(self.call("profile")["history"][-1]["stage"], "profile-pass")
-        self.call("inspect", view="graph")
+        self.diagnose()
         self.results["preflight"] = "discard"
         loss = self.trial(THIRD)
         self.assertTrue(loss["history"][-1]["rolled_back"])
@@ -198,7 +233,7 @@ class ContinuousToolsTest(TestCase):
         self.assertEqual(npu_bank.load_best(self.memory, self.scope)["chain"], [SECOND])
         self.reflect()
         self.call("profile")
-        self.call("inspect", view="graph")
+        self.diagnose()
         self.results["preflight"] = "failed"
         for layer in (FIRST, THIRD):
             failed = self.trial(layer)
@@ -275,7 +310,7 @@ class ContinuousToolsTest(TestCase):
         self.finish("blocked")
 
     def test_failed_restore_does_not_replace_persistent_best(self):
-        self.ready("--max-trials", "1")
+        self.ready("--max-rounds", "1")
         self.confirm(FIRST)
         self.reflect()
         self.call("profile")
@@ -297,16 +332,15 @@ class ContinuousToolsTest(TestCase):
                 patch("time.monotonic", side_effect=[0, 110]):
             pending = self.call("confirm", trial_id=trial["confirm_id"])
         self.assertEqual(pending["next_action"], "wait")
-        args = self.parser.parse_args(["lead", "--resume", "--trust-python", "--out", str(self.out)])
-        self.tools = npu_lead.DeviceTools(lead.prepare(args)[0])
+        self.tools = session.DeviceTools(self.out)
         self.assertEqual(self.call("wait")["next_action"], "reflect")
         self.assertEqual([v["stage"] for v in self.starts.values()].count("verify"), 1)
         self.reflect()
         self.assertEqual(self.call("inspect")["promotions"], 1)
 
     def test_invalid_options_before_deployment(self):
-        for flag, value in (("--min-gain", "nan"), ("--patience", "0"), ("--max-trials", "101"),
-                            ("--direction-limit", "0"), ("--seed-pass", "seed.py")):
+        for flag, value in (("--min-gain", "nan"), ("--patience", "0"), ("--max-rounds", "101"),
+                            ("--direction-limit", "0"), ("--budget-s", "0")):
             with self.assertRaises(ValueError):
                 self.prepare(flag, value)
         npu_transport.deploy.assert_not_called()
@@ -322,19 +356,24 @@ class ContinuousToolsTest(TestCase):
         self.assertEqual(self.call("wait")["next_action"], "finish")
         self.finish("blocked")
 
-    def test_recover_interrupted_summary_without_second_session(self):
-        self.ready("--max-trials", "1")
-        self.results["preflight"] = "discard"
-        self.trial(FIRST)
-        self.reflect()
-        done = self.finish("trials")
-        path = self.out / "summary.json"
-        path.unlink()
-        args = self.parser.parse_args(["lead", "--trust-python", "--out", str(self.out), "--resume"])
-        with patch("shutil.which", return_value="codex"), patch.object(lead, "_session") as session:
-            self.assertEqual(lead.execute(args), 1)
-            session.assert_not_called()
-        self.assertEqual(load(path)["context_id"], done["context_id"])
+    def test_missing_ticket_after_grace_period_blocks_campaign_without_relaunch(self):
+        self.prepare()
+        self.missing = True
+        with self.assertRaises(ValueError):
+            self.call("baseline")
+        submitted = load(self.out / "campaign.json")["pending"]["submitted"]
+        with patch("time.time", return_value=submitted + 90), self.assertRaises(ValueError):
+            self.call("wait")
+        with patch("time.time", return_value=submitted + 91):
+            result = self.call("wait")
+        self.assertIsNone(result["pending"])
+        self.assertEqual(result["next_action"], "finish")
+        self.assertEqual(result["history"][-1]["decision"], "blocked")
+        self.assertEqual(result["history"][-1]["failure"], "missing_ticket")
+        with self.assertRaises(ValueError):
+            self.call("baseline")
+        self.assertFalse(self.call("finish", reason="提交回执缺失", lessons=[])["target_confirmed"])
+        self.assertEqual(len(self.starts), 1)
 
     def test_corrupt_chain_and_nested_wrapper(self):
         frozen = pack([FIRST, SECOND])

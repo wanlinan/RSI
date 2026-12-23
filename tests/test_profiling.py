@@ -1,12 +1,9 @@
-"""Exercise the profiling MCP through real lead state transitions with no SSH."""
+"""Check profiler evidence, archived drafts and resumption without SSH."""
 from copy import deepcopy
-import json
-from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi.agents import lead
 from graph_rsi.memory import best as npu_bank
-from graph_rsi.experiment import session as npu_lead, profiling as prof_lead
+from graph_rsi.experiment import session, profiling
 from graph_rsi.backends.npu import transport as npu_transport
 from graph_rsi.experiment.source import sha
 from graph_rsi.experiment.records import load, save
@@ -18,50 +15,13 @@ else:
     import test_npu_continuous as fixture
 
 
-NOTES = dict(findings="通信 20us，主要是 AllGather。", opportunities="先移动等待，再看计算热点。",
-             risks="旧采样仅有单卡，无法推断卡间偏差。", falsifier="暴露缩短但整步不变。")
-DRAFT = dict(direction="delay_wait", source=fixture.SECOND, observation="通信后立即等待",
-             mechanism="延迟等待到独立计算后", falsifier="整步没有改善")
-
-
-class ProfileLeadTest(TestCase):
-    # Reuse the mock transport and fixtures without inheriting unrelated tests.
-    setUp = fixture.ContinuousToolsTest.setUp
-    prepare = fixture.ContinuousToolsTest.prepare
-    ready = fixture.ContinuousToolsTest.ready
-    trial = fixture.ContinuousToolsTest.trial
-    confirm = fixture.ContinuousToolsTest.confirm
-    reflect = fixture.ContinuousToolsTest.reflect
-    finish = fixture.ContinuousToolsTest.finish
-
-    def rpc(self, device, action, **args):
-        if action == "analyze":
-            exposed = 20 if "archive" in args else 15
-            report = {name: dict(available=True, rank=0) for name in prof_lead.VIEWS}
-            report["rank_imbalance"] = dict(available=False, reason="single_rank")
-            report["communication_path"]["upstream"] = dict(available=True, rows=[{"step": 9}])
-            report["communication"].update(
-                steps=[dict(step=9, exposed_us=exposed, comm_us=20, overlap_us=20 - exposed)],
-                by_op=[dict(step=9, op="allgather", exposed_us=exposed)])
-            report["step_breakdown"].update(steps=[dict(step=9, stage_us=100, exposed_us=exposed)])
-            return dict(metrics={"step_ms": 100.}, report=report)
-        if action == "replay":
-            return dict(available=True, valid=True, measured=False)
-        return fixture.ContinuousToolsTest.rpc(self, device, action, **args)
-
-    def call(self, name, **args):
-        schema = next(item["inputSchema"] for item in self.tools.catalog if item["name"] == name)
-        if "context_id" in schema["required"] and "context_id" not in args:
-            args["context_id"] = self.tools.call("inspect", {})["context_id"]
-        reply = self.tools.dispatch("tools/call", dict(name=name, arguments=args))
-        text = reply["content"][0]["text"]
-        if reply["isError"]:
-            raise ValueError(text)
-        return json.loads(text)
-
+class ProfileTest(fixture.DeviceFixture):
     def archive(self):
-        self.ready("--max-trials", "1")
-        self.assertFalse(self.tools.prof_tools)
+        self.prepare("--max-rounds", "1")
+        self.call("baseline")
+        self.call("profile")
+        self.read_views()
+        self.call("diagnose", **fixture.NOTES)
         self.confirm(fixture.FIRST)
         self.reflect()
         self.call("profile")
@@ -79,8 +39,8 @@ class ProfileLeadTest(TestCase):
     def read_views(self):
         status = self.call("inspect")
         self.assertEqual(status["next_action"], "diagnose")
-        self.assertTrue({*prof_lead.VIEWS, "graph", "profile"} <= set(status["views_due"]))
-        for method in prof_lead.READ:
+        self.assertTrue({*profiling.VIEWS, "graph", "profile"} <= set(status["views_due"]))
+        for method in profiling.READ:
             result = self.call(method)
             self.assertEqual(result["analysis_id"], status["analysis_id"])
             if method == "inspect_rank_imbalance":
@@ -92,14 +52,14 @@ class ProfileLeadTest(TestCase):
         return self.call("inspect")["views_due"]
 
     def test_archive_draft_resume_recapture_reject_and_rollback(self):
-        old = self.restart("--max-trials", "1", "--wait-devices-s", "90")
+        old = self.restart("--max-rounds", "1", "--wait-devices-s", "90")
         self.assertEqual((old["analysis_id"], old["analysis_parent"]), ("archive", self.parent))
         self.assertEqual(self.call("inspect", view="source")["layers"], [fixture.FIRST])
         self.assertTrue(npu_transport.deploy.call_args.kwargs["defer_idle"])
         with self.assertRaises(ValueError):
             self.call("baseline")
         with self.assertRaises(ValueError):
-            self.call("diagnose", **NOTES)
+            self.call("diagnose", **fixture.NOTES)
         self.assertEqual(self.read_views(), [])
         self.assertEqual(self.inspections[-1]["archive"], self.old_device["run"])
         self.assertEqual(self.inspections[-1]["winner"], self.parent)
@@ -108,20 +68,19 @@ class ProfileLeadTest(TestCase):
         self.assertEqual(self.call("inspect_communication_path")["upstream"]["tool"], "inspect_upstream")
         result = self.call("run_profile_analysis", script='{"path":"communication.by_op","where":{"step":9}}')
         self.assertEqual(result["rows"][0]["exposed_us"], 20)
-        diagnosed = self.call("diagnose", **NOTES)
+        diagnosed = self.call("diagnose", **fixture.NOTES)
         self.assertEqual(diagnosed["next_action"], "draft")
         note = load(self.out / "diagnosis-archive.json")
         self.assertEqual(note["parent"], self.parent)
         self.assertEqual(note["report_sha256"], sha((self.out / "prof-archive.json").read_bytes()))
         with self.assertRaises(ValueError):
-            self.call("draft", context_id=old["context_id"], **DRAFT)
-        drafted = self.call("draft", **DRAFT)
+            self.call("draft", context_id=old["context_id"], **fixture.DRAFT)
+        drafted = self.call("draft", **fixture.DRAFT)
         self.assertEqual(drafted["next_action"], "baseline")
-        self.assertEqual(drafted["draft_sha256"], sha(DRAFT["source"].encode()))
+        self.assertEqual(drafted["draft_sha256"], sha(fixture.DRAFT["source"].encode()))
         self.assertFalse(self.starts)
-        args = self.parser.parse_args(["lead", "--resume", "--trust-python", "--out", str(self.out)])
-        self.tools = npu_lead.DeviceTools(lead.prepare(args)[0])
-        self.assertEqual(self.call("inspect_draft")["source"], DRAFT["source"])
+        self.tools = session.DeviceTools(self.out)
+        self.assertEqual(self.call("inspect_draft")["source"], fixture.DRAFT["source"])
         self.assertEqual(self.call("baseline")["next_action"], "restore")
         self.assertEqual(self.call("restore")["best_sha256"], self.parent)
         fresh = self.call("profile")
@@ -135,7 +94,7 @@ class ProfileLeadTest(TestCase):
         self.assertEqual(self.read_views(), ["compare"])
         self.assertNotIn("archive", self.inspections[-1])
         with self.assertRaises(ValueError):
-            self.call("diagnose", **NOTES)
+            self.call("diagnose", **fixture.NOTES)
         diff = self.call("compare_profiles")
         self.assertEqual((diff["reference_id"], diff["current_id"]), ("archive", fresh["profile_id"]))
         self.assertEqual(diff["communication"]["delta"]["exposed_us"], -5)
@@ -144,12 +103,12 @@ class ProfileLeadTest(TestCase):
             self.assertTrue(self.call("compare_profiles")["available"])
         analyzes = [r for r in npu_transport.rpc.call_args_list if r.args[1] == "analyze"]
         self.assertEqual(len(analyzes), 2)
-        self.assertEqual(self.call("diagnose", **NOTES)["next_action"], "trial")
-        replay = self.call("replay_schedule", source=DRAFT["source"])
+        self.assertEqual(self.call("diagnose", **fixture.NOTES)["next_action"], "trial")
+        replay = self.call("replay_schedule", source=fixture.DRAFT["source"])
         self.assertFalse(replay["replay"]["measured"])
         self.assertNotIn("archive", npu_transport.rpc.call_args.kwargs)
         self.results["verify"] = "rejected"
-        rejected = self.confirm(DRAFT["source"])
+        rejected = self.confirm(fixture.DRAFT["source"])
         self.assertTrue(rejected["history"][-1]["rolled_back"])
         self.assertEqual(rejected["best_sha256"], self.parent)
         challenger = list(self.starts.values())[-2]
@@ -159,17 +118,17 @@ class ProfileLeadTest(TestCase):
         self.assertEqual(npu_bank.load_best(self.memory, self.scope)["chain"], [fixture.FIRST])
 
     def test_fresh_only_then_promote_and_require_full_new_evidence(self):
-        first = self.prepare("--analyze-prof", "--max-trials", "2")
+        first = self.prepare("--max-rounds", "2")
         self.assertEqual(first["next_action"], "baseline")
-        names = {item["name"] for item in self.tools.dispatch("tools/list", {})["tools"]}
-        self.assertTrue({item["name"] for item in prof_lead.catalog()} <= names)
+        names = {item["name"] for item in self.tools.catalog}
+        self.assertTrue({item["name"] for item in profiling.catalog()} <= names)
         with self.assertRaises(ValueError):
             self.call("inspect_communication")
         self.call("baseline")
         profile = self.call("profile")
         self.assertEqual(profile["analysis_parent"], "")
         self.assertEqual(self.read_views(), [])
-        self.assertEqual(self.call("diagnose", **NOTES)["next_action"], "trial")
+        self.assertEqual(self.call("diagnose", **fixture.NOTES)["next_action"], "trial")
         self.confirm(fixture.FIRST)
         self.reflect()
         after = self.call("profile")
@@ -179,16 +138,16 @@ class ProfileLeadTest(TestCase):
         self.assertIn("graph", self.call("inspect")["views_due"])
         self.assertEqual(self.read_views(), ["compare"])
         self.assertEqual(self.call("compare_profiles")["reference_id"], profile["profile_id"])
-        self.assertEqual(self.call("diagnose", **NOTES)["next_action"], "trial")
+        self.assertEqual(self.call("diagnose", **fixture.NOTES)["next_action"], "trial")
 
     def test_replay_absent_invalid_or_unavailable_cannot_authorize_allocation(self):
         self.restart()
         self.read_views()
-        status = self.call("diagnose", **NOTES)
+        status = self.call("diagnose", **fixture.NOTES)
         for result in (dict(available=False, reason="missing_rank_zero_graph"), dict(available=False, valid=True),
                        dict(available=True, valid=False), dict(available=True), {}):
             with self.subTest(result=result), patch.object(npu_transport, "rpc", return_value=result):
-                response = self.call("draft", **DRAFT)
+                response = self.call("draft", **fixture.DRAFT)
                 self.assertEqual(response["next_action"], "draft")
                 self.assertEqual(response["context_id"], status["context_id"])
                 self.assertFalse((self.out / "draft.py").exists())
@@ -201,8 +160,8 @@ class ProfileLeadTest(TestCase):
     def test_busy_queue_can_resume_without_duplicate_launch_or_new_trial(self):
         self.restart("--wait-devices-s", "90")
         self.read_views()
-        self.call("diagnose", **NOTES)
-        self.call("draft", **DRAFT)
+        self.call("diagnose", **fixture.NOTES)
+        self.call("draft", **fixture.DRAFT)
 
         def busy(device, action, **kwargs):
             if action == "poll":
@@ -213,22 +172,12 @@ class ProfileLeadTest(TestCase):
             status = self.call("baseline")
         self.assertEqual(status["next_action"], "wait")
         self.assertEqual(status["progress"]["stage"], "waiting_for_devices")
-        self.tools = npu_lead.DeviceTools(self.out)
+        self.tools = session.DeviceTools(self.out)
         for name in ("baseline", "inspect_communication", "compare_profiles"):
             with self.assertRaises(ValueError):
                 self.call(name)
         self.assertEqual(self.call("wait")["next_action"], "restore")
         self.assertEqual(len(self.starts), 1)
-
-    def test_profile_tools_are_isolated_to_the_requested_mission(self):
-        self.prepare("--analyze-prof")
-        self.assertIn("diagnose", self.tools.prof_tools)
-        self.prepare(name="ordinary")
-        names = [item["name"] for item in self.tools.dispatch("tools/list", {})["tools"]]
-        self.assertFalse({item["name"] for item in prof_lead.catalog()} & set(names))
-        self.assertEqual(self.call("baseline")["next_action"], "profile")
-        self.assertEqual(self.call("profile")["next_action"], "inspect_graph")
-        self.assertFalse(any("profile_all_ranks" in request for request in self.starts.values()))
 
     def test_remote_receipt_cache_and_draft_integrity(self):
         self.restart()
@@ -242,14 +191,14 @@ class ProfileLeadTest(TestCase):
         data = path.read_bytes()
         save(path, {})
         with self.assertRaises(ValueError):
-            self.call("diagnose", **NOTES)
+            self.call("diagnose", **fixture.NOTES)
         path.write_bytes(data)
         with self.assertRaises(ValueError):
-            self.call("diagnose", **dict(NOTES, findings=" "))
-        self.call("diagnose", **NOTES)
+            self.call("diagnose", **dict(fixture.NOTES, findings=" "))
+        self.call("diagnose", **fixture.NOTES)
         with self.assertRaises(ValueError):
-            self.call("draft", **dict(DRAFT, source="import os"))
-        self.call("draft", **DRAFT)
+            self.call("draft", **dict(fixture.DRAFT, source="import os"))
+        self.call("draft", **fixture.DRAFT)
         (self.out / "draft.py").write_text(fixture.THIRD)
         with self.assertRaises(ValueError):
             self.call("inspect_draft")
@@ -259,9 +208,9 @@ class ProfileLeadTest(TestCase):
         self.archive()
         for key in ("scope", "recipe", "identity", "devices", "host", "container"):
             with self.subTest(key=key), self.assertRaises(ValueError):
-                prof_lead.archive(self.previous, dict(self.old_device, **{key: "other"}), self.parent)
+                profiling.archive(self.previous, dict(self.old_device, **{key: "other"}), self.parent)
         with self.assertRaises(ValueError):
-            prof_lead.archive(self.previous, self.old_device, "e" * 64)
+            profiling.archive(self.previous, self.old_device, "e" * 64)
         path = self.previous / "campaign.json"
         state = load(path)
         for change in (dict(closed=False), dict(pending={"stage": "baseline"})):
@@ -277,12 +226,12 @@ class ProfileLeadTest(TestCase):
         self.assertFalse(self.starts)
 
     def test_changed_diagnosis_or_report_cannot_launch_a_trial(self):
-        self.prepare("--analyze-prof")
+        self.prepare()
         self.call("baseline")
         status = self.call("profile")
         key = status["analysis_id"]
         self.read_views()
-        self.call("diagnose", **NOTES)
+        self.call("diagnose", **fixture.NOTES)
         for prefix in ("diagnosis-", "prof-"):
             path = self.out / (prefix + key + ".json")
             original = path.read_bytes()
@@ -293,14 +242,14 @@ class ProfileLeadTest(TestCase):
         self.assertEqual(len(self.starts), 2)
 
     def test_measured_target_skips_failures_and_queries_frozen_preflight(self):
-        self.prepare("--max-trials", "4", "--measured-trials", "1", "--profile-memory")
+        self.prepare("--max-rounds", "4", "--measured-trials", "1", "--profile-memory")
         self.assertEqual(self.call("inspect_experience")["total"], 0)
         self.call("baseline")
         self.call("profile")
         self.assertNotIn("profile_memory", list(self.starts.values())[0])
         self.assertTrue(list(self.starts.values())[1]["profile_memory"])
         self.read_views()
-        self.call("diagnose", **NOTES)
+        self.call("diagnose", **fixture.NOTES)
         self.results["preflight"] = "failed"
         self.assertEqual(self.trial(fixture.FIRST)["measured_left"], 1)
         self.reflect()
@@ -316,22 +265,18 @@ class ProfileLeadTest(TestCase):
         self.finish("measured_trials")
 
     def test_measured_target_still_requires_final_verification(self):
-        self.prepare("--measured-trials", "1", "--max-trials", "2")
+        self.prepare("--measured-trials", "1", "--max-rounds", "2")
         self.call("baseline")
         self.call("profile")
-        self.call("inspect", view="graph")
+        self.read_views()
+        self.call("diagnose", **fixture.NOTES)
         self.assertEqual(self.trial(fixture.FIRST)["next_action"], "confirm")
         self.assertEqual(self.call("inspect")["measured_left"], 0)
 
-    def test_flags_require_continuous_and_valid_wait_budget(self):
-        for flags in (["--profile-run", "old"], ["--analyze-prof"], ["--wait-devices-s", "1"],
-                      ["--measured-trials", "2"], ["--profile-memory"]):
-            args = self.parser.parse_args(["lead", "--npu", "test", "--out", "new", "--trust-python", *flags])
-            with self.assertRaises(ValueError):
-                lead.prepare(args)
+    def test_invalid_wait_and_measurement_budgets(self):
         for count in ("0", "3"):
             with self.assertRaises(ValueError):
-                self.prepare("--measured-trials", count, "--max-trials", "2")
+                self.prepare("--measured-trials", count, "--max-rounds", "2")
         for wait in ("-1", "31"):
             with self.assertRaises(ValueError):
                 self.prepare("--budget-s", "30", "--wait-devices-s", wait)

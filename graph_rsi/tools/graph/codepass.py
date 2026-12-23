@@ -1,4 +1,4 @@
-"""Run trusted Python passes in the isolated precheck worker.
+"""Run trusted Python passes in the isolated NPU preflight worker.
 
 Each source is the exact file content covered by the trial manifest. Execution
 has full Python privileges. Structural checks here complement the worker's
@@ -9,8 +9,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-
-from graph_rsi.tools.graph.pipeline import _training_pass
 
 
 def _digest(value):
@@ -213,7 +211,7 @@ def transform(gm, sources):
     edits = []
     for source in sources:
         import ast
-        from graph_rsi.legacy.comm_pass import request
+        from graph_rsi.tools.graph.comm_pass import request
         from graph_rsi.tools.graph.review import hp_request
         upstream = hp_request(ast.parse(source)) if b"hyper_parallel" in source and b"PassConfig" in source else None
         native = request(ast.parse(source)) if b"optimize_communication" in source else None
@@ -235,22 +233,3 @@ def transform(gm, sources):
         raise ValueError("no_effect")
     return dict(before=before, after=current, hits=[len(edit["changed"]) for edit in edits],
                 edits=edits, graph=rows)
-
-
-class _CodePass:
-    name = "trusted_python_rewrite"
-
-    def __init__(self, sources):
-        self.sources = _sources(sources)
-        self.audit = None
-
-    def run(self, graph_module, pass_config, **kwargs):
-        if self.audit is not None:
-            raise ValueError("Expected one fresh joint graph")
-        self.audit = transform(graph_module, self.sources)
-        return graph_module
-
-
-def code_pass(compiler, sources):
-    """Capture the native joint graph and apply ordered passes before lowering."""
-    return _training_pass(compiler, _CodePass(sources))

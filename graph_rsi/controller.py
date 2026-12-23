@@ -206,9 +206,6 @@ class Controller:
                         target_speedup=status["target_speedup"], measured=status["measured"],
                         min_gain=status["min_gain"], rejected=list(self.refusals[-4:]), phase=action)
         evidence["measured_left"] = status.get("measured_left")
-        accuracy = getattr(self.team, "accuracy", None)
-        if accuracy and accuracy.last:
-            evidence["accuracy"] = accuracy.last
         if status.get("profile_candidates"):
             contrasts = []
             for row in reversed(history):
@@ -397,7 +394,7 @@ class Controller:
             gradient = False
             if not self.autonomous:
                 import ast
-                from graph_rsi.legacy.comm_pass import request
+                from graph_rsi.tools.graph.comm_pass import request
                 native = request(ast.parse(source.removeprefix("\ufeff")))
                 gradient = native and native["mode"] == "grad_ready"
             if evidence.get("overlap_goal"):
@@ -463,21 +460,11 @@ class Controller:
         if status.get("profile_candidates"):
             pair = self.comparison(pressure["trial_id"])
             evidence["profile_comparison"] = _sample({k: v for k, v in pair.items() if k != "rank_zero"})
-        verification = {}
         if event["stage"] == "verify":
             verification = self.call("inspect", dict(view="verification", trial_id=key))
             keys = ("control", "candidate", "memory", "cumulative_memory", "variation", "max_error")
             evidence["windows"] = [_sample({k: row[k] for k in keys if k in row})
                                    for row in verification.get("windows", [])]
-        accuracy = getattr(self.team, "accuracy", None)
-        if accuracy:
-            failure = (self.call("inspect", dict(view="failure", trial_id=key))
-                       if event.get("failure") == "numerical_mismatch" else {})
-            report = accuracy.device(self.team, event, proposal["hypothesis"].get("overlap_anchor"),
-                                     failure, verification)
-            if report:
-                evidence["accuracy"] = report
-                self.log.setdefault("accuracy", {})[key] = report
         for attempt in range(2):
             note = dict(trial_id=key, **self.ask("reflection", **evidence))
             try:

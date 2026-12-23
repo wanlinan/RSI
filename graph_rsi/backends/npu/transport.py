@@ -94,7 +94,7 @@ def wait_idle(spec, wait_s, deadline):
 def rpc(spec, action, **data):
     path = _validate(spec)
     script = (f"cd {path}; source ../env.sh >&2; export ASCEND_RT_VISIBLE_DEVICES={spec['devices']}; "
-              'export PYTHONPATH="$PWD:$PYTHONPATH"; python -B -m graph_rsi.npu_remote')
+              'export PYTHONPATH="$PWD:$PYTHONPATH"; python -B -m graph_rsi.backends.npu.remote')
     payload = json.dumps(dict(action=action, **data), allow_nan=False).encode()
     timeout = 180 if action in ("analyze", "window_index") else 55
     for attempt in range(3):

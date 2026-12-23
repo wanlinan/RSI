@@ -1,8 +1,12 @@
 """Offline checks for deployment scope, shared device checks and task lifecycle."""
 import io
 import json
-from pathlib import Path
+import os
+import subprocess
+import sys
 import tarfile
+from hashlib import sha256
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 import time
 from unittest import TestCase
@@ -10,7 +14,6 @@ from unittest.mock import patch
 
 from graph_rsi.backends.npu.experiment import _remaining
 from graph_rsi.backends.npu import guard as npu_guard, transport as link
-from graph_rsi.experiment.source import sha
 from graph_rsi.experiment.session import _exclusive
 
 
@@ -83,21 +86,6 @@ class NpuConnectionTest(TestCase):
             self.assertNotIn(query, script)
             self.assertEqual(json.loads(payload)["query"], query)
 
-    def test_deploy_excludes_run_history_profile_and_old_passes(self):
-        with patch.object(link, "_ssh") as ssh, patch.object(link, "rpc") as rpc:
-            link.deploy(SPEC)
-            archive = ssh.call_args.args[1]
-            digests = rpc.call_args.kwargs["sources"]
-            with tarfile.open(fileobj=io.BytesIO(archive)) as bundle:
-                for item in bundle:
-                    self.assertTrue(item.name.endswith(".py"))
-                    self.assertTrue(item.name.startswith(("graph_rsi/", "examples/hyperinfrarsi/dsv41/")))
-                    self.assertEqual(sha(bundle.extractfile(item).read()), digests[item.name])
-                    self.assertNotIn("spread_zero", item.name)
-                    self.assertNotIn("gather.py", item.name)
-                    self.assertNotIn("runs/", item.name)
-            self.assertIn("graph_rsi/npu_remote.py", digests)
-
     def test_os_lock_and_absolute_deadline(self):
         with TemporaryDirectory() as tmp:
             with _exclusive(Path(tmp)):
@@ -109,3 +97,60 @@ class NpuConnectionTest(TestCase):
                 for limit in (0, float("nan"), float("inf")):
                     with self.assertRaises(TimeoutError):
                         _remaining(limit, 100)
+
+
+class DeploymentLayoutTest(TestCase):
+    def _run(self, directory, *args, stdin=b""):
+        # Match the isolated working directory on the device. -S also excludes
+        # editable-install .pth files that could mask missing bundled modules.
+        env = {k: v for k, v in os.environ.items() if k.upper() not in {"PYTHONPATH", "HP_ROOT"}}
+        result = subprocess.run([sys.executable, "-B", "-E", "-S", *args], env=env,
+                                cwd=directory, input=stdin, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+        return result.stdout
+
+    def test_deployment_seal_and_module_entry_points(self):
+        with patch.object(link, "_ssh", side_effect=[b"", b"{}"]) as ssh:
+            link.deploy(SPEC, defer_idle=True)
+        bundle, init = ssh.call_args_list
+        self.assertIn("-m graph_rsi.backends.npu.remote", init.args[0])
+        request = json.loads(init.args[1])
+        self.assertEqual(request["action"], "init")
+        expected = request["sources"]
+        repository = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            observed = {}
+            with tarfile.open(fileobj=io.BytesIO(bundle.args[1]), mode="r:gz") as archive:
+                for item in archive:
+                    rel = PurePosixPath(item.name)
+                    self.assertTrue(item.isfile() and rel.parts[0] == "graph_rsi" and rel.suffix == ".py")
+                    self.assertNotIn(item.name, observed)
+                    self.assertNotIn("..", rel.parts)
+                    self.assertNotIn("\\", item.name)
+                    data = archive.extractfile(item).read()
+                    self.assertEqual(data, (repository / rel).read_bytes())
+                    observed[item.name] = sha256(data).hexdigest()
+                    target = folder / rel
+                    target.parent.mkdir(exist_ok=True, parents=True)
+                    target.write_bytes(data)
+            self.assertEqual(observed, expected)
+            for name in ("remote", "job", "worker", "pass_worker", "compare_worker", "experiment", "verify"):
+                self.assertIn(f"graph_rsi/backends/npu/{name}.py", observed)
+            if sys.platform == "win32":
+                # Linux-only import. A read-only poll never locks or starts devices.
+                (folder / "fcntl.py").write_text("", encoding="utf8")
+            seal = self._run(folder, "-c", """
+import json, sys
+from graph_rsi.backends.npu import remote, job, worker, experiment, verify
+from graph_rsi.experiment import judge
+assert "graph_rsi.main" not in sys.modules
+from graph_rsi.backends.npu import pass_worker, compare_worker
+print(json.dumps(remote._seal()))
+""")
+            self.assertEqual(json.loads(seal), expected)
+            poll = json.dumps(dict(action="poll", token="b" * 32)).encode()
+            self.assertEqual(json.loads(self._run(folder, "-m", "graph_rsi.backends.npu.remote", stdin=poll)),
+                             {"missing": True})
+            for name, flag in (("experiment", b"--stage"), ("verify", b"--min-gain")):
+                self.assertIn(flag, self._run(folder, "-m", "graph_rsi.backends.npu." + name, "--help"))

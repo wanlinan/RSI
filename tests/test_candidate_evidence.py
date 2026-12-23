@@ -1,6 +1,5 @@
 """Offline, parent-bound diagnostics from the real profiler archive protocol."""
 import json
-from unittest import TestCase
 from unittest.mock import patch
 
 from graph_rsi.experiment.source import sha
@@ -13,17 +12,9 @@ else:
     import test_candidate_views as fixture
 
 
-class EvidenceTest(TestCase):
-    setUp = fixture.CandidateViewsTest.setUp
-    prepare = fixture.CandidateViewsTest.prepare
-    call = fixture.CandidateViewsTest.call
-    trial = fixture.CandidateViewsTest.trial
-    start = fixture.CandidateViewsTest.start
-    captures = 0
-    no_sample = False
-
+class EvidenceTest(fixture.CandidateFixture):
     def rpc(self, device, action, **args):
-        data = fixture.CandidateViewsTest.rpc(self, device, action, **args)
+        data = super().rpc(device, action, **args)
         if action == "analyze":
             report = data["report"]
             is_candidate = args.get("candidate_profile", False)

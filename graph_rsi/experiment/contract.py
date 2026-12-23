@@ -1,8 +1,9 @@
 """Default experiment limits and the unchanged training configuration."""
 
+# Preserve the serialized training contract of existing measurements. The
+# promotion threshold is always supplied separately by the campaign.
 DEFAULT = dict(world_size=8, tp_size=2, steps=30, warmup=8, atol=1e-5, rtol=1e-4,
-               memory_slack=.03, memory_mib=1024., min_gain=.02, candidates=8,
-               timeout_s=1800, budget_s=14400)
+               memory_slack=.03, memory_mib=1024., min_gain=.02)
 
 
 def baseline():

@@ -16,14 +16,14 @@ def options(args):
     patience = setting(args.patience, 10)
     directions = setting(args.direction_limit, 3)
     minimum = setting(args.min_gain, 0.005)
-    if args.seed_pass or not 0 < minimum < 1 or not 1 <= patience <= 100 or not 1 <= directions <= 100:
-        raise ValueError("持续模式使用经验库或 --inherit-run。增益在 0 和 1 之间，耐心和方向上限为 1 到 100")
+    if not 0 < minimum < 1 or not 1 <= patience <= 100 or not 1 <= directions <= 100:
+        raise ValueError("增益在 0 和 1 之间，耐心和方向上限为 1 到 100")
     return dict(min_gain=minimum, patience=patience, direction_limit=directions)
 
 
-def bootstrap(spec, folder, config):
+def bootstrap(spec, config):
     memory, scope = Path(spec["memory"]), spec["device"]["scope"]
-    best = (npu_bank.import_best(memory, scope, folder) if folder else npu_bank.load_best(memory, scope))
+    best = npu_bank.load_best(memory, scope)
     if best and best["evidence"]["config_sha256"] != spec["device"]["identity"]["resources"][0]:
         raise ValueError("历史最优版本与当前训练配置不匹配")
     config.update(inherited=best["sha256"] if best else "", origin_id=best["trial_id"] if best else None)

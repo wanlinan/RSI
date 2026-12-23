@@ -2,13 +2,15 @@
 import os
 from pathlib import Path
 import shutil
+import signal
+import subprocess
 from tempfile import TemporaryDirectory
 import time
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from graph_rsi.backends.npu import job
+from graph_rsi.backends.npu import ascend, job
 from graph_rsi.experiment.records import load, save
 from graph_rsi.tools.graph.chain import pack
 from graph_rsi.experiment.contract import baseline
@@ -206,19 +208,6 @@ class ContinuousJobTest(TestCase):
         self.assertNotIn("candidate_profile", result["metrics"])
         self.assertFalse((self.root / "candidate-profiles").exists())
 
-    def test_backfill_old_memory_veto_is_isolated(self):
-        self.profile_parent()
-        self.peaks[self.child_digest] = 1040
-        self.assertEqual(self.profile_child()["decision"], "discard")
-        opts = dict(diagnostic_replay=True, profile_all_ranks=True, profile_memory=True)
-        data = self.submit("profile-pass", self.child, self.digest, **opts)
-        self.assertEqual(data["decision"], "ok", data)
-        self.assertTrue(data["metrics"]["diagnostic_only"])
-        self.assertEqual(len(data["metrics"]["timed_audit"]), 8)
-        self.assertFalse((self.root / "profiles" / self.child_digest).exists())
-        self.assertEqual(self.submit("verify", self.child, self.digest, **opts)["decision"], "blocked")
-        self.assertEqual(self.submit("profile-pass", self.parent, **opts)["decision"], "blocked")
-
     def test_diagnostic_rejects_single_rank_graph_drift(self):
         self.profile_parent()
         self.profile_drift = True
@@ -285,7 +274,7 @@ class ContinuousJobTest(TestCase):
         self.times[self.digest] = 99.9
         self.restore()
         job.experiment.main.reset_mock()
-        for override in (dict(min_gain=float("nan")), dict(min_gain=0), dict(restore=True),
+        for override in (dict(min_gain=None), dict(min_gain=float("nan")), dict(min_gain=0), dict(restore=True),
                          dict(parent_sha256=".."), dict(parent_sha256=self.child_digest)):
             self.assertEqual(self.submit("preflight", self.child, self.digest, **override)["decision"], "blocked")
         (self.root / "passes" / (self.digest + ".py")).write_bytes(b"changed")
@@ -297,3 +286,12 @@ class ContinuousJobTest(TestCase):
         self.assertEqual(self.submit("preflight", self.child, restore=True)["decision"], "keep")
         self.assertEqual(self.submit("preflight", self.parent, self.child_digest)["metrics"]["reason"],
                          "parent_mismatch")
+
+    def test_timeout_terminates_process_group(self):
+        with patch.object(subprocess, "Popen") as popen, patch.object(os, "killpg", create=True) as kill, \
+             patch.object(signal, "SIGKILL", 9, create=True):
+            popen.return_value.wait.side_effect = [subprocess.TimeoutExpired([], 1), None, None]
+            with self.assertRaisesRegex(RuntimeError, "超时"):
+                ascend._run(["fake"], self.recipe, {}, self.recipe / "timeout.log", 1)
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        self.assertEqual([args.args[1] for args in kill.call_args_list], [signal.SIGTERM, 9])

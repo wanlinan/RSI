@@ -2,11 +2,10 @@
 import json
 import time
 from types import SimpleNamespace
-from unittest import TestCase
 from unittest.mock import patch
 
 from graph_rsi.memory import best as npu_bank
-from graph_rsi.experiment import session as npu_lead, profiling as prof_lead
+from graph_rsi.experiment import session, profiling
 from graph_rsi.backends.npu import transport as npu_transport
 from graph_rsi.main import cli
 from graph_rsi.experiment.source import sha
@@ -14,19 +13,19 @@ from graph_rsi.experiment.records import load
 from graph_rsi.agents import team as runner
 
 if __package__:
-    from . import test_prof_lead as fixture
+    from . import test_npu_continuous as fixture
 else:
-    import test_prof_lead as fixture
+    import test_npu_continuous as fixture
 
 
-FIRST, SECOND, THIRD = fixture.fixture.FIRST, fixture.fixture.SECOND, fixture.fixture.THIRD
+FIRST, SECOND, THIRD = fixture.FIRST, fixture.SECOND, fixture.THIRD
 FLAGS = ["--npu", "test", "--write-pass", "--trust-python", "--backend", "openai"]
 DEVICE = ["--container", "train", "--recipe", "/recipe", "--devices", "0,1,2,3,4,5,6,7"]
 
 
-class MultiDeviceTest(TestCase):
+class TeamFixture(fixture.DeviceFixture):
     def setUp(self):
-        fixture.ProfileLeadTest.setUp(self)
+        super().setUp()
         self.views, self.proposals, self.reviews = [], [FIRST], []
         self.drop = self.reject_replay = False
         self.clock = time.time()
@@ -44,7 +43,7 @@ class MultiDeviceTest(TestCase):
         if self.reject_replay and action == "replay":
             self.reject_replay = False
             return dict(valid=False, available=True, reason="dependency")
-        result = fixture.ProfileLeadTest.rpc(self, device, action, **args)
+        result = super().rpc(device, action, **args)
         if self.drop and action == "start":
             self.drop = False
             raise RuntimeError("Lost connection")
@@ -60,7 +59,7 @@ class MultiDeviceTest(TestCase):
             self.assertNotIn("host", view)
             self.views.append((role, view))
             if role == "profiler":
-                self.assertTrue(set(prof_lead.VIEWS) <= set(view["reports"]))
+                self.assertTrue(set(profiling.VIEWS) <= set(view["reports"]))
                 args = fixture.NOTES
             elif role == "planner":
                 args = dict(developer="comm", reason="检查等待", query="mm")
@@ -84,6 +83,8 @@ class MultiDeviceTest(TestCase):
     def resume(self, label, *extra):
         return cli(["api-multi", "--out", str(self.root / label), *FLAGS, "--resume", *extra])
 
+
+class MultiDeviceTest(TeamFixture):
     def test_inherit_archive_review_recapture_rollback(self):
         self.assertEqual(self.launch("first"), 0)
         original = load(self.root / "first" / "summary.json")
@@ -146,7 +147,7 @@ class MultiDeviceTest(TestCase):
     def test_expired_receipt_closes_without_further_model_calls(self):
         self.results["preflight"] = "discard"
         clock = SimpleNamespace(time=lambda: self.clock, monotonic=time.monotonic)
-        with patch.object(npu_lead, "time", clock):
+        with patch.object(session, "time", clock):
             self.assertEqual(self.launch("expired"), 1)
         status = load(self.root / "expired" / "summary.json")
         self.assertEqual(status["stop_reason"], "deadline")
@@ -168,12 +169,15 @@ class MultiDeviceTest(TestCase):
         self.assertEqual(npu_transport.rpc.call_args_list[0].args[1], "poll")
         self.assertEqual(sum(job["stage"] == "baseline" for job in self.starts.values()), 1)
         npu_transport.rpc.reset_mock()
+        summary = self.root / "interrupted" / "summary.json"
+        expected = load(summary)
+        summary.unlink()
         self.assertEqual(self.resume("interrupted"), 0)
+        self.assertEqual(load(summary)["context_id"], expected["context_id"])
         npu_transport.rpc.assert_not_called()
 
     def test_reject_unsafe_flags_before_binding(self):
-        for flags in (["--backend", "offline"], ["--inherit-run", "missing"], ["--profile-run", "missing"],
-                      ["--scenario", "noop"], ["--hp", "invalid"], ["--max-rounds", "0"]):
+        for flags in (["--profile-run", "missing"], ["--min-gain", "0"], ["--max-rounds", "0"]):
             with self.subTest(flags=flags), self.assertRaises(ValueError):
                 self.launch("blocked", *flags)
         npu_transport.deploy.assert_not_called()

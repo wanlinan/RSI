@@ -160,7 +160,7 @@ def review(raw: bytes) -> None:
 
     # A native communication layer must be a single literal, audited request.
     # Never grant the native import to arbitrary generated Python.
-    from graph_rsi.legacy.comm_pass import request
+    from graph_rsi.tools.graph.comm_pass import request
     if hp_request(tree) is not None or request(tree) is not None:
         return
 
@@ -303,7 +303,7 @@ def review_authored(raw: bytes) -> None:
         return
     functions = {}
     for node in ast.walk(tree):
-        # Legacy review permits a literal native request. New layers never do.
+        # Autonomous layers must not call the built-in communication pass.
         if isinstance(node, ast.ImportFrom) and node.module not in _FROM:
             _fail(node, "自主候选不能导入现成优化实现")
         if isinstance(node, ast.FunctionDef):

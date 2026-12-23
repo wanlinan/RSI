@@ -44,7 +44,7 @@ def run(folder, devices, payload, timeout, *, smi=False):
             "CONDA_PREFIX", "VIRTUAL_ENV", "PYTHONPATH"}
     env = {k: v for k, v in os.environ.items()
            if k in keep or k.startswith(("ASCEND_", "CANN_", "HCCL_", "NPU_"))}
-    command = "exec npu-smi info" if smi else "exec python -B -m graph_rsi.npu_remote"
+    command = "exec npu-smi info" if smi else "exec python -B -m graph_rsi.backends.npu.remote"
     done = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-c", _SETUP + command, "graph-rsi", devices],
                           cwd=folder, env=env, input=payload, capture_output=True, timeout=timeout, close_fds=True)
     if done.returncode:

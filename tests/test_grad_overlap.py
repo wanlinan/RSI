@@ -11,8 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from graph_rsi.legacy import grad_overlap
-from graph_rsi.legacy.comm_pass import inspect_windows
+from graph_rsi.tools.graph import grad_overlap
+from graph_rsi.tools.graph.comm_pass import inspect_windows
 from graph_rsi.tools.graph.codepass import _graph, transform
 from graph_rsi.tools.graph.review import review
 from graph_rsi.tools.profiler.replay import replay
@@ -73,6 +73,16 @@ def _peers(mismatch=None):
           patch("torch.distributed.get_process_group_ranks", return_value=[0, 2]),
           patch("torch.distributed.all_gather_object", side_effect=exchange) as check):
         yield check
+
+
+class GroupReportTest(unittest.TestCase):
+    def test_disjoint_slices_and_ordered_groups(self):
+        reports = [dict(signature="a", sites=["a", "b"], groups={"a": (n % 2, n % 2 + 2), "b": (0, 1, 2, 3)})
+                   for n in range(4)]
+        grad_overlap._check_reports(reports)
+        reports[1]["sites"] = ["b", "a"]
+        with self.assertRaisesRegex(ValueError, "membership"):
+            grad_overlap._check_reports(reports)
 
 
 @unittest.skipUnless(torch, "requires torch")
@@ -147,14 +157,6 @@ class GradReadyTest(unittest.TestCase):
         check.assert_called_once()
         self.assertEqual(check.call_args.args[1], {"failed": True})
         self.assertEqual(_graph(gm), rows)
-
-    def test_disjoint_slices_and_ordered_groups(self):
-        reports = [dict(signature="a", sites=["a","b"], groups={"a": (n%2,n%2+2), "b": (0,1,2,3)})
-                   for n in range(4)]
-        grad_overlap._check_reports(reports)
-        reports[1]["sites"] = ["b", "a"]
-        with self.assertRaisesRegex(ValueError, "membership"):
-            grad_overlap._check_reports(reports)
 
     def test_moving_first_preparation_does_not_move_its_wait_before_its_launch(self):
         gm = self._model()

@@ -37,7 +37,7 @@ class ProfileRanksTest(TestCase):
         # A JSON subset of YAML keeps this test independent of the remote runtime.
         yaml = SimpleNamespace(safe_load=json.loads, safe_dump=json.dumps)
         for mock in (patch.dict(sys.modules, yaml=yaml), patch.dict(os.environ, HP_ROOT=str(self.hp)),
-                     patch.object(job, "_guard"), patch.object(experiment, "recipe"),
+                     patch.object(Path, "symlink_to"), patch.object(job, "_guard"), patch.object(experiment, "recipe"),
                      patch.object(experiment, "environment", side_effect=lambda hp: {}),
                      patch.object(experiment, "plan", side_effect=lambda root, stage, *_: (root / stage, None)),
                      patch.object(experiment, "_run", side_effect=self.fake_launch)):
@@ -45,7 +45,7 @@ class ProfileRanksTest(TestCase):
             self.addCleanup(mock.stop)
 
     def submit(self, stage, **options):
-        request = dict(stage=stage, timeout=30, deadline=time.time() + 500, config_sha256=job.source.sha(self.raw))
+        request = dict(stage=stage, timeout=30, min_gain=.005, deadline=time.time() + 500, config_sha256=job.source.sha(self.raw))
         if stage not in ("baseline", "profile"):
             request.update(sha256=self.digest)
         if stage == "preflight":
@@ -67,8 +67,9 @@ class ProfileRanksTest(TestCase):
     def test_profile_and_profile_pass_collect_all_ranks(self):
         for stage in ("profile", "profile-pass"):
             result = self.submit(stage, profile_all_ranks=True)
-            self.assertEqual(result, dict(decision="ok", metrics=job.evidence(self.root, stage, "profile")))
-            directory = self.root / stage
+            window = self.root / "profiles" / self.digest if stage == "profile-pass" else self.root
+            self.assertEqual(result, dict(decision="ok", metrics=job.evidence(window, stage, "profile")))
+            directory = window / stage
             config = load(directory / "config.yaml")
             self.assertEqual(config["training"]["max_steps"], 10)
             self.assertEqual(config["profiler"], dict(enable=True, start_step=9, stop_step=10,

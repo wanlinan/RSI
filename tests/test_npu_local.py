@@ -74,7 +74,12 @@ class LocalDeploymentTest(TestCase):
         self.addCleanup(env.stop)
         os.environ.pop("LOCAL_RANK", None)
         (recipe / "python").symlink_to(sys.executable)
-        (recipe / "config.yaml").write_text("{}")
+        for name in ("config.json", "tokenizer.json", "tokenizer_config.json", "data", "engram"):
+            (recipe / name).touch()
+        config = dict(model=dict(config_path=str(recipe), engram_assets_path=str(recipe / "engram")),
+                      dataset=dict(data_path=str(recipe / "data"),
+                                   model_assets=dict(tokenizer=dict(pretrained_model_name_or_path=str(recipe)))))
+        (recipe / "config.yaml").write_text(json.dumps(config))
         # Probe the real Bash boundary. Recipe output, changes of directory and
         # stdin reads must not corrupt the worker's JSON channel.
         (recipe / "env.sh").write_text("""
@@ -84,20 +89,33 @@ echo "loaded test recipe"
 cd ..
 export HP_ROOT="$PWD" PYTHONPATH="$PWD" PATH="$PWD:$PATH"
 """)
-        # Only replace the training installation identity in the child. The
-        # deployed entry point, source seal, polling and ticket handling are real.
+        # Stub the training stack, keeping the real module entry point, resource
+        # digests, source seal and job protocol in the child process.
         (recipe / "sitecustomize.py").write_text("""
+from importlib import metadata
+import json
 import os
-from graph_rsi.backends.npu import remote
-remote._identity = lambda: dict(hp="fixture", devices=os.environ["ASCEND_RT_VISIBLE_DEVICES"],
-                                cwd=os.getcwd(), pid=os.getpid())
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+from graph_rsi.backends.npu import experiment
+
+def environment(hp):
+    Path(__file__).with_name("probe.json").write_text(json.dumps(dict(cwd=os.getcwd(), pid=os.getpid())))
+
+experiment.environment = environment
+experiment.recipe = lambda settings: None
+metadata.version = lambda package: "fixture"
+sys.modules["yaml"] = SimpleNamespace(safe_load=json.loads)
 """)
         self.identity = transport.deploy(self.spec, defer_idle=True)
 
     def test_frozen_deployment_and_read_only_queries(self):
         self.assertEqual(self.identity["devices"], DEVICES)
-        self.assertEqual(self.identity["cwd"], str(self.job))
-        self.assertNotEqual(self.identity["pid"], os.getpid())
+        probe = json.loads((self.job.parent / "probe.json").read_bytes())
+        self.assertEqual(probe["cwd"], str(self.job))
+        self.assertNotEqual(probe["pid"], os.getpid())
+        self.assertEqual(len(self.identity["resources"]), 7)
         self.assertEqual(os.environ["ASCEND_RT_VISIBLE_DEVICES"], "15")
         self.assertEqual(self.job.stat().st_mode & 0o077, 0)
         binding = json.loads((self.job / "binding.json").read_bytes())

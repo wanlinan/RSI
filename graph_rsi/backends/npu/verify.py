@@ -1,6 +1,6 @@
 """Read-only check for two DSV4.1 ABBA windows recorded by compare_worker.
 
-Run python -m graph_rsi.backends.npu.verify --root DIR --pass-py FILE
+Run python -m graph_rsi.backends.npu.verify --root DIR --pass-py FILE --min-gain 0.005
 from the repository root. Exit 0 means accepted, 1 means measured but rejected,
 and 2 means the evidence is missing, inconsistent or outside numerical bounds.
 The Pass is hashed, never executed. Only aggregated diagnostics go to stdout.
@@ -13,16 +13,13 @@ from pathlib import Path
 import re
 from statistics import harmonic_mean, median
 
-from graph_rsi.experiment.contract import DEFAULT
+from graph_rsi.experiment.contract import DEFAULT as CONTRACT, baseline
 from graph_rsi.experiment import source
 from graph_rsi.experiment.judge import MIB, MemoryViolation, evaluate, memory_check
 from graph_rsi.experiment.records import load, variation
-from graph_rsi.experiment.contract import baseline
 
 
 WINDOWS = (("A1", "B1", "B2", "A2"), ("A3", "B3", "B4", "A4"))
-CONTRACT = {key: DEFAULT[key] for key in (
-    "world_size", "tp_size", "steps", "warmup", "atol", "rtol", "memory_slack", "memory_mib", "min_gain")}
 SHA = r"[0-9a-f]{64}"
 
 
@@ -31,14 +28,14 @@ def _require(ok, reason):
         raise ValueError(reason)
 
 
-def _read(directory, digest, reference, fingerprints, *, parent="", min_gain=None, expected=None):
+def _read(directory, digest, reference, *, parent, min_gain, expected):
     _require((directory / "exit.code").read_text().strip() == "0", "unsuccessful training exit")
     config = (directory / "config.sha256").read_text(encoding="utf-8").strip()
     _require(re.fullmatch(f"{SHA} [ *].+", config), "bad configuration digest")
     request = load(directory / "request.json")
     contract, spec = request["contract"], request["spec"]
     _require(request["profile"] is False and spec == baseline(), "profile or compile settings changed")
-    _require(all(contract.get(k) == v and type(contract[k]) in (int, float) for k, v in CONTRACT.items()),
+    _require(contract == CONTRACT and all(type(v) in (int, float) for v in contract.values()),
              "unexpected training contract")
     ranks = []
     size = CONTRACT["world_size"]
@@ -55,19 +52,12 @@ def _read(directory, digest, reference, fingerprints, *, parent="", min_gain=Non
         _require(re.fullmatch(SHA, before) and re.fullmatch(SHA, after)
                  and (before != after) == bool(variant == "B" or parent),
                  f"rank {rank} unexpected graph effect")
-        if expected is not None:
-            _require(audit["parent_sha256"] == parent and audit["min_gain"] == min_gain,
-                     "parent or threshold changed")
-            _require((before, after) == expected[variant][rank], f"rank {rank} preflight graph mismatch")
-        else:
-            _require("parent_sha256" not in audit and "min_gain" not in audit,
-                     "continuous comparison requires an explicit threshold and parent")
-        fingerprints["before"][rank].add(before)
-        if variant == "B":
-            fingerprints["after_b"][rank].add(after)
+        _require(audit["parent_sha256"] == parent and audit["min_gain"] == min_gain,
+                 "parent or threshold changed")
+        _require((before, after) == expected[variant][rank], f"rank {rank} preflight graph mismatch")
         ranks.append(row)
     stats = evaluate(ranks, baseline(), CONTRACT, reference)
-    return config[:64], ranks, stats
+    return config[:64], stats
 
 
 def _errors(records):
@@ -84,7 +74,7 @@ def _group(records):
                 peak_reserved_mib=max(max(row["reserved"]) for row in records) / MIB)
 
 
-def _window(names, stats, gate, noise, original=None):
+def _window(names, stats, gate, noise, original):
     left, first, second, right = names
     controls = [stats[left], stats[right]]
     candidates = [stats[first], stats[second]]
@@ -102,22 +92,20 @@ def _window(names, stats, gate, noise, original=None):
         reasons.append("steady_gain")
     if total_gain <= 0:
         reasons.append("total_gain")
-    cumulative = {}
-    if original is not None:
-        initial = {}
-        for name in names:
-            try:
-                initial[name] = memory_check(stats[name], [original], CONTRACT)
-            except MemoryViolation as exc:
-                initial[name] = exc.metrics
-                reasons.append(f"{name}_cumulative_memory")
-        # Each side of the pair contains two full launches.
-        cumulative = dict(cumulative_memory=initial,
-                          cumulative_gain=1 - b["step_ms"] / original["step_ms"],
-                          cumulative_total_gain=1 - b["total_ms"] / (2 * original["total_ms"]))
-        for key in ("cumulative_gain", "cumulative_total_gain"):
-            if cumulative[key] <= 0:
-                reasons.append(key)
+    initial = {}
+    for name in names:
+        try:
+            initial[name] = memory_check(stats[name], [original], CONTRACT)
+        except MemoryViolation as exc:
+            initial[name] = exc.metrics
+            reasons.append(f"{name}_cumulative_memory")
+    # Each side of the pair contains two full launches.
+    cumulative = dict(cumulative_memory=initial,
+                      cumulative_gain=1 - b["step_ms"] / original["step_ms"],
+                      cumulative_total_gain=1 - b["total_ms"] / (2 * original["total_ms"]))
+    for key in ("cumulative_gain", "cumulative_total_gain"):
+        if cumulative[key] <= 0:
+            reasons.append(key)
     return dict(runs=names, control=a, candidate=b, variation=noise, gain=gain, total_gain=total_gain,
                 throughput_gain=b["tokens_per_s"] / a["tokens_per_s"] - 1,
                 max_error=_errors(controls + candidates), memory=memory,
@@ -151,40 +139,31 @@ def _controls(root, digest, parent, min_gain):
 def verify(root: Path, pass_py: Path, *, parent_sha256="", min_gain=None):
     """Return a shareable summary. No paths, tensor samples or graph text."""
     digest = source.sha(source.read(pass_py))
-    stats, reference, config, original, expected = {}, None, None, None, None
-    if min_gain is not None:
-        try:
-            config, reference, original, expected = _controls(root, digest, parent_sha256, min_gain)
-        except (OSError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError, ValueError):
-            return dict(status="invalid", trial="preflight", error="missing or incompatible continuous controls")
-    elif parent_sha256:
-        return dict(status="invalid", trial="preflight", error="missing continuous threshold")
-    prints = {key: [set() for _ in range(CONTRACT["world_size"])] for key in ("before", "after_b")}
+    stats = {}
+    try:
+        config, reference, original, expected = _controls(root, digest, parent_sha256, min_gain)
+    except (OSError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError, ValueError):
+        return dict(status="invalid", trial="preflight", error="missing or incompatible continuous controls")
     for names in WINDOWS:
         for name in names:
             try:
-                current, ranks, stats[name] = _read(root / name, digest, reference, prints,
-                                                    parent=parent_sha256, min_gain=min_gain, expected=expected)
-                if reference is None:
-                    reference, config = ranks, current
+                current, stats[name] = _read(root / name, digest, reference,
+                                             parent=parent_sha256, min_gain=min_gain, expected=expected)
                 _require(current == config, "configuration changed")
             except (OSError, KeyError, TypeError, AttributeError, ArithmeticError, UnicodeError, json.JSONDecodeError):
                 return dict(status="invalid", trial=name, error="missing or malformed evidence")
             except ValueError as exc:
                 return dict(status="invalid", trial=name, error=str(exc))
     noise = [variation(stats[left]["step_ms"], stats[right]["step_ms"]) for left, _, _, right in WINDOWS]
-    gate = max(CONTRACT["min_gain"] if min_gain is None else min_gain, *noise)
+    gate = max(min_gain, *noise)
     windows = [_window(names, stats, gate, delta, original) for names, delta in zip(WINDOWS, noise)]
-    cumulative = {}
-    if original is not None:
-        cumulative = dict(parent_sha256=parent_sha256, min_gain=min_gain, original=_group([original]),
-                          cumulative_gain=min(w["cumulative_gain"] for w in windows),
-                          cumulative_total_gain=min(w["cumulative_total_gain"] for w in windows))
-    changed = {key: [i for i, values in enumerate(ranks) if len(values) > 1] for key, ranks in prints.items()}
+    cumulative = dict(parent_sha256=parent_sha256, min_gain=min_gain, original=_group([original]),
+                      cumulative_gain=min(w["cumulative_gain"] for w in windows),
+                      cumulative_total_gain=min(w["cumulative_total_gain"] for w in windows))
     return dict(status="accepted" if all(w["accepted"] for w in windows) else "rejected",
                 pass_sha256=digest, config_sha256=config, contract=CONTRACT,
                 gate=gate, gain=min(w["gain"] for w in windows), windows=windows,
-                max_error=_errors(stats.values()), varying_graph_ranks=changed,
+                max_error=_errors(stats.values()),
                 measurements={name: dict(_group([row]), compile_ms=row["compile_ms"], max_error=row["max_error"])
                               for name, row in stats.items()}, **cumulative)
 
@@ -194,7 +173,7 @@ def main(argv=None):
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--pass-py", required=True, type=Path)
     parser.add_argument("--parent-sha256", default="", help="Verified incumbent, empty for original graph")
-    parser.add_argument("--min-gain", type=float, help="Required for continuous comparisons")
+    parser.add_argument("--min-gain", required=True, type=float, help="Threshold used by this campaign")
     args = parser.parse_args(argv)
     try:
         report = verify(args.root, args.pass_py, parent_sha256=args.parent_sha256, min_gain=args.min_gain)

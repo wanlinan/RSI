@@ -1,246 +1,287 @@
-# RSI 递归自我改进｜AI 怎样改进自己的工作方法？
+# HyperParallel Graph RSI
 
-**RSI（Recursive Self-Improvement，递归自我改进）** 的核心是让 AI 改进自己解决问题的方法，再用这套新方法继续改进自身。
+Graph RSI 让多个 Agent 根据昇腾八卡的训练数据，反复改进 HyperParallel 的前向、反向联合 FX 图。当前负载固定为裁剪版 DeepSeek V4.1（DSV4.1）。每轮只在当前最优版本上加一层图改写（Pass），用真实训练检验效果。通过复验的改写成为下一轮的起点，失败原因也会交给下一轮。
 
-比如，编程智能体（Agent）原本改一行代码也要重写整个文件。它给自己的编辑器增加了精确替换功能。下一轮，它就能用这个功能修改自己的代码，继续完善编辑器。**这次改进的成果，成了下一次改进的工具。** [Darwin Gödel Machine 的实验](https://sakana.ai/dgm/)展示了这种做法。
+仓库共 **128 个 Git 跟踪文件**，其中 **71 个 Python 实现文件**（含包入口）、**8 个角色指令文件**、**47 个测试文件**，另有 **README 和 .gitignore 两个根文件**。下方的[逐文件索引](#逐文件索引)列出了用途和调用方式。
 
-本页选取了 **11 个业界与研究项目**，从自动做实验到智能体修改自身代码。读这些案例时，先看**下一轮到底继承了什么**。
-
-**想看代码如何根据实验结果改进？** 跳到 [Graph RSI 多 Agent 实践](#graph-rsi-多-agent-如何改进训练图)，可以直接对比一次梯度校验失败前后生成的两份 Pass 源码。
-
-## 实验跑完了，谁来决定下一步？
-
-以 Agent 做实验为例。两种方式都由人设定目标、约束和预算。让 Agent 自己复盘后，人就省去了每轮读日志、找原因、下达新指令的工作，可以把精力放在制定验收标准、处理异常和审阅最终方案上。
-
-```mermaid
-flowchart TB
-    subgraph rsi["RSI 递归自我改进"]
-        direction TB
-        R0["人设定目标、约束和预算"] --> R1["Agent 提方案，做实验"]
-        R1 --> R2["系统验证结果，记录得失"]
-        R2 --> R3["Agent 总结经验，改进方法"]
-        R3 -->|用新方法再试| R1
-        R3 -->|达标或预算用完| R4["人看报告，决定是否采用"]
-    end
-
-    subgraph manual["人逐轮指导"]
-        direction TB
-        M0["人设定目标、约束和预算"] --> M1["Agent 提方案，做实验"]
-        M1 --> M2["Agent 把实验结果交给人"]
-        M2 --> M3["人分析结果，决定下一步"]
-        M3 -->|人给出新指令| M1
-        M3 -->|决定结束| M4["人看报告，决定是否采用"]
-    end
-
-    classDef human fill:#FFF1D6,stroke:#C27A17,color:#60370A
-    classDef agent fill:#E1F3EB,stroke:#218564,color:#094E3B
-    classDef task fill:#EFF4FD,stroke:#6684AD,color:#203F6B
-    class M0,M3,M4,R0,R4 human
-    class M1,M2,R1,R2 task
-    class R3 agent
-    style manual fill:#FAFBFD,stroke:#B5C1D0,color:#213547
-    style rsi fill:#F3FBF7,stroke:#7DB8A3,color:#114D40
-    linkStyle default stroke:#738399,stroke-width:1.6px
-    linkStyle 3 stroke:#138561,stroke-width:2.5px
-    linkStyle 8 stroke:#AF6A10,stroke-width:2.5px
-```
-
-**自动跑完 100 轮实验，就算 RSI 吗？** 还要看反馈改变了什么。系统试了 100 组参数，找到更快的配置，说明它能自动优化这次任务。要判断它是否也改进了自己，可以看看它怎样发现和纠正自己的错误。
-
-在 [HyperAgents 的一次论文评审实验](https://arxiv.org/html/2603.19461v1#A5.SS3.SSS3)中，智能体建议接收 99% 的论文，判断准确率只有 49%。系统给自己加了一项检查，统计“接收”和“拒绝”各占多少。一旦结果过度偏向一类，就把异常写进下一轮的改进指令。纠偏后，这次实验的准确率升到 63%。**留下来的是一套以后还能用的自查方法。**
-
-有的系统把经验写进分工规则，有的直接修改自己的工具代码，还有的用实验记录训练模型。文字总结和更新模型参数都只是可选的做法。
-
-## 业界在做什么？
-
-AlphaEvolve 和 ForgeTrain 展示了怎样改进任务程序，RedRSI-RL 进一步调整实验分工，Darwin Gödel Machine 和 HyperAgents 则允许智能体修改自己的工具或提出改法的程序。以下数字来自各团队的论文或技术报告，任务、硬件和评分方式各不相同。
-
-| 项目 | 系统怎样利用上轮结果 | 团队报告的效果 |
-| --- | --- | --- |
-| [Google DeepMind · AlphaEvolve](docs/alphaevolve.md) | 把候选算法和实测成绩存入程序库，下一轮参考不同解法，改进矩阵分块策略 | 相关计算[提速 23%](https://deepmind.google/blog/alphaevolve-a-gemini-powered-coding-agent-for-designing-advanced-algorithms/)，Gemini 整体训练时间减少约 1% |
-| [OpenBMB · ForgeTrain](docs/forgetrain.md) | 对照参考数值检查新代码，再用性能记录定位下一处瓶颈 | 优化算子装回 MiniCPM4-0.5B 引擎后，算力利用率[从 41.66% 提高到 44.13%](https://arxiv.org/html/2609.13645v1#S4.SS2.SSS2) |
-| [小红书 RAI Studio · RedRSI-RL](docs/redrsi-rl.md) | 把冲突、失败和资源等待写进记录，调整下一轮的分工和测试流程 | Clip-Cov 实验中，固定初始流程每秒处理 8,610 个词元，持续调整流程达到 [11,560 个](https://github.com/redai-studio/RedRSI-RL#does-adapting-the-workflow-improve-throughput) |
-| [Sakana AI 等 · Darwin Gödel Machine](docs/agents.md#dgm) | 智能体修改自己的编辑工具和检查步骤，改过的版本可以继续修改自己 | 80 轮搜索后，最佳版本在完整 Polyglot 编程题集上的通过率[从 14.2% 提高到 30.7%](https://arxiv.org/html/2505.22954v1#S4.SS4) |
-| [HyperAgents](docs/agents.md#hyperagents) | 把解决任务的程序和负责分析失败、提出改法的程序放在一起，两者都能被修改 | 机器人仿真中，固定由初始版本提出改法时得分为 0.213，允许自改并保留历史分支时为 [0.372](https://arxiv.org/html/2603.19461v1#S5.SS1) |
-
-## 两个训练项目如何从失败中学习？
-
-### ForgeTrain 如何找到真正拖慢训练的地方？
-
-[ForgeTrain](https://github.com/OpenBMB/ForgeTrain) 先跑一份可信的参考程序，保存训练途中应当算出的数值。Agent 改完代码，要在相同位置核对结果，防止漏算一步却跑出好成绩。
-
-论文记录了一次[注意力反向算子的优化过程](https://arxiv.org/html/2609.13645v1#A4)。最初运行一次需要 **5.19 毫秒**。细分线程任务、增加并行后，耗时反而升到 **6.3 至 6.9 毫秒**。性能记录显示，许多线程仍在争用同一块存储。重新安排数据后，耗时降到 **2.22 毫秒**。再减少多余的数据搬运和等待，最终降到 **1.90 毫秒**。
-
-这次失败改变了下一步的技术选择。实验直接测到的是算子速度。要判断 Agent 是否也变得更擅长找瓶颈，还需要用新任务考它。调研时，[公开仓库](https://github.com/OpenBMB/ForgeTrain/blob/e3aa406ac565ae45832666ffcf90fcf75969f8bb/README.md#L111-L128)已提供两套训练引擎，驱动整个实验循环的程序仍标为待发布。
-
-[深入看开发、审查和验收如何配合](docs/forgetrain.md#architecture) · [追踪一次性能记录如何变成代码和测试](docs/forgetrain.md#buckets)
-
-### RedRSI-RL 如何减少下一轮的重复劳动？
-
-两个 Agent 同时修改同一份文件，一个优化计算，一个优化通信。各自的测试都通过了，合并代码却发生冲突。如果每轮照旧分工，同样的冲突可能反复出现。
-
-[RedRSI-RL](https://github.com/redai-studio/RedRSI-RL) 把这类问题也当作实验结果。系统会根据冲突、测试和设备等待情况调整分工，例如让不同分支负责不同文件。下一轮的调度器会读入更新后的流程。公开实现中，部分调整条件由开发者预先写好。
-
-调整流程后，训练究竟快了多少？在 [Clip-Cov 对照实验](https://github.com/redai-studio/RedRSI-RL/blob/ad8ba7bac6747e849553eeb49ab87dcdd6450c6e/docs/RedRSI-RL_Technical_Report.pdf)里，各组都能继续优化训练代码，只有最后一组可以持续调整实验流程。
-
-| 实验流程 | 最终训练吞吐量 | 持续调整组相对该组的提升 |
-| --- | ---: | ---: |
-| 固定最初的流程 W0 | 8,610 词元/秒 | 约 34% |
-| 固定中途找到的流程 W3 | 11,310 词元/秒 | 约 2.2% |
-| 每轮允许调整流程 | **11,560 词元/秒** | — |
-
-固定使用中途找到的 W3，就能拿到大部分收益。持续调整的额外收益约为 2.2%。解读这个差距时还要考虑，W3 是事后挑出的版本，找到它本身也花了实验预算。
-
-在[本仓库的三轮离线核验](docs/verification.md)中，动态组实际启动的探索分支从 2 个增加到 3 个、4 个，固定组一直是 2 个。两组的模拟得分相同。这份记录能证明新流程确实执行了，真机吞吐量数据来自上面的技术报告。
-
-[追踪一条经验如何进入下一轮计划](docs/redrsi-rl.md#trace) · [查看哪些规则控制分工变化](docs/redrsi-rl.md#evolve)
-
-## 换个任务，AI 学到的改进方法还管用吗？
-
-想知道一个智能体有没有变得更会做实验，可以给它一道没见过的题，看它在相同预算下能帮另一个智能体进步多少。
-
-[HyperAgents 的迁移实验](https://arxiv.org/html/2603.19461v1#S5.SS2)先让系统在论文评审和机器人仿真中积累经验，再让它去改进一个给数学解答打分的智能体。研究者在新任务上固定了负责提出改法的程序，分别让初始版和积累过经验的版本工作，最多各试 50 轮。
-
-研究者用验证集挑出各组的最佳版本，再看它比起点多拿了多少测试分。初始组的中位增益为 **0.000**，迁移组为 **0.630**。这个实验给出了改进方法能跨任务复用的证据，适用范围仍限于论文检验过的设置。[查看实验设计和局限](docs/agents.md#hyperagents)
-
-读其他项目时，也可以用三件事检查结论。
-
-1. **看改动。** 找出具体改变的代码、工具、分工规则或模型参数。
-2. **看执行。** 查下一轮的日志，确认系统实际用到了这项变化。
-3. **看对照。** 给新旧方法相同的时间、算力和尝试次数，换一组没参与优化的任务再比较。
-
-## 更多项目，按问题选读
-
-| 想了解的问题 | 项目怎样做 | 看结果时注意什么 |
-| --- | --- | --- |
-| 怎样搭一个能自己跑一晚的实验？ | [autoresearch](docs/related.md#autoresearch) 每次改训练代码，固定训练五分钟，再决定保留或撤回 | [短时训练的成绩](https://github.com/karpathy/autoresearch)还需要长训练验证 |
-| 单独尝试会超显存的改法还有用吗？ | [InfraRSI](docs/related.md#infrarsi) 把代码和配置放在一起搜索，记录失败条件 | 四个训练负载的加速比几何平均为 [1.83 倍](https://arxiv.org/html/2611.11558v1#S6.SS1) |
-| 专家写的算子还能改得更快吗？ | [ForgeKernel](docs/related.md#forgekernel) 将验收过的实现交给下一代继续改 | 一个分组查询注意力前向算例最终比专家实现[快约 15%](https://arxiv.org/html/2611.04998v1#S4.SS3) |
-| 推理服务的瓶颈变了，怎么重新分工？ | [RedRSI-Serve](docs/related.md#redrsi-serve) 根据尝试结果调整不同角色的数量和任务 | 同一模型在两套引擎上分别达到原吞吐量的 [4.73 倍和 1.31 倍](https://arxiv.org/html/2612.18163v1#S5.SS3) |
-| 什么时候值得训练模型参数？ | [SIA](docs/related.md#sia) 分阶段改程序和训练任务模型 | LawBench 首选答案正确率从 13.5% 提到 50.0%，再到 [70.1%](https://arxiv.org/html/2605.27276v1#S7.T3) |
-| 能用成功实验教会另一个助手做训练吗？ | [RSI-Dojo](docs/related.md#rsi-dojo) 筛选实验记录，微调训练助手 | 在 28 项任务中，助手成功提升目标模型成绩的任务数从 [11 项增至 26 项](https://arxiv.org/html/2611.03698v1#S5.T2) |
-
-**想让 Agent 优化训练框架？** [训练性能调优的目标和 Skill 怎么写](docs/training-infra.md)解释了为什么 MFU 提高时，吞吐量仍可能下降。文中对照 HyperInfraRSI、TorchTitan 和 ATTUNE，给出了 Codex 任务模板和三次离线实验。
-
-**想看实验经验怎样写回代码？** [HyperInfraRSI 源码拆解](docs/hyperinfrarsi.md)追踪一次训练实验，解释 Agent 怎样选改动、怎样处理失败，以及怎样把有效的检查方法留给下一轮。文末附 HyperParallel 静态图扩展方案和离线验证。
-
-## 本仓库的实践示例
-
-[从一次失败到下一轮少跑一次实验](docs/graph-rsi-hyperinfra.md)记录了一个完整的 RSI 闭环。Agent 从性能采样设计改写，HyperInfraRSI 复测并记录经验。第二个任务读取这份经验，直接避开已知会超限的方案。
-
-单会话用法见 [Agent 实验指南](docs/graph-rsi-agent.md)、[对照实验设计](docs/experiment.md) 和 [Graph RSI 工具手册](graph_rsi/README.md)。下文介绍新加入的多 Agent 入口。
-
-## Graph RSI 多 Agent 如何改进训练图
-
-**已经在 Linux 训练容器里？** 按[容器内启动指南](docs/graph-rsi-autonomous.md#启动与续跑)拉取代码、登录 Codex，指定 DSV4.1 配方与八张已分配的 NPU。用 `--backend codex --executor local` 让一个 Python 控制器在容器里调度多个角色和训练任务。控制器无需 SSH 或 Docker 命令，调用在线模型仍需联网。
-
-**想读源码，可以沿着一轮实验往下看。** 从[主循环](graph_rsi/controller.py)进入[角色会话](graph_rsi/agents/team.py)，再看[实验调度](graph_rsi/experiment/scheduler.py)和[经验库](graph_rsi/memory/experience.py)。[源码导读](docs/graph-rsi-code-map.md)用一轮未能晋级的八卡实验串起这几步。
-
-一次真实的 CPU 实验中，Graph Agent 发现三个张量拼接可以合并。第一版代码算出的输入梯度与参考值有微小差异，Python 拒绝了它。下一轮，Graph Agent 收到失败记录，保留了一条分支，只合并另一条。第二版的损失、梯度和参数更新都与参考值一致，**性能复测仍有波动**。这是理解这个项目的好起点。
-
-**想知道某个 Agent 究竟看到了什么？** [Graph RSI 手册](graph_rsi/README.md#各个-agent-怎么做决定)逐个链接到七份 NPU 提示词，说明谁能查源码、谁能送测，以及失败原因如何传回下一轮。
-
-| 想验证的事 | 从哪里开始 | 下一轮继承什么 |
-|---|---|---|
-| 模拟一次显存超限，观察 Planner 换人 | [离线模拟](#一条命令看完整流程) | 本轮观测、复盘建议和已验收的配置 |
-| 让 Profiler 查表、写分析脚本，再换一张图复用 | [CPU 双闭环](docs/graph-rsi-profiler-loop.md) | 验证通过的分析方法和实验记录，保存在 `--analysis-skills` |
-| 让开发角色研究 HyperParallel 源码并提交 Pass | [八卡自主优化与源码核验](docs/graph-rsi-autonomous.md) | 经复测的父版、候选归因、历史测量与风险 |
-| 看一次局部指标改善却没有晋级的实验 | [三轮八卡实测](docs/graph-rsi-overlap-validation.md) | 第一次继续修订，第二次换方向，第三次回退 |
-
-**每一轮会传下去什么？** Python 保留通过验收的父版和测量事实，复盘角色记录下一步建议，开发角色保留自己的最近提案。模型权重、基础角色提示词和验收门槛保持固定。启用 CPU 调查模式后，框架还可以把新分析脚本与验证结果打包成独立的 Skill，供后续任务重新检验。
-
-### 一条命令看完整流程
-
-在仓库根目录运行。建议使用 Python 3.11 或更新版本，每次指定新的输出目录。默认使用标准库和本地模拟器，无需密钥或加速卡。
-
-```sh
-python -m graph_rsi api-multi --out runs/team-demo --max-rounds 4
-```
-
-打开 `runs/team-demo/summary.json` 看四轮汇总。想知道第二轮为什么换人，可以对比 `sessions/reflection/0001.json` 和 `sessions/planner/0002.json` 中的建议与决定。
-
-### 七个角色如何分工
+## 一轮优化怎么跑
 
 ```mermaid
 flowchart TD
-    A["Python 测量父版，提供性能采样和计算图"] --> B["Profiler 指出瓶颈"]
-    B --> C["Planner 选择一个方向或停止"]
-    C --> D["Comm 调整通信"]
-    C --> E["Memory 控制预取显存"]
-    C --> F["Graph 设计图改写，源码模式可编写新 Pass"]
-    D --> G["Python 检查提案和父版"]
-    E --> G
-    F --> G
-    G --> H{"Reviewer 同意送测吗"}
-    H -->|同意| I["Python 校验数值，测量开销并按门槛复测"]
-    I --> J["Reflection 归纳失败原因或下一步方向"]
-    H -->|源码被拒绝| J
-    J -->|建议| C
-    I -->|测量事实和保留的父版| A
+    A[测原图，必要时重测历史最优版本] --> B[采集父版 FX 图与八卡 Prof]
+    B --> C[Profiler 定位最慢卡与关键等待]
+    C --> D[Planner 选择节点和一名开发者]
+    D --> E[Graph、Comm 或 Memory 提交一层 Pass]
+    E --> F{代码检查与 Reviewer 审查}
+    F -->|退回| D
+    F -->|送测| G[无采样初筛，合格后与父版交替复验]
+    G --> H{达到验收条件}
+    H -->|通过| I[保存新父版]
+    H -->|未通过| J[沿用原父版]
+    I --> K[Reflection 记录结论和适用条件]
+    J --> K
+    K -->|父版已变| B
+    K -->|继续改进同一父版| D
+    K -->|达到停止条件| L[归档结果]
 ```
 
-每轮只选一个开发角色。下表展示配置模拟和 CPU 的权限。CPU 源码模式启用 Profiler、Planner、Graph、Reviewer 和 Reflection 五个角色。八卡模式的三个开发角色都能提交源码，详见[七份 NPU 提示词与循环图](graph_rsi/README.md#各个-agent-怎么做决定)。
+[Controller.run](graph_rsi/controller.py) 按 [调度器](graph_rsi/experiment/scheduler.py) 给出的 `next_action` 推进任务。**父版**指本轮开始时保留的图和 Pass 组合。Agent 负责提出假设、写代码和解释结果，Python 负责执行、裁决与保存版本。
 
-| 角色与 Skill | 允许读取的证据 | MCP 工具及允许提交的内容 |
-|---|---|---|
-| [Profiler](graph_rsi/agents/skills/profiler/SKILL.md) | 算子耗时、通信占比、FX 匹配位置或联合图 | `read_profiler`、`submit_profiler` 提交瓶颈与证据 |
-| [Planner](graph_rsi/agents/skills/planner/SKILL.md) | 诊断、上轮测量、复盘建议、剩余轮次 | `read_planner`、`submit_planner` 选择开发者或停止 |
-| [Comm](graph_rsi/agents/skills/comm/SKILL.md) | 父版配置、通信占比与可用动作 | `read_comm`、`submit_comm` 选择参数预取、归约重叠或分桶 |
-| [Memory](graph_rsi/agents/skills/memory/SKILL.md) | 父版、上轮显存增量与上限 | `read_memory`、`submit_memory` 选择更小的在途预取预算 |
-| [Graph](graph_rsi/agents/skills/graph/SKILL.md) | 热点、图依赖、布局、父版及已有的失败证据 | `read_graph`、`submit_graph` 在模拟中选配置，CPU 源码模式下独有提交 Python Pass 的权限 |
-| [Reviewer](graph_rsi/agents/skills/reviewer/SKILL.md) | 提案、图证据、约束，源码模式还可看完整代码和摘要 | `read_reviewer`、`submit_reviewer` 只能批准送测或否决并解释原因 |
-| [Reflection](graph_rsi/agents/skills/reflection/SKILL.md) | 实际改图、数值、内存、初筛及复测记录，或被拒绝的原因 | `read_reflection`、`submit_reflection` 提交经验和下一步建议 |
+- **检查等价性。** 初筛检查图接口、布局、通信顺序和重复执行的效果。每次计时训练 30 步，逐卡核对输入、有效 token 数、loss、梯度范数和参数抽样。绝对容差为 `1e-5`，相对容差为 `1e-4`。前 8 步参与数值检查，不计入稳态步时。
+- **单独测性能。** 采样用于诊断。计时关闭采样，初筛达到 `keep` 后做两组 A → B → B → A，A 是父版，B 是候选。两组稳态步时改善都要超过最低降幅（默认 0.5%）及对照波动，总耗时也要下降。
+- **限制累计开销。** 同时与最初原图核对累计收益和显存。每张卡的已分配和预留显存峰值增幅各不得超过 3%，增加量各不得超过 1024 MiB。只有复验得到 `accepted` 才会更新最优版本。
 
-[编排器](graph_rsi/agents/team.py) 给每个角色独立的会话 ID、Skill、最近三次本角色输出和记录目录。跨角色只传递分配给它的证据。每次执行角色都启动一个新的 [MCP 进程](graph_rsi/agents/server.py)，服务端核对角色、函数、字段、取值和顺序，只允许先读一次再提交一次。角色不能通过 MCP 直接启动训练、修改门槛或判定自己的方案通过。
+## 使用方式
 
-**API Key 管模型访问，MCP 管工具权限。** [API 客户端](graph_rsi/agents/client.py) 支持共享 `OPENAI_MODEL`、`OPENAI_API_KEY`，也可用 `GRAPH_RSI_GRAPH_MODEL`、`GRAPH_RSI_REVIEWER_API_KEY` 等变量为单个角色覆盖设置。独立密钥方便分别管理用量，角色隔离由编排器和服务端执行。用量见 `sessions/<角色>/session.json`。
+### 在本地检查代码
 
-### 从 CPU prof 到新 Pass
+从仓库根目录执行。查看参数和跑基础测试无需模型账户或 NPU。建议用 Python 3.11 及以上运行测试，安装 PyTorch 可测试 FX 和 Gloo，配置 HyperParallel 后可测试原生通信分桶。缺少对应依赖或平台时，部分用例会跳过。
 
-Pass 是一段在编译阶段改写计算图的程序。性能采样（prof）告诉我们时间花在哪里，FX 联合图告诉我们前向和反向的算子如何连接。打开 `--write-pass` 后，Graph Agent 可以直接编写 `rewrite(gm)`，不用先把算法注册到已有规则库。
-
-1. **读取父版**。Python 运行 HyperParallel 的 `TextTrainer.train_step`，在计时窗口外采集热点和 FX 图。可加 `--prof <单卡导出目录>` 提供 Ascend 采样线索。Profiler 将耗时与图中的实际节点对应起来。
-2. **编写候选**。Planner 给出待验证的目标。Graph Agent 结合自己的旧稿、失败记录和建议，提交热点、节点、等价性依据、预期收益、否定条件及完整源码。缺少依据时可以停止。
-3. **检查与审查**。Python 校验语法、热点、节点、重复提案和父版。Reviewer 检查别名、读写、前反向、重计算及通信边界。送测前再次核对源码 SHA-256 与上下文，防止审查后被替换。源码被拒可按反馈改稿。
-4. **接入训练器**。Python 将候选插入 [HyperParallel PassPipeline](graph_rsi/tools/graph/pipeline.py)，在原有优化之后、切图或后端执行之前运行。检查图结构、接口、是否真正修改了图，以及重复执行能否保持不变。
-5. **独立验收**。[CPU 验证程序](graph_rsi/backends/cpu/codebench.py) 比较 eager、原图和候选的损失、参数梯度、输入梯度及 SGD 更新。通过后每版预热 6 步，交替测量各 20 步，比较中位步时和每步分配量。达到目标才启动独立复测。
-6. **反馈下一轮**。[源码编排器](graph_rsi/backends/cpu/authoring.py) 把验收记录作为 `previous`、复盘建议作为 `reflection` 传给下一轮。失败方案不被继承。查看 `draft-0001/feedback.json`、`sessions/graph/0002.json` 和 `draft-0002/draft.py` 可以追踪修订过程。
-
-### 两次早期离线验证的结果
-
-**实验一验证角色切换。** 下表是模拟数据。未优化步时固定为 101 ms。框架检查每张卡的已分配和预留显存，增幅超过 3% 或增量超过 1024 MiB 都拒绝。第二轮从原始基线重试，通过后再叠加新的优化。
-
-| 轮次 | 开发者和改动 | 初筛步时 | 最大显存增量 | 相对原始基线的确认降幅 |
-|---|---|---:|---:|---:|
-| 1 | Comm 开启参数预取 | 95.950 ms | 1536.00 MiB | 超限淘汰 |
-| 2 | Memory 将在途上限从 0.25 减至 0.0625 GiB | 95.950 ms | 81.92 MiB | 5.00% |
-| 3 | Comm 提前发起梯度归约 | 92.617 ms | 163.84 MiB | 8.30% |
-| 4 | Graph 将等待操作后移 | 90.496 ms | 245.76 MiB | 10.40% |
-
-**实验二验证能否根据失败改写源码。** [拼接小模型](examples/hyperinfrarsi/python/concat_readout.py) 在 CPU 上实际训练。两步采样中，`cat` 占算子自耗时的 64.28%。[第一版源码](examples/hyperinfrarsi/python/offline/flatten_cat_6_8.py.txt) 把两条支路都展开，输入梯度未通过精确比较。[第二版源码](examples/hyperinfrarsi/python/offline/flatten_cat_7_8.py.txt) 保留左支路的梯度累加边界，只展开右支路。下方用伪代码画出变化。
-
-```python
-原图 = cat([cat([a, b]), cat([b, a])])
-第一版 = cat([a, b, b, a])
-第二版 = cat([cat([a, b]), b, a])
+```bash
+python3 -m graph_rsi api-multi --help
+python3 -m unittest discover -s tests
+python3 -m unittest discover -s tests -p 'test_multi_device.py' -v
 ```
 
-| CPU 测量 | 原图中位步时 | 第二版中位步时 | 加速比 | 每步 CPU 分配量变化 | 判定 |
-|---|---:|---:|---:|---:|---|
-| 初筛 | 4.819 ms | 2.847 ms | 1.693× | −24.9% | 保留候选 |
-| 复测 1 | 2.429 ms | 1.974 ms | 1.230× | −24.9% | 波动超限 |
-| 复测 2 | 2.845 ms | 2.234 ms | 1.273× | −24.9% | 波动超限 |
+最后一条命令用模拟的模型回复和设备回执跑真实控制器，适合先看提案、复验、回退和续跑。
 
-**正确性通过，性能未确认。** 两个随机种子的四项数值检查全部通过，每步 CPU 分配量减少约 3 MiB。两次复测的加速比相对初筛偏差都超过 5%，达到复测上限后停止，记录为 `target_confirmed=false`。可查阅[精简实验记录和源码摘要](examples/hyperinfrarsi/python/offline/evidence.json)。CPU 分配量无法说明 NPU 峰值显存，这两组数据也不能用于推断八卡加速比。
+### 准备八卡训练环境
 
-### 如何运行 CPU 源码模式
+| 项目 | 准备工作 |
+| --- | --- |
+| 设备与系统 | 在已分配八张空闲 Ascend NPU 的 Linux 容器中准备 Bash、Git、Python 3.10+ 和 `npu-smi`。设备号须互不相同，在 0 至 15 之间。控制器只启动一次，由它调用 `torchrun`。 |
+| HyperParallel | 使用独立的 [HyperParallel 源码](https://github.com/mindspore-ai/hyper-parallel/tree/07350f73d2a5c4b53262013b3c50b3f6af48f0d9)，固定提交 `07350f73d2a5c4b53262013b3c50b3f6af48f0d9`，保持 Python 源码未修改。 |
+| 训练配方 | 在上游仓库外创建可写的绝对路径，放置可信的 `env.sh` 和 `config.yaml`。`env.sh` 要加载 CANN、导出 `HP_ROOT`，并让 `python` 能导入 PyYAML、PyTorch、torch-npu、transformers、torchdata 及 HyperParallel 的依赖。 |
+| 模型与数据 | 以上游 `hyper_parallel/compile/examples/dsv41_graph/train_demo_graph_muon.yaml` 为模板，按其说明准备裁剪模型配置、Engram 资产、tokenizer 和含 `text` 字段的 JSONL。将模型、资产、分词器、数据和缓存路径改为容器内绝对路径。 |
+| 训练约束 | 使用 4 层、16 个路由专家、序列长度 2304、TP 2、EP 2、FSDP 分片 4、全局批量 8、微批量 1、随机种子 42。开启联合图、Muon 和完整激活重计算。具体字段见 [recipe()](graph_rsi/backends/npu/experiment.py)。 |
+| 模型后端 | 在控制器所在环境安装并登录 Codex CLI，或设置 `OPENAI_API_KEY` 和 `OPENAI_MODEL`，把下方的 `--backend codex` 改成 `--backend openai`。可用 `--model` 指定模型，用 `GRAPH_RSI_GRAPH_MODEL` 等变量单独覆盖某个角色。 |
 
-准备 [HyperParallel 指定版本](https://github.com/mindspore-ai/hyper-parallel/tree/6c7d5462017fa1d025bc54aec34869229924100e) 的干净检出，在本地设置 `HP_ROOT` 或传入 `--hp`，安装 CPU PyTorch 和训练依赖。请在可信隔离环境运行，`--trust-python` 会以当前用户权限执行负载和生成的代码。源码检查与 MCP 权限无法替代系统沙箱。
+**执行边界**　模型会收到选定的源码片段、图和采样摘要，在线请求会消耗模型额度。生成的 Python 以训练账号权限执行。请只在可信、隔离且允许发送这些数据的作业中使用，静态检查无法提供进程隔离。
 
-```sh
-python -m graph_rsi api-multi --write-pass --trust-python --workload-py examples/hyperinfrarsi/python/concat_readout.py --out runs/team-cat --max-rounds 3
+### 在训练容器里启动
+
+将示例配方路径和设备号换成实际分配值。`--out` 必须指向新目录。请记下打印出的 `RUN`，方便续跑。
+
+```bash
+codex login status
+RECIPE=/path/to/dsv41/recipe
+DEVICES=0,1,2,3,4,5,6,7
+RUN="runs/dsv41-$(date +%Y%m%d-%H%M%S)"
+echo "$RUN"
+python3 -m graph_rsi api-multi --backend codex --executor local \
+  --devices "$DEVICES" --recipe "$RECIPE" \
+  --write-pass --trust-python --autonomous-pass --profile-memory \
+  --memory runs/device-memory --out "$RUN" \
+  --max-rounds 6 --measured-trials 3 --budget-s 7200 --wait-devices-s 90
 ```
 
-默认的 [离线生成器](graph_rsi/backends/simulation/synthesis.py) 根据图和反馈演示重复计算复用与拼接展开。要看真实模型在 CPU 上怎样修订源码，可阅读[模型实验与复现限制](docs/graph-rsi-multi-validation.md)。显式选择 `--backend openai` 或 `--backend codex` 会将角色获准查看的证据和源码交给模型服务，可能产生费用。
+- `--autonomous-pass` 要求开发者查询当前 HyperParallel 源码、引用读过的行，再调用已核对的上游 Pass 或独立实现 `rewrite(gm)`。它会自动开启候选分析。只想增加候选采样可单独用 `--profile-candidates`。
+- 本例最多提交 6 个候选，目标是获得 3 次有效计时，总预算 2 小时。设备阻塞、时间不足或连续失败可能提前结束。`--target-speedup` 默认 1.02，用于判断是否达标。
+- 控制器在容器外时，将 `--executor local` 换为 `--executor ssh --npu my-host --container my-train`。SSH 别名需支持非交互登录，并能在目标主机执行 `docker exec`。`--recipe` 仍指容器内路径。
+- 再开一轮独立实验时更换 `--out`，复用可信的 `--memory`。环境和配置匹配时会重测历史最优组合。用全新的经验库可从原图开始。
 
-可用 `python -m unittest discover -s tests -p "test*multi*.py" -v` 核对角色隔离、反馈改稿和 Skill 复用。缺少训练依赖时，部分 CPU 测试会跳过。详见 [API 与权限配置](docs/graph-rsi-api-multi.md) 和 [Pass 编写、验证与复盘](docs/graph-rsi-pass-author.md)。
+### 续跑和读结果
+
+中断后，使用原执行方式、原输出目录和原设备环境。新终端中先把 `RUN` 设回原值。续跑保留原截止时间，先查询未完成任务，避免重复送测。
+
+```bash
+python3 -m graph_rsi api-multi --backend codex --executor local \
+  --write-pass --trust-python --resume --out "$RUN"
+```
+
+| 在 `$RUN` 下查看 | 能回答的问题 |
+| --- | --- |
+| `summary.json` | 是否达标、为什么停止、有效计时和晋级各有几次。退出码 `0` 表示已达标，`1` 表示已有有效结果但未达标，`2` 表示运行失败、阻塞、暂停或缺少有效测量。 |
+| `mission.json`、`campaign.json` | 设备、预算和经验库如何绑定，哪个候选正在执行，每次初筛和复验如何裁决。 |
+| `<实验编号>.py`、`<实验编号>.json` | 记录候选的完整 Pass 链与对应回执。复验通过的版本还会写入经验库。 |
+| `api-*/sessions/<角色>/` | 每个角色看到了什么、做了什么判断。调用序号和实验编号分别计数。 |
+| `candidate-diagnosis-*.json`、`overlap-report.md` | 启用候选分析时，对比父版和候选的通信等待、显存与实际步时。原始训练日志和采样留在训练配方目录下的 `lead-<运行标识>/`。 |
+
+## 逐文件索引
+
+以下按目录列出全部跟踪文件。点击文件名可查看源码。内部模块由控制器或训练进程导入，角色指令由 `Team` 自动读取。文件数可在仓库根目录用 `git ls-files | wc -l` 复核，运行产物不计入。
+
+### 入口与控制器（7）
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`README.md`](README.md) | 说明架构、运行环境、命令和文件分工 | 首次使用从这里开始 |
+| [`.gitignore`](.gitignore) | 排除本地环境、缓存、日志和实验输出 | 将新实验写在 `runs/` 下，提交前检查 `git status` |
+| [`graph_rsi/__init__.py`](graph_rsi/__init__.py) | 声明 Graph RSI Python 包 | 从仓库根目录导入 `graph_rsi` |
+| [`graph_rsi/__main__.py`](graph_rsi/__main__.py) | 接收 Python 模块启动请求 | 执行 `python3 -m graph_rsi` |
+| [`graph_rsi/main.py`](graph_rsi/main.py) | 创建命令解析器，处理错误和退出码 | `cli(argv)` 解析 `api-multi` 并调用 `launch.execute` |
+| [`graph_rsi/controller.py`](graph_rsi/controller.py) | 按实验状态编排角色、提案、复验和复盘 | 从 `Controller.run()` 跟踪一轮决策 |
+| [`graph_rsi/comm_pass.py`](graph_rsi/comm_pass.py) | 提供受限的通信改写公开入口 | 非自主模式下，获准的 Pass 可按固定格式调用 `optimize_communication` |
+
+### 角色与模型（5）　`graph_rsi/agents/`
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`__init__.py`](graph_rsi/agents/__init__.py) | 声明角色会话包 | 通过 `graph_rsi.agents` 导入 |
+| [`team.py`](graph_rsi/agents/team.py) | 加载指令，隔离每个角色的历史和用量 | 控制器用 `Team.ask()` 发起一次决策 |
+| [`client.py`](graph_rsi/agents/client.py) | 管理角色的 MCP 通道、截止时间与 Responses API 请求 | `turn()` 协调读写，`--backend openai` 选择 `Responses` |
+| [`codex_backend.py`](graph_rsi/agents/codex_backend.py) | 调用临时 Codex 会话，要求按指定格式返回 | `--backend codex` 时由 `Team` 创建 |
+| [`server.py`](graph_rsi/agents/server.py) | 为一个角色的一轮调用限定可读证据和提交字段 | `client.channel()` 拉起子进程，`RoleServer` 检查调用顺序 |
+
+### 角色指令（8）　`graph_rsi/agents/skills/npu/`
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`profiler.md`](graph_rsi/agents/skills/npu/profiler.md) | 判断最慢卡、关键等待和反证 | 父版诊断或候选对比时加载 |
+| [`planner.md`](graph_rsi/agents/skills/npu/planner.md) | 根据证据、失败记录和预算选择下一步 | 规划时选节点、开发者及修订方向 |
+| [`developer.md`](graph_rsi/agents/skills/npu/developer.md) | 规定源码查询、引用、Pass 格式和改写边界 | 与下面三个开发角色各自的指令拼接 |
+| [`graph.md`](graph_rsi/agents/skills/npu/graph.md) | 检查数据依赖、等价性与重复计算 | 选中 Graph 时生成计算图改写 |
+| [`comm.md`](graph_rsi/agents/skills/npu/comm.md) | 检查通信组、发起顺序和消费者 | 选中 Comm 时提出通信调度改动 |
+| [`memory.md`](graph_rsi/agents/skills/npu/memory.md) | 检查张量存活范围、别名和释放时机 | 选中 Memory 时提出存储优化 |
+| [`reviewer.md`](graph_rsi/agents/skills/npu/reviewer.md) | 审查源码依据、训练语义及风险 | 送测前输出批准或退回理由 |
+| [`reflection.md`](graph_rsi/agents/skills/npu/reflection.md) | 归纳适用条件、机制、实测结论和限制 | 收到实验回执后为经验库生成记录 |
+
+### 实验与裁决（12）　`graph_rsi/experiment/`
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`__init__.py`](graph_rsi/experiment/__init__.py) | 声明实验管理包 | 通过 `graph_rsi.experiment` 导入 |
+| [`launch.py`](graph_rsi/experiment/launch.py) | 校验参数、选择执行位置、绑定新任务或恢复旧任务 | `arguments()` 注册参数，`execute()` 启动团队和控制器 |
+| [`session.py`](graph_rsi/experiment/session.py) | 维护任务配置、状态锁、待执行请求和归档 | `prepare()` 建任务，控制器用 `DeviceTools.call()` 读写状态 |
+| [`scheduler.py`](graph_rsi/experiment/scheduler.py) | 根据回执、父版和剩余预算决定下一步 | `status()` 返回动作，`proposal()` 组装候选，`promote()` 更新父版 |
+| [`contract.py`](graph_rsi/experiment/contract.py) | 定义训练配置、数值容差与显存上限 | 启动和验收共用 `DEFAULT` 与 `baseline()` |
+| [`judge.py`](graph_rsi/experiment/judge.py) | 逐步核对训练数据与数值，计算稳态步时、吞吐和显存增长 | 训练端调用 `evaluate()` 和 `memory_check()` |
+| [`profiling.py`](graph_rsi/experiment/profiling.py) | 把采样、FX 图、诊断和调度回放关联到指定父版 | `inspect()` 读当前图，`call()` 处理分析请求 |
+| [`candidate_evidence.py`](graph_rsi/experiment/candidate_evidence.py) | 合并父版和候选的采样、计时与逐卡证据 | 候选分析时用 `build()` 生成可比较的摘要 |
+| [`candidate_review.py`](graph_rsi/experiment/candidate_review.py) | 检查候选诊断的来源、必填字段和下一步建议 | `status()` 安排诊断，`verify()` 复核记录 |
+| [`overlap_report.py`](graph_rsi/experiment/overlap_report.py) | 汇总候选的通信掩盖率、步时与裁决 | 归档时自动导出，可用 `python3 -m graph_rsi.experiment.overlap_report "$RUN"` 重建 |
+| [`records.py`](graph_rsi/experiment/records.py) | 读写 JSON、原子替换快照并计算对照波动 | 状态文件用 `load/save`，经验库用 `atomic_json` |
+| [`source.py`](graph_rsi/experiment/source.py) | 读取有大小限制的 Python 源码并校验摘要 | 送测、继承和复验时调用 `read()` 与 `sha()` |
+
+### 经验与继承（4）　`graph_rsi/memory/`
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`__init__.py`](graph_rsi/memory/__init__.py) | 声明经验管理包 | 通过 `graph_rsi.memory` 导入 |
+| [`best.py`](graph_rsi/memory/best.py) | 核对最优 Pass 链、父版本和 ABBA 证据，防止并发覆盖 | 任务开始用 `load_best()`，晋级后用 `save_best()` |
+| [`experience.py`](graph_rsi/memory/experience.py) | 按环境保存和查找通过校验的经验 | 复盘调用 `commit()`，规划时用 `history/search` |
+| [`refinement.py`](graph_rsi/memory/refinement.py) | 按父版、实验回执和反证选择可修改的失败层 | 用 `select()` 查本次候选，`seed()` 查匹配的历史任务 |
+
+### 昇腾八卡执行（14）　`graph_rsi/backends/`
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`__init__.py`](graph_rsi/backends/__init__.py) | 声明训练执行包 | 从 `graph_rsi.backends` 导入 NPU 后端 |
+| [`npu/__init__.py`](graph_rsi/backends/npu/__init__.py) | 声明昇腾执行模块 | 从 `graph_rsi.backends.npu` 导入设备工具 |
+| [`npu/transport.py`](graph_rsi/backends/npu/transport.py) | 校验主机和路径、部署代码快照、发送本地或 SSH 请求 | `bind()` 绑定设备，`rpc()` 启动任务或查询回执 |
+| [`npu/local.py`](graph_rsi/backends/npu/local.py) | 在 Linux 容器内写入独立目录，加载配方并启动子进程 | `--executor local` 时由传输层调用 |
+| [`npu/remote.py`](graph_rsi/backends/npu/remote.py) | 核验代码与资源摘要，管理设备锁、任务票据和后台进程 | 两种执行方式都用该模块接收请求 |
+| [`npu/guard.py`](graph_rsi/backends/npu/guard.py) | 解析 `npu-smi info`，检查分配的卡是否空闲 | 排队和每次启动前调用 `available/check` |
+| [`npu/ascend.py`](graph_rsi/backends/npu/ascend.py) | 检查 Ascend 运行环境，管理训练进程组、超时和资源摘要 | 训练端通过 `_CHECK` 预检，通过 `_run()` 启动进程 |
+| [`npu/job.py`](graph_rsi/backends/npu/job.py) | 执行基线、采样、初筛与复验阶段，生成结构化回执 | 设备进程持锁后调用 `run()` |
+| [`npu/experiment.py`](graph_rsi/backends/npu/experiment.py) | 检查上游版本和配方，生成本阶段配置并启动八进程训练 | 配方排错看 `environment()` 和 `recipe()`，执行看 `main()` |
+| [`npu/worker.py`](graph_rsi/backends/npu/worker.py) | 在 HyperParallel 编译和训练流程中插入观测点 | `observe()` 挂接 `TextTrainer`，`Probe` 记录每张卡的训练步 |
+| [`npu/pass_worker.py`](graph_rsi/backends/npu/pass_worker.py) | 逐层执行获准的候选，保存图变更和命中次数 | 初筛或候选采样时由训练端选择 |
+| [`npu/compare_worker.py`](graph_rsi/backends/npu/compare_worker.py) | 在独立进程中执行对照或候选，核验输入输出与图摘要 | ABBA 复验时按 A 或 B 加载相应版本 |
+| [`npu/verify.py`](graph_rsi/backends/npu/verify.py) | 复核两组 ABBA 的配置、图、数值、时间和显存 | `verify()` 给出复验结论，离线重算参数见 `python3 -m graph_rsi.backends.npu.verify --help` |
+| [`npu/evidence.py`](graph_rsi/backends/npu/evidence.py) | 按页返回算子、图节点或归类后的失败信息 | 设备端用 `evidence()` 响应只读查询 |
+
+### 证据工具（4）　`graph_rsi/tools/`
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`__init__.py`](graph_rsi/tools/__init__.py) | 声明图与性能工具包 | 通过 `graph_rsi.tools` 导入 |
+| [`instrument.py`](graph_rsi/tools/instrument.py) | 定义工具输入格式和标准输入输出协议 | `tool()` 构造参数约束，`serve()` 为角色提供消息循环 |
+| [`hp_reader.py`](graph_rsi/tools/hp_reader.py) | 按指定 Git 版本读取 HyperParallel 的目录与源码 | 设备收到 `hp_source` 请求时调用，支持搜索和按行读取 |
+| [`research.py`](graph_rsi/tools/research.py) | 管理自主开发时的取证轮次，核对源码引用与 Pass 来源 | `investigate()` 收集证据，`verify()` 在送测和恢复时检查 |
+
+### 图改写与审查（12）　`graph_rsi/tools/graph/`
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`__init__.py`](graph_rsi/tools/graph/__init__.py) | 声明 FX 图工具包 | 通过 `graph_rsi.tools.graph` 导入 |
+| [`passes.py`](graph_rsi/tools/graph/passes.py) | 记录联合图变换前的结构摘要和采样快照 | 训练进程将 `ProfilePass` 插入 HyperParallel 流水线 |
+| [`evidence.py`](graph_rsi/tools/graph/evidence.py) | 提取算子、依赖边及形状样本 | `ProfilePass` 调用 `graph_summary()` 生成精简视图 |
+| [`chain.py`](graph_rsi/tools/graph/chain.py) | 按顺序封装多层 Pass，恢复时逐层检查 | 组合时用 `pack()`，执行和复验时用 `unpack()` |
+| [`review.py`](graph_rsi/tools/graph/review.py) | 静态审查导入、函数入口、FX 操作及上游调用 | `review()` 做基础审查，`review_authored()` 检查自主提案 |
+| [`codepass.py`](graph_rsi/tools/graph/codepass.py) | 实际改图并检查接口、元数据、调度与幂等性 | `transform(gm, sources)` 在初筛中逐层核验 |
+| [`upstream_guard.py`](graph_rsi/tools/graph/upstream_guard.py) | 核对上游 Pass 的来源、图效果和跨卡通信一致性 | 执行上游调用前后用 `validate()` 和 `verify()` |
+| [`window_index.py`](graph_rsi/tools/graph/window_index.py) | 索引当前父版的通信节点、相关依赖和候选窗口 | `build()` 建索引，`fetch()` 核对归属，`neighborhood()` 查邻域 |
+| [`opportunities.py`](graph_rsi/tools/graph/opportunities.py) | 从依赖和采样中整理通信等待及可移动范围 | `build()` 为规划提供候选位置和限制 |
+| [`overlap.py`](graph_rsi/tools/graph/overlap.py) | 检查改写是否命中声明的目标，比较通信与计算重叠 | `validate_hit()` 校验命中，`compare()` 生成变化摘要 |
+| [`comm_pass.py`](graph_rsi/tools/graph/comm_pass.py) | 识别受限通信调用，执行预取、延迟等待或分桶 | `inspect_windows()` 查窗口，公开入口转调 `optimize_communication()` |
+| [`grad_overlap.py`](graph_rsi/tools/graph/grad_overlap.py) | 规划梯度就绪后的通信提前量并核对进程组顺序 | `grad_ready` 路径先 `plan()` 再 `apply()` |
+
+### 性能分析（15）　`graph_rsi/tools/profiler/`
+
+| 文件 | 作用 | 用法 |
+| --- | --- | --- |
+| [`__init__.py`](graph_rsi/tools/profiler/__init__.py) | 声明昇腾采样分析包 | 通过 `graph_rsi.tools.profiler` 导入 |
+| [`analysis.py`](graph_rsi/tools/profiler/analysis.py) | 汇总多卡采样及 FX 图，可单独比较已有采样 | 执行 `python3 -m graph_rsi.tools.profiler.analysis "$PROFILE_DIR"`，可加 `--causes` |
+| [`profile.py`](graph_rsi/tools/profiler/profile.py) | 解析算子统计和训练步摘要 | `analyze()` 读取 Ascend 导出的目录或 CSV |
+| [`time.py`](graph_rsi/tools/profiler/time.py) | 统一时间单位，计算各步耗时、通信与计算区间及卡间偏差 | `build()` 生成时间线和逐卡视图 |
+| [`stream.py`](graph_rsi/tools/profiler/stream.py) | 合并多流区间，计算事件等待与通信、计算的交集 | 时间线分析用 `build()` 解释等待 |
+| [`collective.py`](graph_rsi/tools/profiler/collective.py) | 跨卡匹配同一集合通信，计算到达时间差和等待 | `build()` 为关键路径提供通信组证据 |
+| [`critical.py`](graph_rsi/tools/profiler/critical.py) | 找出每步最慢卡及主流等待中的通信开销 | `build()` 将时间线与卡间偏差关联 |
+| [`upstream.py`](graph_rsi/tools/profiler/upstream.py) | 沿等待事件追溯前序算子、通信和主机发起记录 | `build()` 在同一卡的时间轴上查前因 |
+| [`cause.py`](graph_rsi/tools/profiler/cause.py) | 对照多卡证据，区分可解释的等待和未解释的间隔 | `explain()` 分析一次采样，`compare()` 核对前后变化 |
+| [`fx.py`](graph_rsi/tools/profiler/fx.py) | 提取图依赖、通信发起点、等待点、首个消费者与屏障 | 静态分析用 `build()`，执行时用 `check_schedule()` |
+| [`liveness.py`](graph_rsi/tools/profiler/liveness.py) | 估算张量存活区间、别名与释放时机，关联分配记录 | `build()` 分析父版，`compare()` 评估调度变化 |
+| [`targets.py`](graph_rsi/tools/profiler/targets.py) | 在事件序列匹配时将 FSDP 通信关联到 FX 位置 | `build()` 生成目标通信的掩盖率和归因证据 |
+| [`replay.py`](graph_rsi/tools/profiler/replay.py) | 在 FX 依赖图上预演调度，检查命中和顺序变化 | `replay()` 在送测前执行结构检查，不产生训练计时 |
+| [`query.py`](graph_rsi/tools/profiler/query.py) | 对已公开的摘要做受限筛选、排序和比较 | `run()` 查询单份摘要，`compare()` 对照两份采样 |
+| [`trial.py`](graph_rsi/tools/profiler/trial.py) | 从已验收的逐卡步记录提取显存压力和慢卡分布 | `pressure()` 为规划和复盘补充诊断 |
+
+### 回归测试（47）　`tests/`
+
+每个测试文件均可独立运行。将表中的文件名原样代入下面的 `FILE`，命令会自动加载它依赖的测试数据和辅助函数。
+
+```bash
+FILE=test_npu_continuous.py
+python3 -m unittest discover -s tests -p "$FILE" -v
+```
+
+| 文件 | 运行该文件检查的行为 |
+| --- | --- |
+| [`test_api_multi.py`](tests/test_api_multi.py) | 角色隔离、模型配置、代理请求与密钥保护 |
+| [`test_autonomous_provenance.py`](tests/test_autonomous_provenance.py) | 上游引用覆盖范围、历史 Pass 及改名副本的识别 |
+| [`test_autonomous_research.py`](tests/test_autonomous_research.py) | 源码与 FX 查询范围、角色工具顺序和取证记录 |
+| [`test_autonomous_review.py`](tests/test_autonomous_review.py) | 自主改写规则、上游调用格式及非法组合拦截 |
+| [`test_autonomous_upstream_guard.py`](tests/test_autonomous_upstream_guard.py) | 上游版本与配置绑定、通信组和跨卡顺序 |
+| [`test_candidate_evidence.py`](tests/test_candidate_evidence.py) | 父子采样配对、缺失采样时保留计时、检测证据变化 |
+| [`test_candidate_review.py`](tests/test_candidate_review.py) | 候选诊断、反馈交接、显存否决及报告重建 |
+| [`test_candidate_views.py`](tests/test_candidate_views.py) | 归档后读取成对证据、拒绝错误父版与过期索引 |
+| [`test_comm_pass.py`](tests/test_comm_pass.py) | 受限通信接口、FX 调度、HyperParallel 原生分桶 |
+| [`test_continuous_job.py`](tests/test_continuous_job.py) | 候选相对父版和原图的收益、独立采样与回执 |
+| [`test_continuous_verify.py`](tests/test_continuous_verify.py) | 逐层执行、两组 ABBA、测量波动与累计约束 |
+| [`test_evidence.py`](tests/test_evidence.py) | FX 摘要、符号形状、去重依赖及图的只读性 |
+| [`test_grad_overlap.py`](tests/test_grad_overlap.py) | 梯度提前调度、跨卡一致性及双进程 Gloo 等价性 |
+| [`test_hp_reader.py`](tests/test_hp_reader.py) | 固定提交下的源码检索、行号、路径和文件访问范围 |
+| [`test_judge.py`](tests/test_judge.py) | 输入、逐步数值、吞吐量、逐卡显存与异常数据 |
+| [`test_local_launch.py`](tests/test_local_launch.py) | 本地启动、经验库作用域、参数校验与原地续跑 |
+| [`test_multi_device.py`](tests/test_multi_device.py) | 完整多角色流程、拒绝后重试、继承与断点恢复 |
+| [`test_multi_opportunities.py`](tests/test_multi_opportunities.py) | 通信机会与真实采样的匹配、缺失证据和禁移条件 |
+| [`test_multi_rate_limit.py`](tests/test_multi_rate_limit.py) | HTTP 429 的等待时间、重试上限和错误内容处理 |
+| [`test_multi_window_index.py`](tests/test_multi_window_index.py) | 通信窗口的父版归属、节点查询与存储释放边界 |
+| [`test_npu_bank.py`](tests/test_npu_bank.py) | 最优链的精确继承、并发更新和回执完整性 |
+| [`test_npu_continuous.py`](tests/test_npu_continuous.py) | 晋级后重新采图、回退、复盘、停止条件与跨任务继承 |
+| [`test_npu_evidence.py`](tests/test_npu_evidence.py) | NPU 采样与图的分页、字段过滤和错误分类 |
+| [`test_npu_local.py`](tests/test_npu_local.py) | 本地设备绑定、部署快照、Bash 环境与过期任务处理 |
+| [`test_npu_memory.py`](tests/test_npu_memory.py) | 经验记录的证据要求、去重、环境隔离与查找 |
+| [`test_npu_review.py`](tests/test_npu_review.py) | Python Pass 的入口、允许操作、语法和顶层副作用 |
+| [`test_npu_transport.py`](tests/test_npu_transport.py) | 部署包与模块入口、设备空闲判断、断线重试和锁 |
+| [`test_overlap_binding.py`](tests/test_overlap_binding.py) | 实际改动与提案目标的一致性、重复尝试限制 |
+| [`test_passes.py`](tests/test_passes.py) | 采图钩子拒绝叠加规则，仅在指定采样进程导出 FX |
+| [`test_prof_cause.py`](tests/test_prof_cause.py) | 等待归因去重、跨轮对照与反证 |
+| [`test_prof_collective.py`](tests/test_prof_collective.py) | 跨卡集合通信匹配、分组、缺卡与时间差 |
+| [`test_prof_critical.py`](tests/test_prof_critical.py) | 最慢卡选择和并发时间区间的去重 |
+| [`test_prof_fx.py`](tests/test_prof_fx.py) | FX 移动边界、别名、通信顺序和图修改检查 |
+| [`test_prof_liveness.py`](tests/test_prof_liveness.py) | 张量生命周期估算、分配记录与数据缺失 |
+| [`test_prof_query.py`](tests/test_prof_query.py) | 查询字段、筛选、排序、分组及输入保护 |
+| [`test_prof_ranks.py`](tests/test_prof_ranks.py) | 全卡采样开关、显存跟踪以及计时与采样分离 |
+| [`test_prof_remote.py`](tests/test_prof_remote.py) | 队列超时、历史采样归属和只读查询 |
+| [`test_prof_replay.py`](tests/test_prof_replay.py) | 调度预演、重复执行、无效改写与不可跨越的依赖 |
+| [`test_prof_stream.py`](tests/test_prof_stream.py) | 多流等待的区间合并、裁剪与重复计算 |
+| [`test_prof_targets.py`](tests/test_prof_targets.py) | 重复执行的 FSDP 图与通信事件的完整匹配 |
+| [`test_prof_time.py`](tests/test_prof_time.py) | 单步时间、卡间对齐、混合或损坏的采样 |
+| [`test_prof_trial.py`](tests/test_prof_trial.py) | 逐卡峰值、显存增长起点与数值失败摘要 |
+| [`test_prof_upstream.py`](tests/test_prof_upstream.py) | 等待前的主机发起、其他通信与跨组依赖 |
+| [`test_profile.py`](tests/test_profile.py) | 算子统计、通信加权汇总、格式回退与异常 CSV |
+| [`test_profiling.py`](tests/test_profiling.py) | 归档采样、草案、续跑、重新采集和证据完整性 |
+| [`test_refinement.py`](tests/test_refinement.py) | 失败层的选择、修订次数限制与跨任务证据核验 |
+| [`test_worker.py`](tests/test_worker.py) | 训练钩子的执行次序、异常恢复和采样干扰隔离 |

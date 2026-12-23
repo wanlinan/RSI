@@ -1,4 +1,0 @@
-{
-  "left": ["cast:float16>float32", "cast:float32>float16"],
-  "right": ["abs", "neg", "neg", "neg"]
-}

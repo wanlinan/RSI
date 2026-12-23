@@ -1,6 +1,7 @@
 """Fresh parent and child graphs, profiler output, and both ABBA references."""
 from contextlib import redirect_stdout
 from io import StringIO
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -132,6 +133,26 @@ class ContinuousVerifyTest(TestCase):
         self.assertEqual(w["reasons"], ["B4_cumulative_memory"])
         self.assertEqual(w["memory"]["B4"]["max_extra_mib"], 11)
         self.assertEqual(w["cumulative_memory"]["B4"]["max_extra_mib"], 31)
+
+    def test_second_window_noise_applies_to_both_windows_and_cli(self):
+        self.fixtures()
+        self.assertEqual(verify.WINDOWS, (("A1", "B1", "B2", "A2"), ("A3", "B3", "B4", "A4")))
+        self.assertEqual(experiment.ORDER, sum(verify.WINDOWS, ()))
+        path = self.root / "A4/rank-7.json"
+        rank = load(path)
+        for step in rank["steps"]:
+            step["ms"] = 102.
+        save(path, rank)
+        output = StringIO()
+        with redirect_stdout(output):
+            code = verify.main(["--root", str(self.root), "--pass-py", str(self.child),
+                                "--parent-sha256", self.a, "--min-gain", "0.005"])
+        report = json.loads(output.getvalue())
+        self.assertEqual((code, report["status"]), (1, "rejected"))
+        self.assertAlmostEqual(report["gate"], (102 - 99.6) / 99.6)
+        self.assertIn("steady_gain", report["windows"][0]["reasons"])
+        self.assertNotIn("sample_names", output.getvalue())
+        self.assertNotIn(self.root.name, output.getvalue())
 
     def test_wrong_parent_and_wrong_applied_graph_rejected(self):
         self.fixtures()

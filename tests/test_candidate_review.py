@@ -1,8 +1,7 @@
 """Candidate Profiler gates and role handoff with synthetic transport and model responses."""
 import json
-from unittest import TestCase
 
-from graph_rsi.experiment import session as npu_lead, profiling as prof_lead
+from graph_rsi.experiment import session
 from graph_rsi.backends.npu import transport as npu_transport
 from graph_rsi.experiment.source import sha
 from graph_rsi.experiment.records import load, save
@@ -13,49 +12,7 @@ else:
     import test_candidate_views as fixture, test_multi_device as device
 
 
-RESULT = dict(findings="两步的平均重叠增加十微秒", bottleneck_shift="慢卡仍在等通信",
-              degradation="核时间缺失，未能排除计算开销", counterevidence="慢卡总时长未下降",
-              next_test="只调整下一段独立计算", falsifier="第二步等待若增加则放弃")
-
-
-class CandidateReviewTest(TestCase):
-    setUp = fixture.CandidateViewsTest.setUp
-    call = fixture.CandidateViewsTest.call
-    trial = fixture.CandidateViewsTest.trial
-    reflect = fixture.CandidateViewsTest.reflect
-    finish = fixture.CandidateViewsTest.finish
-    rpc = fixture.CandidateViewsTest.rpc
-    captures = 0
-    no_sample = False
-
-    def pending(self, decision="discard"):
-        fixture.CandidateViewsTest.prepare(self, "--profile-candidates", "--profile-memory", "--measured-trials", "1")
-        path = self.out / "mission.json"
-        save(path, dict(load(path), candidate_analysis=True))
-        self.tools = npu_lead.DeviceTools(self.out)
-        self.call("baseline")
-        self.call("profile")
-        for name in prof_lead.READ:
-            self.call(name)
-        for view in ("profile", "graph"):
-            self.call("inspect", view=view)
-        ready = self.call("diagnose", **fixture.fixture.NOTES)
-        self.results["preflight"] = decision
-        status = self.trial(device.FIRST)
-        self.key = status["history"][-1]["id"]
-        self.assertEqual(status["next_action"], "diagnose_candidate")
-        self.assertEqual(status["candidate_due"], self.key)
-        self.assertEqual(status["candidate_analyses"], [])
-        self.stale = ready["context_id"]
-        return status
-
-    def evidence(self):
-        return self.call("inspect_candidate_evidence", trial_id=self.key)
-
-    def submit(self, recommendation="refine", **updates):
-        return self.call("diagnose_candidate", trial_id=self.key, recommendation=recommendation,
-                         **dict(RESULT, **updates))
-
+class CandidateReviewTest(fixture.CandidateFixture):
     def test_report_rechecks_pair_offline_and_keeps_gates_separate(self):
         from graph_rsi.experiment import overlap_report
         self.pending()
@@ -144,12 +101,12 @@ class CandidateReviewTest(TestCase):
             self.submit()
         note, = after["candidate_analyses"]
         self.assertEqual(note["trial_id"], self.key)
-        self.assertEqual(note["next_test"], RESULT["next_test"])
+        self.assertEqual(note["next_test"], fixture.RESULT["next_test"])
         self.assertEqual(note["evidence_sha256"], sha((self.out / f"candidate-evidence-{self.key}.json").read_bytes()))
         self.reflect()
         self.finish("measured_trials")
         npu_transport.rpc.reset_mock()
-        self.tools = npu_lead.DeviceTools(self.out)
+        self.tools = session.DeviceTools(self.out)
         self.assertEqual(self.evidence(), doc)
         self.assertEqual(self.call("inspect_candidate_diagnosis", trial_id=self.key), note)
         npu_transport.rpc.assert_not_called()
@@ -220,17 +177,12 @@ class CandidateReviewTest(TestCase):
         self.assertEqual(self.call("inspect_experience")["items"], [])
 
 
-class CandidateRoleLoopTest(TestCase):
-    """Real CLI, role MCP, DeviceLoop, state transitions and experience bank."""
-    setUp = device.MultiDeviceTest.setUp
-    launch = device.MultiDeviceTest.launch
-    resume = device.MultiDeviceTest.resume
-    captures = 0
-    no_sample = False
+class CandidateRoleLoopTest(device.TeamFixture, fixture.CandidateFixture):
+    """Real CLI, role MCP, controller, state transitions and experience bank."""
     interrupt = False
 
     def rpc(self, device_id, action, **args):
-        reply = fixture.CandidateViewsTest.rpc(self, device_id, action, **args)
+        reply = super().rpc(device_id, action, **args)
         if action == "poll":
             request = self.starts[args["token"]]
             metrics = reply["result"]["metrics"]
@@ -254,15 +206,15 @@ class CandidateRoleLoopTest(TestCase):
                 self.views.append(("candidate", view))
                 doc = view["evidence"]
                 action = "promote" if doc["decision"] == "keep" else "refine"
-                args = dict(RESULT, recommendation=action if doc["available"] else "insufficient")
+                args = dict(fixture.RESULT, recommendation=action if doc["available"] else "insufficient")
             elif name == "submit_planner" and "refinement" in view:
                 self.views.append(("planner", view))
                 args = dict(developer="comm", strategy="refine", reason="验证缩窄后的窗口", query="mm")
             else:
-                return device.MultiDeviceTest.reply(self, body)
+                return super().reply(body)
             return dict(status="completed", output=[dict(
                 type="function_call", name=name, call_id=name, arguments=json.dumps(args))])
-        return device.MultiDeviceTest.reply(self, body)
+        return super().reply(body)
 
     def test_two_rounds_refine_a_near_miss_on_original_parent(self):
         self.proposals = [device.FIRST, device.SECOND]

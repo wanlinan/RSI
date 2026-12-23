@@ -1,4 +1,4 @@
-"""Explicitly load a reviewed Pass on each rank of the DSV4.1 TextTrainer demo."""
+"""Explicitly load a reviewed Pass on each rank of the DSV4.1 TextTrainer."""
 from __future__ import annotations
 
 import os
@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from graph_rsi.tools.graph import passes
 from graph_rsi.backends.npu import worker
+from graph_rsi.tools.graph.chain import unpack
 from graph_rsi.tools.graph.codepass import transform
 from graph_rsi.experiment.source import read, sha
 from graph_rsi.experiment.records import save
@@ -17,10 +18,7 @@ def main():
         raise ValueError("Only run reviewed Python on an allocated node")
     path = Path(os.environ["GRAPH_RSI_PASS"])
     frozen = read(path, os.environ["GRAPH_RSI_SHA256"])
-    layers = [frozen]
-    if "GRAPH_RSI_MIN_GAIN" in os.environ:
-        from graph_rsi.tools.graph.chain import unpack
-        layers = unpack(frozen)
+    layers = unpack(frozen)
     original = passes.ProfilePass.run
 
     def apply(self, gm, config, **kwargs):

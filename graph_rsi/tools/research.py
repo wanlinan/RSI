@@ -4,13 +4,36 @@ from __future__ import annotations
 from collections import Counter
 import ast
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 import re
 
 from graph_rsi.experiment.source import sha
 from graph_rsi.experiment.records import load, save
 
 MAX_ROUNDS = 3
+
+# Normalized rewrite(gm) sources from examples/ at f06607f. Keep the
+# no-copy check independent of repository layout and device deployment.
+_ARCHIVED_PASSES = frozenset({
+    "039842f51574bf0842b971e129cc00900e96acbe3e0c9b8e488dd5edd359baf2",
+    "0fdae1d9ba2be9756d50ce0287aa40aa9f7b0899d51526b267f5c8729b3fa5c1",
+    "20c812feeb1d5b197675cdabed9da8d2a636e6a96244c0dfb486f8d7aa8b3421",
+    "2232b03fda8e09f9a252f0628098a8d7b62b3c151ad8c78dc0c110764e51b8d2",
+    "22c064d36a75bfd0f5eeee146739fdbc48e38ad54390c84c2f8a852de6842d77",
+    "2833099248b67b45b389283a31cfc65bf726a2da26c33d2f9533af7cc73a0fec",
+    "40dc9cac4429ec016f3e2392236e3ea1b56c7c6d4fb92179a00916ae2f538d02",
+    "4a9df3d648ae6a08c46bbfff27450d341012039a97f7215abee2517af2cc83cb",
+    "5246d8abc99e96b0f81fe4ff37e8c534c6e007f63f9b5d05a4b6d1ceaff6f410",
+    "6e9759c1d852c90afeb99f875a054160149852d947e4e7fb3704ba8340478106",
+    "7375b911ea84b6c554c91813041d9bcfad0d779408533b0a123eb9e5da40c4f2",
+    "899abb95a5b8ed963040ebdda28a11e79b8e9b7883d17eba117660a5b764796c",
+    "962f52d7c46fcf7e9576d82b2875f326973aff5debba486a36a58bf11a7f4938",
+    "9b75c3a7a1ab104e10392b25b7aef3b5ac4b4945dc4b2314f2686fe792ee3998",
+    "a24738b1fa590b660207cae7efa67ae1d04a451c6ea7062dcee40d2fac2b812c",
+    "d217847255435e9df0405e7663b2dabfaa17ef6c340d2650e41efa1ddf94f4aa",
+    "f0027424eb0d0f01bff6bbd58e6c805ae6a22e4cc267834ddca5895fce71e398",
+    "ffd9599974ccdb1d3b42c62fd207b1fe540411c6ace34a2ba0d0aead4f884b31",
+})
 
 
 def _fingerprint(raw):
@@ -31,21 +54,25 @@ def _fingerprint(raw):
         name = getattr(node, field, None)
         if name in local:
             setattr(node, field, f"local_{local[name]}")
-    return ast.dump(tree)
+
+    # ast.dump includes different empty fields across Python releases.
+    def canonical(value):
+        if isinstance(value, ast.AST):
+            fields = [(k, canonical(v)) for k, v in ast.iter_fields(value) if v is not None and v != []]
+            return type(value).__name__, fields
+        if isinstance(value, list):
+            return [canonical(item) for item in value]
+        return value
+
+    return sha(repr(canonical(tree)).encode())
 
 
 def check_layer(raw):
     """Only independent rewrites or a checked upstream request, including on restore."""
     from graph_rsi.tools.graph.review import review_authored
     review_authored(raw)
-    sample = _fingerprint(raw)
-    examples = Path(__file__).resolve().parents[2] / "examples"
-    for path in examples.rglob("*.py*"):
-        if path.is_symlink() or not path.name.endswith((".py", ".py.txt")):
-            continue
-        contents = path.read_bytes()
-        if b"def rewrite(" in contents and _fingerprint(contents) == sample:
-            raise ValueError("自主模式禁止复用 RSI 仓库已有 Pass，请使用独立经验库或提交独立实现")
+    if _fingerprint(raw) in _ARCHIVED_PASSES:
+        raise ValueError("自主模式禁止复用 RSI 仓库已有 Pass，请使用独立经验库或提交独立实现")
 
 
 def check_parent(raw):

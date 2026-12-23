@@ -121,6 +121,11 @@ def inspect(tools, state, args):
     if not entries or args.get("trial_id") or view not in ("graph", "profile", "source"):
         return None
     key, event, _ = entries[-1]
+    # Before the first measurement an archive can seed a draft. Once a
+    # candidate advances, a default query must never expose its parent's FX.
+    best = cont.winner(state["events"])
+    if best and event["sha256"] != best["sha256"]:
+        raise ValueError("Capture the incumbent profile first")
     if view == "source":
         if key != "archive":
             return None

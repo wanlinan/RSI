@@ -1,4 +1,4 @@
-"""Execute a single Skill request inside an already locked DSV4.1 workspace."""
+"""Execute one continuous experiment stage inside an already locked DSV4.1 workspace."""
 from __future__ import annotations
 
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
@@ -15,7 +15,7 @@ from graph_rsi.experiment import source
 from graph_rsi.experiment.judge import MIB, MemoryViolation, NumericalMismatch
 from graph_rsi.experiment.records import load, save
 from graph_rsi.backends.npu.evidence import evidence
-from graph_rsi.tools.graph.review import review
+from graph_rsi.tools.graph.chain import pack, unpack
 from graph_rsi.tools.profiler.trial import pressure
 
 
@@ -28,9 +28,9 @@ def _guard():
 def _settings(record_graph, min_gain, parent, parent_path):
     """Expose only this action's control, cutoff and optional graph dump to torchrun."""
     values = {"GRAPH_RSI_RECORD_FX": "1" if record_graph else "0",
-              "GRAPH_RSI_MIN_GAIN": None if min_gain is None else str(min_gain),
-              "GRAPH_RSI_PARENT_SHA256": parent if min_gain is not None else None,
-              "GRAPH_RSI_PARENT": str(parent_path) if parent else ("" if min_gain is not None else None)}
+              "GRAPH_RSI_MIN_GAIN": str(min_gain),
+              "GRAPH_RSI_PARENT_SHA256": parent,
+              "GRAPH_RSI_PARENT": str(parent_path) if parent else ""}
     previous = {k: os.environ.get(k) for k in values}
 
     def apply(settings):
@@ -122,7 +122,7 @@ def _failure(root, stage, exc):
     return _reply("failed", stage=stage, reason=reason, errors=items[:8], pass_lines=lines, **details)
 
 
-def _measure(root, stage, config, digest, *, parent="", min_gain=None, restore=False):
+def _measure(root, stage, config, digest, *, parent, min_gain, restore=False):
     rows = experiment.records(root / stage, config)
     candidate = stage.startswith("preflight/")
     control = None
@@ -140,53 +140,34 @@ def _measure(root, stage, config, digest, *, parent="", min_gain=None, restore=F
                    hits=hits, audit=prints)
     if not candidate:
         return _reply("ok", **metrics)
-    cutoff = verify.CONTRACT["min_gain"]
-    if min_gain is not None:
-        cutoff = 0 if restore else min_gain
-        metrics.update(cumulative_gain=metrics["gain"], parent_sha256=parent,
-                       layer_hits=[a.get("layer_hits", a["hits"]) for a in audits])
-        incumbent = None
-        if parent:
-            incumbent = experiment.records(root / "preflight" / parent, config)
-            experiment.check_pass(incumbent, parent)
-            prior = [row["audit"]["python"] for row in incumbent]
-            if any(a["before"] != b["before"] for a, b in zip(prior, prints, strict=True)):
-                return _reply("failed", reason="graph_mismatch")
-            # Original is the lifetime memory and numerical reference. Comparing
-            # only to the latest parent would allow small changes to compound.
-            incremental = experiment.compare(rows, incumbent)
-            metrics.update(gain=incremental["gain"], parent_memory=incremental["memory"],
-                           parent_max_error=incremental["max_error"])
-        metrics["pressure"] = pressure(rows, control, incumbent)
-        if parent:
-            if all(a["after"] == b["after"] for a, b in zip(prior, prints, strict=True)):
-                return _reply("discard", reason="no_effect", **metrics)
-        if metrics["cumulative_gain"] <= 0:
-            return _reply("discard", reason="insufficient_gain", **metrics)
-    if metrics["gain"] <= cutoff:
+    cutoff = 0 if restore else min_gain
+    metrics.update(cumulative_gain=metrics["gain"], parent_sha256=parent,
+                   layer_hits=[a.get("layer_hits", a["hits"]) for a in audits])
+    incumbent = None
+    if parent:
+        incumbent = experiment.records(root / "preflight" / parent, config)
+        experiment.check_pass(incumbent, parent)
+        prior = [row["audit"]["python"] for row in incumbent]
+        if any(a["before"] != b["before"] for a, b in zip(prior, prints, strict=True)):
+            return _reply("failed", reason="graph_mismatch")
+        # Original is the lifetime memory and numerical reference. Comparing
+        # only to the latest parent would allow small changes to compound.
+        incremental = experiment.compare(rows, incumbent)
+        metrics.update(gain=incremental["gain"], parent_memory=incremental["memory"],
+                       parent_max_error=incremental["max_error"])
+    metrics["pressure"] = pressure(rows, control, incumbent)
+    if parent and all(a["after"] == b["after"] for a, b in zip(prior, prints, strict=True)):
+        return _reply("discard", reason="no_effect", **metrics)
+    if metrics["cumulative_gain"] <= 0 or metrics["gain"] <= cutoff:
         return _reply("discard", reason="insufficient_gain", **metrics)
     return _reply("keep", **metrics)
 
 
-def _verify(root, path, config, digest, *, parent="", min_gain=None):
-    options = {} if min_gain is None else dict(parent_sha256=parent, min_gain=min_gain)
-    report = verify.verify(root, path, **options)
+def _verify(root, path, config, digest, *, parent, min_gain):
+    report = verify.verify(root, path, parent_sha256=parent, min_gain=min_gain)
     if (report["status"] == "invalid" or report["config_sha256"] != config
-            or (min_gain is not None and report.get("parent_sha256") != parent)
-            or report["pass_sha256"] != digest):
+            or report.get("parent_sha256") != parent or report["pass_sha256"] != digest):
         return _reply("failed", reason="invalid_verification")
-    rows = experiment.records(root / "preflight" / digest, config)
-    experiment.check_pass(rows, digest)
-    changed = {}
-    for stage in experiment.ORDER:
-        current = experiment.records(root / stage, config)
-        for i, (old, new) in enumerate(zip(rows, current, strict=True)):
-            expected, actual = old["audit"]["python"], new["audit"]["comparison"]
-            if (actual["before"] != expected["before"] or
-                    (stage[0] == "B" and actual["after"] != expected["after"])):
-                changed.setdefault(stage, []).append(i)
-    if changed:
-        report.update(status="rejected", reason="graph_mismatch", mismatched_ranks=changed)
     save(root / "verification.json", report)
     return _reply(report["status"], **report)
 
@@ -280,20 +261,15 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
     profile_candidate = request.get("profile_candidate", False)
     candidate_memory = request.get("candidate_memory", False)
     diagnose_veto = request.get("diagnose_memory_veto", False)
-    replay_veto = request.get("diagnostic_replay", False)
-    continuous = "min_gain" in request
     min_gain = request.get("min_gain")
     parent, restore = request.get("parent_sha256", ""), request.get("restore", False)
     needs_source = action in ("preflight", "profile-pass", "verify")
     if (action not in ("baseline", "profile", "preflight", "profile-pass", "verify")
             or type(profile_candidate) is not bool or type(candidate_memory) is not bool
             or type(diagnose_veto) is not bool or (diagnose_veto and not profile_candidate)
-            or type(replay_veto) is not bool
-            or (replay_veto and (action != "profile-pass" or not continuous or not profile_all_ranks
-                                 or _diagnostic or not digest or parent == digest))
             or (candidate_memory and not profile_candidate)
-            or (profile_candidate and (not continuous or restore or action != "preflight"))
-            or (_diagnostic and (not continuous or action != "profile-pass"))
+            or (profile_candidate and (restore or action != "preflight"))
+            or (_diagnostic and action != "profile-pass")
             or type(profile_memory) is not bool or (profile_memory and not profile_all_ranks)
             or type(profile_all_ranks) is not bool
             or (profile_all_ranks and action not in ("profile", "profile-pass"))
@@ -301,11 +277,11 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
             or type(deadline) not in (float, int) or not math.isfinite(deadline)
             or not isinstance(config, str) or not re.fullmatch(verify.SHA, config)
             or not isinstance(digest, str) or not isinstance(candidate, str)
-            or (continuous and (type(min_gain) is not float or not 0 < min_gain < 1))
+            or type(min_gain) is not float or not 0 < min_gain < 1
             or not isinstance(parent, str) or type(restore) is not bool
-            or (parent and (not continuous or not needs_source or not re.fullmatch(verify.SHA, parent)
+            or (parent and (not needs_source or not re.fullmatch(verify.SHA, parent)
                             or (digest == parent and action != "profile-pass")))
-            or (restore and (not continuous or action != "preflight" or parent))
+            or (restore and (action != "preflight" or parent))
             or bool(digest) != needs_source or (digest and not re.fullmatch(verify.SHA, digest))
             or bool(candidate) != (action == "preflight")):
         return _reply("blocked", reason="invalid_request")
@@ -317,26 +293,7 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
     stage = action
     try:
         root.mkdir(parents=True, exist_ok=True)
-        if replay_veto:
-            # Backfill a missing diagnostic from an older deployment. Require a real
-            # memory veto and the exact preflight chain, never an arbitrary Pass.
-            from graph_rsi.tools.graph.chain import pack, unpack
-            layers = unpack(source.read(path, digest))
-            prefix = source.sha(pack([v.decode() for v in layers[:-1]])) if len(layers) > 1 else ""
-            if prefix != parent:
-                return _reply("blocked", reason="parent_mismatch")
-            previous = "preflight/" + digest
-            try:
-                _measure(root, previous, config, digest, parent=parent, min_gain=min_gain)
-            except MemoryViolation:
-                timed = _rejected_measurement(root, previous, config, digest, parent)
-                if not timed:
-                    return _reply("blocked", reason="unverified_preflight")
-            else:
-                return _reply("blocked", reason="expected_memory_veto")
-            _diagnostic = True
-        if (action == "verify" and (continuous or request.get("separate_windows"))
-                or continuous and action == "profile-pass"):
+        if action in ("verify", "profile-pass"):
             # Each frozen candidate gets a fresh pair of windows. A failed comparison
             # cannot be replayed or combined with runs from a different candidate.
             category = "comparisons" if action == "verify" else "profiles"
@@ -351,17 +308,13 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
             raw = candidate.encode("utf8") if action == "preflight" else source.read(path, digest)
             if source.sha(raw) != digest:
                 return _reply("blocked", reason="source_digest")
-            if continuous:
-                # Unpack validates the wrapper and reviews each original source.
-                # Every ordinary trial may append exactly one layer to its control.
-                from graph_rsi.tools.graph.chain import pack, unpack
-                layers = unpack(raw)
-                if action != "profile-pass" and not restore:
-                    prefix = source.sha(pack([v.decode() for v in layers[:-1]])) if len(layers) > 1 else ""
-                    if parent != prefix:
-                        return _reply("blocked", reason="parent_mismatch")
-            else:
-                review(raw)
+            # Unpack validates the wrapper and reviews each original source.
+            # Every ordinary trial may append exactly one layer to its control.
+            layers = unpack(raw)
+            if action != "profile-pass" and not restore:
+                prefix = source.sha(pack([v.decode() for v in layers[:-1]])) if len(layers) > 1 else ""
+                if parent != prefix:
+                    return _reply("blocked", reason="parent_mismatch")
         for name in stages:
             stage = f"preflight/{digest}" if name == "preflight" else name
             if (root / stage).exists() or (name == "preflight" and path.exists()):
@@ -398,7 +351,7 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
             log = root / (stage.replace("/", "-") + ".log")
             with log.open("x", encoding="utf8") as out, redirect_stdout(out), redirect_stderr(out):
                 try:
-                    record = name == "profile" or (continuous and name == "profile-pass")
+                    record = name in ("profile", "profile-pass")
                     with _settings(record, min_gain, parent, parent_path):
                         experiment.main(args)
                 except (Exception, SystemExit):
@@ -411,10 +364,6 @@ def run(root: Path, recipe: Path, request: dict, *, checkpoint=None, _diagnostic
         if action == "verify":
             return _verify(root, path, config, digest, parent=parent, min_gain=min_gain)
         if action in ("profile", "profile-pass"):
-            if replay_veto:
-                return _reply("ok", diagnostic_only=True, timed_audit=timed["audit"],
-                              capture_sha256=_check_capture(root / action, digest, timed["audit"]),
-                              sample=evidence(root, action, "profile"))
             return _reply("ok", **evidence(root, action, "profile"))
         measured = _measure(root, stage, config, digest, parent=parent, min_gain=min_gain, restore=restore)
         if profile_candidate and (measured["decision"] == "keep" or

@@ -168,7 +168,7 @@ def rpc(data):
         ticket.mkdir(parents=True, exist_ok=False)
         save(ticket / "request.json", data["request"])
         with (ticket / "worker.log").open("xb") as log:
-            worker = subprocess.Popen([sys.executable, "-B", "-m", "graph_rsi.npu_remote", ticket.name],
+            worker = subprocess.Popen([sys.executable, "-B", "-m", "graph_rsi.backends.npu.remote", ticket.name],
                                       cwd=HERE, start_new_session=True, stdin=subprocess.DEVNULL,
                                       stdout=log, stderr=subprocess.STDOUT)
         save(ticket / "owner.json", dict(pid=worker.pid))

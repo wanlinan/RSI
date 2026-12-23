@@ -5,10 +5,9 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from graph_rsi.backends.npu.verify import WINDOWS
-from graph_rsi.memory import best as npu_bank, experience as npu_memory
+from graph_rsi.memory import best as npu_bank
 from graph_rsi.experiment.source import sha
 from graph_rsi.experiment.records import load, save
-from graph_rsi.experiment.session import _hash, _short
 
 
 SCOPE = "1" * 64
@@ -37,35 +36,11 @@ class BankTest(TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.memory = Path(tmp.name) / "memory"
-        self.archive = Path(tmp.name) / "run"
 
-    def legacy(self):
-        self.archive.mkdir()
-        spec = dict(device=dict(scope=SCOPE, identity=dict(resources=[CONFIG])))
-        event = verified()
-        pre = dict(id="t03-1005abcd", stage="preflight", decision="keep", sha256=BASE_SHA, metrics={})
-        events = [pre, event]
-        draft = dict(trial_id=event["id"], trigger="汇总查表耗时", mechanism="分散热点",
-                     claim="本次复测有效", limits="只验证了四层")
-        notes = npu_memory.commit(self.memory, SCOPE, events, [draft])
-        summary = dict(context_id=_hash([spec, events, True]), next_action="closed", pending=None,
-                       learning_complete=True, history=[_short(e) for e in events], lessons=notes)
-        state = dict(events=events, closed=True, pending=None, learned=[notes[0]["id"]])
-        for key, data in (("mission", spec), ("campaign", state), ("summary", summary)):
-            save(self.archive / (key + ".json"), data)
-        for e in events:
-            save(self.archive / (e["id"] + ".json"), e)
-        self.source = self.archive / (pre["id"] + ".py")
-        self.source.write_bytes(BASE.encode())
-
-    def test_import_and_exact_byte_replay(self):
-        self.legacy()
-        self.assertIsNone(npu_bank.load_best(self.memory, SCOPE))
-        best = npu_bank.import_best(self.memory, SCOPE, self.archive)
+    def test_exact_byte_replay_is_scoped(self):
+        best = npu_bank.save_best(self.memory, SCOPE, [BASE], verified(), "")
         self.assertEqual(best["chain"], [BASE])
         self.assertEqual(best["sha256"], BASE_SHA)
-        self.assertEqual(best["trial_id"], verified()["id"])
-        self.assertEqual(npu_bank.import_best(self.memory, SCOPE, self.archive), best)
         self.assertEqual(npu_bank.load_best(self.memory, SCOPE), best)
         self.assertIsNone(npu_bank.load_best(self.memory, OTHER))
 
@@ -105,24 +80,6 @@ class BankTest(TestCase):
         unsafe = "import os\n" + BASE
         with self.assertRaises(ValueError):
             npu_bank.save_best(self.memory, SCOPE, [unsafe], verified(sha(unsafe.encode())), "")
-        self.assertIsNone(npu_bank.load_best(self.memory, SCOPE))
-
-    def test_archive_tampering_and_missing_note(self):
-        self.legacy()
-        for memory, scope in ((self.memory, OTHER), (self.archive / "empty", SCOPE)):
-            with self.assertRaises(ValueError):
-                npu_bank.import_best(memory, scope, self.archive)
-        for name, patch_data in (("campaign", {"closed": False}), ("summary", {"context_id": OTHER}),
-                                 ("summary", {"lessons": []}), (verified()["id"], {"decision": "rejected"})):
-            path = self.archive / (name + ".json")
-            data = load(path)
-            save(path, data | patch_data)
-            with self.assertRaises(ValueError):
-                npu_bank.import_best(self.memory, SCOPE, self.archive)
-            save(path, data)
-        self.source.write_bytes(DELTA.encode())
-        with self.assertRaises(ValueError):
-            npu_bank.import_best(self.memory, SCOPE, self.archive)
         self.assertIsNone(npu_bank.load_best(self.memory, SCOPE))
 
     def test_bank_tampering_is_detected(self):

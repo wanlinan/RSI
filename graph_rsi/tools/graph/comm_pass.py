@@ -210,7 +210,7 @@ def inspect_windows(folder):
         if mode == "grad_ready":
             if existing:
                 continue
-            from graph_rsi.legacy.grad_overlap import plan
+            from graph_rsi.tools.graph.grad_overlap import plan
             counts = [0]
             for row in rows:
                 counts.append(counts[-1] + (row["target"] == "aten.matmul_backward.default"))
@@ -372,7 +372,7 @@ def optimize_communication(gm, *, mode, budget_mib, depth):
     """Pack compatible collectives or schedule functional async launches and waits."""
     _check(mode, budget_mib, depth)
     if mode == "grad_ready":
-        from graph_rsi.legacy.grad_overlap import apply
+        from graph_rsi.tools.graph.grad_overlap import apply
         apply(gm, budget_mib * _MIB, depth)
     elif mode.startswith("bucket_"):
         _bucket(gm, mode, budget_mib * _MIB, depth)

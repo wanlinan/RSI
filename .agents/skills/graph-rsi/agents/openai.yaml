@@ -1,4 +1,0 @@
-interface:
-  display_name: "Graph RSI"
-  short_description: "分析 HyperParallel 静态图性能，设计并验证新的优化 Pass"
-  default_prompt: "使用 $graph-rsi 主导静态图优化。读取采样和历史经验，自主设计 Pass、执行验证、分析失败并迭代，复测后归档经验。"

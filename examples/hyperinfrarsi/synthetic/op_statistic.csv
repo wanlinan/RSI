@@ -1,4 +1,0 @@
-OP Type,Total Time(us),Count,Core Type
-Cast,920,20,AI_CORE
-Neg,50,30,AI_CORE
-Abs,30,10,AI_CORE

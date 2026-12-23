@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from graph_rsi.tools.graph import passes
 from graph_rsi.backends.npu import worker
+from graph_rsi.tools.graph.chain import unpack
 from graph_rsi.tools.graph.codepass import _fingerprint, _interface
 from graph_rsi.experiment.source import read, sha
 
@@ -19,14 +20,11 @@ def main():
     if mode not in {"A", "B"} or len(expected) != 64:
         raise ValueError("Need matched control A or candidate B and an audited digest")
     candidate = read(Path(os.environ["GRAPH_RSI_PASS"]), expected)
-    continuous = "GRAPH_RSI_MIN_GAIN" in os.environ
-    parent = os.environ.get("GRAPH_RSI_PARENT_SHA256", "") if continuous else ""
+    parent = os.environ["GRAPH_RSI_PARENT_SHA256"]
+    min_gain = float(os.environ["GRAPH_RSI_MIN_GAIN"])
     control = read(Path(os.environ["GRAPH_RSI_PARENT"]), parent) if parent else None
     raw = candidate if mode == "B" else control
-    layers = [raw] if raw is not None else []
-    if continuous and raw is not None:
-        from graph_rsi.tools.graph.chain import unpack
-        layers = unpack(raw)
+    layers = unpack(raw) if raw is not None else []
     original = passes.ProfilePass.run
 
     def apply(self, gm, config, **kwargs):
@@ -43,10 +41,8 @@ def main():
         after = _fingerprint(gm)
         if (before != after) != (raw is not None) or _interface(gm) != interface:
             raise ValueError("Unexpected graph effect")
-        audit = dict(variant=mode, sha256=expected, before=before, after=after)
-        if continuous:
-            audit.update(parent_sha256=parent, min_gain=float(os.environ["GRAPH_RSI_MIN_GAIN"]))
-        self.audit["comparison"] = audit
+        self.audit["comparison"] = dict(variant=mode, sha256=expected, before=before, after=after,
+                                        parent_sha256=parent, min_gain=min_gain)
         return gm
 
     with patch.object(passes.ProfilePass, "run", apply):

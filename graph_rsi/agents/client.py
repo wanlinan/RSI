@@ -17,7 +17,7 @@ import time
 from urllib.parse import unquote, urlsplit
 from urllib.request import getproxies, proxy_bypass
 
-from graph_rsi.agents.server import ALL_ROLES, VERSION
+from graph_rsi.agents.server import ROLES, VERSION
 
 
 class BudgetExpired(TimeoutError):
@@ -84,7 +84,7 @@ def python_env():
 @contextmanager
 def channel(role, view):
     """Start a fresh stdio server. Neither API keys nor other views are inherited."""
-    if role not in ALL_ROLES:
+    if role not in ROLES:
         raise ValueError("未知角色")
     env = python_env()
     env.update({k: os.environ[k] for k in ("TEMP", "TMP") if k in os.environ})

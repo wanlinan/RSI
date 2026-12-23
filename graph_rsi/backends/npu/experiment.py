@@ -104,7 +104,6 @@ def plan(root, stage, config, digest, *, diagnostic=False):
     preflight = root / "preflight" / (digest or "")
     if stage == "preflight":
         return preflight, control
-    continuous = "GRAPH_RSI_MIN_GAIN" in os.environ
     if stage in ORDER or stage == "profile-pass":
         rows = records(preflight, config)
         check_pass(rows, digest)
@@ -112,28 +111,27 @@ def plan(root, stage, config, digest, *, diagnostic=False):
         # memory veto. It cannot supply a control, a gain or a verification.
         if diagnostic:
             evaluate(rows, baseline(), CONTRACT, control)
-        elif compare(rows, control)["gain"] <= CONTRACT["min_gain"] and not continuous:
-            raise ValueError("Insufficient preflight speedup")
+        else:
+            compare(rows, control)
     if stage in ORDER:
-        if continuous:
-            parent = os.environ.get("GRAPH_RSI_PARENT_SHA256", "")
-            gain = float(os.environ["GRAPH_RSI_MIN_GAIN"])
-            if not 0 < gain < 1:
-                raise ValueError("Invalid minimum gain")
-            if parent:
-                if parent == digest:
-                    raise ValueError("Parent and candidate must differ")
-                source.read(Path(os.environ["GRAPH_RSI_PARENT"]), parent)
-                parent_rows = records(root / "preflight" / parent, config)
-                check_pass(parent_rows, parent)
-                compare(parent_rows, control)
+        parent = os.environ.get("GRAPH_RSI_PARENT_SHA256", "")
+        gain = float(os.environ["GRAPH_RSI_MIN_GAIN"])
+        if not 0 < gain < 1:
+            raise ValueError("Invalid minimum gain")
+        if parent:
+            if parent == digest:
+                raise ValueError("Parent and candidate must differ")
+            source.read(Path(os.environ["GRAPH_RSI_PARENT"]), parent)
+            parent_rows = records(root / "preflight" / parent, config)
+            check_pass(parent_rows, parent)
+            compare(parent_rows, control)
         for name in ORDER[:ORDER.index(stage)]:
             previous = records(root / name, config)
             for row in previous:
                 audit = row["audit"]["comparison"]
                 if audit["sha256"] != digest or audit["variant"] != name[0]:
                     raise ValueError("Frozen comparison changed")
-                if continuous and (audit["parent_sha256"] != parent or audit["min_gain"] != gain):
+                if audit["parent_sha256"] != parent or audit["min_gain"] != gain:
                     raise ValueError("Frozen parent or threshold changed")
             compare(previous, control)
     return root / stage, control

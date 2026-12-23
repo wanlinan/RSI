@@ -22,7 +22,7 @@ def build(folder, *, include_capabilities=True):
     """Device-side projection. No tensor values, arbitrary kwargs or free-form strings."""
     from graph_rsi.backends.npu.evidence import _node
     from graph_rsi.tools.profiler.fx import _edges, _opportunity, _payload, _barrier, _alias, _FSDP
-    from graph_rsi.legacy.comm_pass import inspect_windows
+    from graph_rsi.tools.graph.comm_pass import inspect_windows
     path = Path(folder) / "rank-0-graph.json"
     if not path.is_file() or path.is_symlink():
         return dict(available=False, reason="missing_graph")

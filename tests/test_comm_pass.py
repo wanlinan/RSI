@@ -1,12 +1,13 @@
 """FX replay and actual HyperParallel bucket transformations, no accelerator required."""
 import copy
+import importlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from graph_rsi.legacy.comm_pass import inspect_windows
+from graph_rsi.tools.graph.comm_pass import inspect_windows
 from graph_rsi.tools.graph.codepass import _graph, transform
 from graph_rsi.tools.graph.chain import pack, unpack
 from graph_rsi.tools.graph.review import review
@@ -25,6 +26,11 @@ def source(mode, budget=16, depth=1):
 
 
 class SourceTest(unittest.TestCase):
+    def test_reviewed_import_resolves_to_the_checked_implementation(self):
+        from graph_rsi.comm_pass import optimize_communication
+        from graph_rsi.tools.graph import comm_pass
+        self.assertIs(optimize_communication, comm_pass.optimize_communication)
+
     def test_literal_only(self):
         raw = source("bucket_ag")
         review(raw)
@@ -135,13 +141,13 @@ class CommTest(unittest.TestCase):
         self.assertEqual((after["stop"], after["matmul_backward"], after["matmul"]), (5, 1, 2))
 
         # A saved parent has FX rows but not the live GraphModule marker.
-        from graph_rsi.legacy.grad_overlap import plan
-        with patch("graph_rsi.legacy.grad_overlap._validated_plan", return_value=plan(_graph(model), 64 << 20, 4)):
+        from graph_rsi.tools.graph.grad_overlap import plan
+        with patch("graph_rsi.tools.graph.grad_overlap._validated_plan", return_value=plan(_graph(model), 64 << 20, 4)):
             transform(model, [source("grad_ready", 64, 4)])
         current = report()
         self.assertEqual(current["existing_grad_windows"], 1)
         # Finishing the previous gradient can separate a producer from its scaling.
-        from graph_rsi.legacy.comm_pass import _existing_grad_windows
+        from graph_rsi.tools.graph.comm_pass import _existing_grad_windows
         rows = _graph(model)
         i = next(i for i, r in enumerate(rows) if r.get("comm_type") == "fsdp_reduce_scatter")
         rows.insert(i-2, dict(name="prior_wait", target="_c10d_functional.wait_tensor", inputs=["other"]))
@@ -166,7 +172,7 @@ class CommTest(unittest.TestCase):
 
     def native(self, mode, *, mismatch=False, **kwargs):
         try:
-            from hyper_parallel.compile.passes.bucketing import planner
+            importlib.import_module('hyper_parallel.compile.passes.bucketing.planner')
         except ModuleNotFoundError:
             self.skipTest("optional HyperParallel installation")
         gm = self.model(rs=mode == "bucket_rs", **kwargs)
@@ -189,10 +195,10 @@ class CommTest(unittest.TestCase):
 
     def test_reused_logical_name_with_distinct_tp_slices(self):
         try:
-            from hyper_parallel.compile.passes.bucketing import planner
+            importlib.import_module('hyper_parallel.compile.passes.bucketing.planner')
         except ModuleNotFoundError:
             self.skipTest("optional HyperParallel installation")
-        from graph_rsi.legacy.comm_pass import _validate_all
+        from graph_rsi.tools.graph.comm_pass import _validate_all
         from types import SimpleNamespace
         plan = SimpleNamespace(group_ranks={"fsdp_unit_0": (0, 2)}, group_digest=lambda _: "even")
         groups = [(0, 2), (1, 3), (0, 2), (1, 3)]
@@ -212,7 +218,7 @@ class CommTest(unittest.TestCase):
             from hyper_parallel.compile.passes.bucketing import planner
         except ModuleNotFoundError:
             self.skipTest("optional HyperParallel installation")
-        from graph_rsi.legacy.comm_pass import _plan
+        from graph_rsi.tools.graph.comm_pass import _plan
         gm = self.model()
         graph = gm.graph
         first, second = [n for n in graph.nodes if n.meta.get("comm_type") == "fsdp_all_gather"]

@@ -1,13 +1,14 @@
 """Static provenance checks. Never import or execute a proposed transform."""
-import re
-from pathlib import Path
 from unittest import TestCase
+from unittest.mock import patch
 
 from graph_rsi.tools import research
 from graph_rsi.tools.graph.chain import pack
 
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples/hyperinfrarsi/dsv41"
+# Synthetic archive entry with a fixed digest to catch incompatible AST serialization.
+LAYER = 'def rewrite(gm):\n    for n in gm.graph.nodes:\n        n.update_arg(1, 2)\n'
+DIGEST = "fc345a81f044171b0e765285bb2da13fb4de8d4eb5d57a0fb4cdcfded7ba9fe6"
 REVISION = "1" * 40
 MODULE = "hyper_parallel.compile.passes.nonexistent.fixture"
 FILE = MODULE.replace(".", "/") + ".py"
@@ -28,17 +29,16 @@ def page(*items, **changes):
 
 
 class AutonomousProvenanceTest(TestCase):
-    def test_rsi_example_and_renamed_copy_both_rejected(self):
-        source = (EXAMPLES / "gather.py").read_text(encoding="utf8")
-        renamed = re.sub(r"\bgm\b", "module_arg", re.sub(r"\btake\b", "item_node", source))
-        self.assertNotEqual(source, renamed)
-        for text in (source, "# different label\n" + renamed):
-            with self.subTest(original=text == source), self.assertRaisesRegex(ValueError, "RSI"):
+    @patch.object(research, "_ARCHIVED_PASSES", {DIGEST})
+    def test_archived_pass_and_renamed_copy_both_rejected(self):
+        renamed = LAYER.replace("gm", "module_arg").replace("for n in", "for node in").replace("n.", "node.")
+        for text in (LAYER, "# new label\n" + renamed):
+            with self.subTest(original=text == LAYER), self.assertRaisesRegex(ValueError, "RSI"):
                 research.check_layer(text.encode())
+        self.assertIsNone(research.check_layer(LAYER.replace("1, 2", "1, 3").encode()))
 
     def test_busy_devices_retry_without_losing_review_and_stop_before_budget(self):
         from types import SimpleNamespace
-        from unittest.mock import patch
         from graph_rsi.controller import Controller
 
         loop = SimpleNamespace(autonomous=True, spec=dict(candidate_analysis=True, device={},
@@ -60,13 +60,13 @@ class AutonomousProvenanceTest(TestCase):
         for module, names in npu_review._OTHER.items():
             self.assertEqual(set(rules["modules"][module]), names)
 
+    @patch.object(research, "_ARCHIVED_PASSES", {DIGEST})
     def test_inherited_chain_checks_each_layer(self):
-        example = (EXAMPLES / "sinkhorn.py").read_text(encoding="utf8")
         second = REQUEST.replace("FixturePass", "SecondFixturePass")
         self.assertIsNone(research.check_parent(pack([REQUEST, second])))
-        for layers in ([example], [example, REQUEST], [REQUEST, example], [REQUEST, example, second]):
+        for layers in ([LAYER], [LAYER, REQUEST], [REQUEST, LAYER], [REQUEST, LAYER, second]):
             archive = pack(layers)
-            with self.subTest(index=layers.index(example)), self.assertRaisesRegex(ValueError, "RSI"):
+            with self.subTest(index=layers.index(LAYER)), self.assertRaisesRegex(ValueError, "RSI"):
                 research.check_parent(archive)
 
     def test_verified_upstream_invocation_can_span_read_pages(self):

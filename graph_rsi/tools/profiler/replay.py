@@ -150,15 +150,15 @@ def replay(folder: Path, raw: bytes, *, target=None) -> dict:
     reason = "invalid_fx_dump"
     try:
         gm, originals = _project(torch, json.loads(path.read_bytes()))
-        from graph_rsi.legacy.comm_pass import request
+        from graph_rsi.tools.graph.comm_pass import request
         import ast
         native = request(ast.parse(raw.decode("utf-8-sig")))
         if native is not None:
             if native["mode"] == "grad_ready":
-                from graph_rsi.legacy.grad_overlap import plan
+                from graph_rsi.tools.graph.grad_overlap import plan
                 # Read-only planning with the same implementation as the live rewrite.
                 # The all-rank wire-plan check is deliberately not simulated here.
-                from graph_rsi.legacy.comm_pass import _existing_grad_windows
+                from graph_rsi.tools.graph.comm_pass import _existing_grad_windows
                 rows = list(originals.values())
                 if _existing_grad_windows(rows):
                     return dict(result, available=True, valid=False, reason="existing_gradient_windows")

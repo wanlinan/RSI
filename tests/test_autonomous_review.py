@@ -1,6 +1,5 @@
 """Static checks only. Reuse existing FX fixtures without executing proposals."""
 import ast
-from pathlib import Path
 from unittest import TestCase
 
 from graph_rsi.tools.graph.chain import pack
@@ -58,12 +57,14 @@ class AuthoredReviewTest(TestCase):
                     with self.assertRaises(ValueError):
                         check(source.encode())
 
-    def test_existing_schedule_and_dataflow_fixtures(self):
-        root = Path(__file__).resolve().parents[1] / "examples/hyperinfrarsi/dsv41"
-        for file in ("gather.py", "sinkhorn.py", "spread_zero.py"):
-            with self.subTest(file=file):
-                self.assertIsNone(review_authored((root / file).read_bytes()))
+    def test_schedule_and_dataflow_edits(self):
         self.assertIsNone(review_authored(replay._MOVE))
+        self.assertIsNone(review_authored(b"""
+def rewrite(gm):
+    for n in list(gm.graph.nodes):
+        if n.op == "call_function" and not n.users and not n.is_impure():
+            gm.graph.erase_node(n)
+"""))
 
     def test_archive_and_new_layer_policies_are_distinct(self):
         raw = comm.source("grad_ready")

@@ -1,27 +1,25 @@
 """Parent-bound profiler interfaces with the real controller and a synthetic transport."""
-from unittest import TestCase
 from graph_rsi.experiment.records import load, save
 
 if __package__:
-    from . import test_prof_lead as fixture, test_prof_cause
+    from . import test_npu_continuous as fixture, test_prof_cause
 else:
-    import test_prof_lead as fixture, test_prof_cause
+    import test_npu_continuous as fixture, test_prof_cause
 
 
-class CandidateViewsTest(TestCase):
-    setUp = fixture.ProfileLeadTest.setUp
-    prepare = fixture.ProfileLeadTest.prepare
-    call = fixture.ProfileLeadTest.call
-    trial = fixture.ProfileLeadTest.trial
-    reflect = fixture.ProfileLeadTest.reflect
-    finish = fixture.ProfileLeadTest.finish
+RESULT = dict(findings="两步的平均重叠增加十微秒", bottleneck_shift="慢卡仍在等通信",
+              degradation="核时间缺失，未能排除计算开销", counterevidence="慢卡总时长未下降",
+              next_test="只调整下一段独立计算", falsifier="第二步等待若增加则放弃")
+
+
+class CandidateFixture(fixture.DeviceFixture):
     captures = 0
     no_sample = False
 
     def rpc(self, device, action, **args):
         if action == "window_index":
             return dict(available=True, rows=[{"name": "arg0"}], sites=[], capabilities={"available": False})
-        response = fixture.ProfileLeadTest.rpc(self, device, action, **args)
+        response = super().rpc(device, action, **args)
         if action == "analyze":
             report = response["report"]
             report.update(test_prof_cause.capture())
@@ -42,30 +40,43 @@ class CandidateViewsTest(TestCase):
                          profile_memory=True, metrics={"step_ms": 100.}))
         return response
 
-    def start(self):
+    def pending(self, decision="discard"):
         self.prepare("--profile-candidates", "--profile-memory", "--measured-trials", "1")
         self.call("baseline")
         self.call("profile")
-        for name in fixture.prof_lead.READ:
-            self.call(name)
-        for view in ("profile", "graph"):
-            self.call("inspect", view=view)
-        self.assertEqual(self.call("inspect")["views_due"], [])
+        self.assertEqual(self.read_views(), [])
         self.assertTrue(self.call("inspect_wait_causes")["available"])
         self.assertEqual(self.call("inspect_communication_windows")["sites"], 0)
-        self.call("diagnose", **fixture.NOTES)
-        self.results["preflight"] = "discard"
-        status = self.trial(fixture.fixture.FIRST)
-        self.assertEqual(status["next_action"], "reflect")
-        self.assertEqual(status["measured"], 1)
-        return status["history"][-1]["id"]
+        self.stale = self.call("diagnose", **fixture.NOTES)["context_id"]
+        self.results["preflight"] = decision
+        status = self.trial(fixture.FIRST)
+        self.key = status["history"][-1]["id"]
+        self.assertEqual(status["next_action"], "diagnose_candidate")
+        self.assertEqual(status["candidate_due"], self.key)
+        self.assertEqual(status["candidate_analyses"], [])
+        return status
 
+    def start(self):
+        self.assertEqual(self.pending()["measured"], 1)
+        return self.key
+
+    def evidence(self):
+        return self.call("inspect_candidate_evidence", trial_id=self.key)
+
+    def submit(self, recommendation="refine", **updates):
+        return self.call("diagnose_candidate", trial_id=self.key, recommendation=recommendation,
+                         **dict(RESULT, **updates))
+
+
+class CandidateViewsTest(CandidateFixture):
     def test_pair_survives_close_and_detects_change(self):
         trial = self.start()
         result = self.call("compare_candidate_profiles", trial_id=trial)
         self.assertEqual(result["cross_rank"]["delta"]["mean_overlap_us"], 10.)
         self.assertTrue(result["diagnostic_only"])
         self.assertEqual(result["reference_id"], self.call("inspect")["profile_id"])
+        self.evidence()
+        self.submit("insufficient" if self.no_sample else "refine")
         self.reflect()
         self.finish("measured_trials")
         self.assertEqual(self.call("compare_candidate_profiles", trial_id=trial), result)
@@ -80,6 +91,8 @@ class CandidateViewsTest(TestCase):
         pair = self.call("compare_candidate_profiles", trial_id=trial)
         self.assertFalse(pair["available"])
         self.assertEqual(pair["reason"], "profile_failed")
+        self.evidence()
+        self.submit("insufficient" if self.no_sample else "refine")
         self.reflect()
         self.assertEqual(self.finish("measured_trials")["measured"], 1)
         self.assertEqual(self.captures, 0)
