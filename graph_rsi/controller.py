@@ -1,4 +1,4 @@
-"""Route isolated roles through the authoritative continuous DSV4.1 controller."""
+"""One optimizer and an independent reviewer drive the continuous DSV4.1 controller."""
 from __future__ import annotations
 
 import re
@@ -29,6 +29,7 @@ class Controller:
         self.team, self.call, self.log = team, tools.call, log
         self.limits = {k: defaults[k] for k in ("memory_slack", "memory_mib", "atol", "rtol")}
         self.turn = 0
+        self.profile_id = None
         self.refusals = []
         self.out = getattr(tools, "out", None)
         self.spec = getattr(tools, "spec", {})
@@ -55,6 +56,7 @@ class Controller:
 
         while True:
             status = self.call("inspect", {})
+            self.profile_id = status.get("analysis_id")
             action = status["next_action"]
             ctx = dict(context_id=status["context_id"])
             if action == "closed":
@@ -94,6 +96,7 @@ class Controller:
                         raise
 
     def ask(self, role, **evidence):
+        evidence.setdefault("profile_id", self.profile_id)
         attempts = 3 if self.autonomous else 2
         for attempt in range(attempts):
             self.turn += 1
@@ -151,7 +154,7 @@ class Controller:
         graph = self.graph(offset=max(launch - 6, 0)) if type(launch) is int else self.graph()
         if not graph.get("items"):
             raise ValueError("缺少当前父版的有效 FX 图")
-        note = self.ask("profiler", reports=reports, profile=profile, graph=graph,
+        note = self.ask("lead", task="diagnose", reports=reports, profile=profile, graph=graph,
                         profile_id=status["analysis_id"], parent=status["analysis_parent"])
         self.call("diagnose", dict(context_id=status["context_id"], **note))
 
@@ -161,7 +164,7 @@ class Controller:
         change = self.call("inspect", dict(view="source", trial_id=key))
         prior = change["hypothesis"].get("revision_of")
         predecessor = next((r for r in status["candidate_analyses"] if r["trial_id"] == prior), None)
-        note = self.ask("profiler", task="candidate", evidence=doc, hypothesis=change["hypothesis"],
+        note = self.ask("lead", task="candidate", trial_id=key, evidence=doc, hypothesis=change["hypothesis"],
                         changed_layer=change["layers"][-1], parent_diagnosis=status["diagnosis"],
                         preceding_revision=predecessor, min_gain=status["min_gain"])
         self.call("diagnose_candidate", dict(context_id=status["context_id"], trial_id=key, **note))
@@ -198,7 +201,7 @@ class Controller:
         return self.sample_cache[trial_id]
 
     def planning_evidence(self, status):
-        """Expose measurements to the planner before a developer can receive source."""
+        """Bind planning to the measured parent and compatible experience."""
         action, history = status["next_action"], status["history"]
         evidence = dict(diagnosis=status["diagnosis"], parent=status["analysis_parent"],
                         lessons=[] if self.autonomous else self.call("inspect_experience", {})["items"], recent=history[-5:],
@@ -316,7 +319,7 @@ class Controller:
         self.measured_goal = bool(status.get("measured_left"))
         history = status["history"]
         evidence, index, reference = self.planning_evidence(status)
-        plan = self.ask("planner", **evidence)
+        plan = self.ask("lead", task="plan", **evidence)
         if plan["developer"] == "stop":
             if self.measured_goal and len(self.refusals) < 4:
                 return self.reject(dict(planner_stop=plan["reason"], action="复查未探索的安全机制"))
@@ -341,11 +344,17 @@ class Controller:
                     and self.last_proposal["query"] == query and self.refusals):
                 evidence["previous_rejected"] = self.last_proposal["proposal"]
             try:
-                evidence["research_history"] = research.investigate(self, plan["developer"], evidence, index)
+                if getattr(self.team, "direct_research", False):
+                    evidence["research_catalog"] = research.directory(self)
+                else:
+                    evidence["research_history"] = research.investigate(self, "lead", evidence, index)
             except ValueError as exc:
                 return self.reject(str(exc)[:260])
-        author = self.ask(plan["developer"], **evidence,
+        author = self.ask("lead", task="propose", **evidence,
                           kinds=["schedule"] if action == "draft" else ["schedule", "rewrite"])
+        if "research_catalog" in evidence:
+            del evidence["research_catalog"]
+            evidence["research_history"] = self.team.source_reads
         author_turn = self.turn
         if author["action"] == "stop":
             if status.get("measured_left"):
@@ -417,7 +426,7 @@ class Controller:
                 if self.autonomous and not evidence.get("exact_window", {}).get("site"):
                     if not replay.get("target_changed"):
                         return self.reject(dict(reason="unchanged_target", query=query), digest)
-                elif evidence.get("overlap_goal") and (self.autonomous or gradient or plan["developer"] == "comm"
+                elif evidence.get("overlap_goal") and (self.autonomous or gradient or plan.get("focus") == "comm"
                                                        or replay.get("affected_launches")):
                     from graph_rsi.tools.graph.overlap import validate_hit
                     mismatch = validate_hit(index, query, replay)
@@ -438,7 +447,7 @@ class Controller:
                 return None
             # Never retry this call on transport failure. The controller may have persisted pending.
             if self.autonomous:
-                fields["authorship"] = research.receipt(self, plan["developer"], author_turn, digest, chain,
+                fields["authorship"] = research.receipt(self, "lead", author_turn, digest, chain,
                                                         evidence, author, review_turn)
             if revision_of is not None:
                 fields["revision_of"] = revision_of
@@ -479,7 +488,7 @@ class Controller:
                 evidence["accuracy"] = report
                 self.log.setdefault("accuracy", {})[key] = report
         for attempt in range(2):
-            note = dict(trial_id=key, **self.ask("reflection", **evidence))
+            note = dict(trial_id=key, **self.ask("lead", task="reflect", trial_id=pressure["trial_id"], **evidence))
             try:
                 npu_memory._check(note)
             except ValueError as exc:

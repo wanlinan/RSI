@@ -52,7 +52,8 @@ class Accuracy:
             seconds_left()
             view = dict(mode="accuracy", origin=origin, remaining=self.limit-i, primary=primary,
                         trace=trace, skills=skills, validated=checked, requested_save=requested)
-            answer = team.ask("accuracy", team.sessions["accuracy"]["log"]["turns"] + 1, view)
+            role = "lead" if "lead" in team.sessions else "accuracy"
+            answer = team.ask(role, team.sessions[role]["log"]["turns"] + 1, view)
             action, payload = answer["action"], answer["payload"]
             if action == "run_locator":
                 # A bad edit must invalidate both the previous score and the save request.

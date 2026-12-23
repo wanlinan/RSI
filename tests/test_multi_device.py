@@ -30,11 +30,15 @@ class MultiDeviceTest(TestCase):
         self.views, self.proposals, self.reviews = [], [FIRST], []
         self.drop = self.reject_replay = False
         self.clock = time.time()
-        backend = SimpleNamespace(model="fixture", request=self.reply)
+
+        def backend(role, model):
+            self.assertIn(role, ("lead", "reviewer"))
+            return SimpleNamespace(model="fixture", request=self.reply)
+
         for mock in (patch("http.client.HTTPSConnection", side_effect=AssertionError("No network")),
                      patch("subprocess.run", side_effect=AssertionError("No external CLI")),
-                     patch.object(runner, "Responses", return_value=backend),
-                     patch.object(runner, "Codex", return_value=backend)):
+                     patch.object(runner, "Responses", side_effect=backend),
+                     patch.object(runner, "Codex", side_effect=backend)):
             mock.start()
             self.addCleanup(mock.stop)
 
@@ -53,27 +57,32 @@ class MultiDeviceTest(TestCase):
     def reply(self, body):
         name = body["tool_choice"]["name"]
         stage, role = name.split("_", 1)
+        self.assertIn(role, ("lead", "reviewer"))
         args = {}
         if stage == "submit":
             view = json.loads(body["input"][-1]["output"])
             self.assertEqual(view["mode"], "npu")
             self.assertNotIn("host", view)
-            self.views.append((role, view))
-            if role == "profiler":
+            task = "review" if role == "reviewer" else view["task"]
+            self.views.append((task, view))
+            if role == "reviewer":
+                history = json.loads(body["input"][0]["content"])["own_history"]
+                for prior in history:
+                    self.assertEqual(set(prior), {"verdict", "reason"})
+                args = dict(verdict=self.reviews.pop(0) if self.reviews else "approve", reason="核对依赖")
+            elif task == "diagnose":
                 self.assertTrue(set(prof_lead.VIEWS) <= set(view["reports"]))
                 args = fixture.NOTES
-            elif role == "planner":
-                args = dict(developer="comm", reason="检查等待", query="mm")
-            elif role == "comm":
+            elif task == "plan":
+                args = dict(developer="lead", reason="检查等待", query="mm")
+            elif task == "propose":
                 args = dict(fixture.DRAFT, action="propose", kind="schedule", source=self.proposals.pop(0))
-            elif role == "reviewer":
-                args = dict(verdict=self.reviews.pop(0) if self.reviews else "approve", reason="核对依赖")
-            elif role == "reflection":
+            elif task == "reflect":
                 self.results.pop("preflight", None)
                 args = dict(trigger="出现等待", mechanism="移动等待", limits="限本次测试",
                             claim="实验结论为" + view["receipt"]["decision"])
             else:
-                self.fail(role)
+                self.fail(task)
         return dict(status="completed", output=[dict(
             type="function_call", name=name, call_id=name, arguments=json.dumps(args))])
 
@@ -84,8 +93,33 @@ class MultiDeviceTest(TestCase):
     def resume(self, label, *extra):
         return cli(["api-multi", "--out", str(self.root / label), *FLAGS, "--resume", *extra])
 
+    def assert_pair(self, label):
+        sessions, = (self.root / label).glob("api-*/sessions")
+        self.assertEqual({p.name for p in sessions.iterdir()}, {"lead", "reviewer"})
+        ids = set()
+        for role in ("lead", "reviewer"):
+            folder = sessions / role
+            log = load(folder / "session.json")
+            self.assertEqual(log["role"], role)
+            self.assertTrue(log["session_id"])
+            ids.add(log["session_id"])
+            turns = [load(p) for p in sorted(folder.glob("[0-9]*.json"))]
+            self.assertEqual(len(turns), log["turns"])
+            self.assertTrue(turns)
+            for turn in turns:
+                self.assertEqual(turn["session_id"], log["session_id"])
+                self.assertEqual(turn["tools"], ["read_" + role, "submit_" + role])
+            if role == "lead":
+                self.assertTrue({"diagnose", "plan", "propose", "reflect"} <= {t["view"]["task"] for t in turns})
+            else:
+                for turn in turns:
+                    self.assertEqual(set(turn["result"]), {"verdict", "reason"})
+                    self.assertEqual(sha(turn["view"]["proposal"]["source"].encode()), turn["view"]["layer_sha256"])
+        self.assertEqual(len(ids), 2)
+
     def test_inherit_archive_review_recapture_rollback(self):
-        self.assertEqual(self.launch("first"), 0)
+        self.assertEqual(self.launch("first", "--investigate-accuracy"), 0)
+        self.assert_pair("first")
         original = load(self.root / "first" / "summary.json")
         self.assertEqual((original["promotions"], original["measured"]), (1, 1))
         self.assertEqual(original["best_sha256"], sha(FIRST.encode()))
@@ -93,12 +127,13 @@ class MultiDeviceTest(TestCase):
         self.proposals = [SECOND, SECOND]
         self.results["verify"] = "rejected"
         self.assertEqual(self.launch("next", "--profile-run", str(self.root / "first"), "--backend", "codex"), 1)
-        drafts = [view for role, view in self.views if role == "comm"]
+        self.assert_pair("next")
+        drafts = [view for task, view in self.views if task == "propose"]
         self.assertEqual([row["phase"] for row in drafts], ["draft", "trial"])
         self.assertEqual(drafts[0]["last_layer"], [FIRST])
         self.assertEqual(drafts[0]["lessons"][0]["qualification"], "validated")
         self.assertEqual(drafts[1]["archived_draft"]["source"], SECOND)
-        self.assertIn("comparison", [v for r, v in self.views if r == "profiler"][-1]["reports"])
+        self.assertIn("comparison", [v for task, v in self.views if task == "diagnose"][-1]["reports"])
         status = load(self.root / "next" / "summary.json")
         self.assertEqual(status["best_sha256"], original["best_sha256"])
         self.assertEqual(status["lessons"][0]["qualification"], "negative")
@@ -114,19 +149,19 @@ class MultiDeviceTest(TestCase):
         self.assertEqual(self.launch("review"), 0)
         trials = [job for job in self.starts.values() if job["stage"] == "preflight"]
         self.assertEqual([job["candidate"] for job in trials], [THIRD])
-        replans = [view for role, view in self.views if role == "planner"]
+        replans = [view for task, view in self.views if task == "plan"]
         self.assertEqual(replans[1]["rejected"][0]["reason"], "核对依赖")
         self.assertEqual(replans[2]["rejected"][1]["reason"]["reason"], "dependency")
         self.assertEqual(len(load(self.root / "review" / "summary.json")["lessons"]), 1)
 
-    def test_measured_failure_feeds_next_role(self):
+    def test_measured_failure_feeds_next_plan(self):
         self.results["preflight"] = "discard"
         self.proposals = [FIRST, SECOND]
         self.assertEqual(self.launch("retry", "--max-rounds", "2"), 0)
-        plans = [v for role, v in self.views if role == "planner"]
+        plans = [v for task, v in self.views if task == "plan"]
         self.assertEqual(plans[1]["lessons"][0]["qualification"], "negative")
         self.assertEqual(plans[1]["recent"][-1]["reason"], "synthetic_failure")
-        author = [v for role, v in self.views if role == "comm"][-1]
+        author = [v for task, v in self.views if task == "propose"][-1]
         self.assertEqual(author["failed_layer"]["source"], FIRST)
         self.assertEqual(author["limits"]["memory_slack"], .03)
         status = load(self.root / "retry" / "summary.json")
@@ -141,7 +176,7 @@ class MultiDeviceTest(TestCase):
         log = load(next((self.root / "syntax").glob("api-*/summary.json")))
         self.assertEqual(log["status"], "paused")
         self.assertEqual(log["stop_reason"], "rejections_limit")
-        self.assertFalse(any(role == "reviewer" for role, _ in self.views))
+        self.assertFalse(any(task == "review" for task, _ in self.views))
 
     def test_expired_receipt_closes_without_further_model_calls(self):
         self.results["preflight"] = "discard"
@@ -151,7 +186,7 @@ class MultiDeviceTest(TestCase):
         status = load(self.root / "expired" / "summary.json")
         self.assertEqual(status["stop_reason"], "deadline")
         self.assertEqual(status["lessons"][0]["qualification"], "negative")
-        self.assertFalse(any(role == "reflection" for role, _ in self.views))
+        self.assertFalse(any(task == "reflect" for task, _ in self.views))
 
     def test_resume_pending_and_closed_never_starts_twice(self):
         self.drop = True

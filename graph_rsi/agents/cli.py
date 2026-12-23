@@ -26,7 +26,7 @@ def arguments(sub):
     cmd.add_argument("--prof-ranks", type=Path, help="离线多卡采样根目录，rank_0 作为实验绑定采样")
     cmd.add_argument("--analysis-skills", type=Path, help="独立的本地 Profiler 方法库，默认保存在输出目录内")
     cmd.add_argument("--analysis-steps", type=int, help="每轮 Profiler 调查上限，默认 12，范围 1–24")
-    cmd.add_argument("--investigate-accuracy", action="store_true", help="数值验收失败时启动独立 Accuracy Agent")
+    cmd.add_argument("--investigate-accuracy", action="store_true", help="数值验收失败时调查原因，NPU 由主 Agent 执行")
     cmd.add_argument("--accuracy-skills", type=Path, help="独立的精度分析方法库，默认在本次输出目录内")
     cmd.add_argument("--accuracy-steps", type=int, help="每次精度调查的操作上限，默认 10，范围 1–20")
     cmd.add_argument("--target-speedup", type=float, help="CPU 加速比目标，默认 1.10")

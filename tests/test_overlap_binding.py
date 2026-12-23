@@ -23,8 +23,9 @@ class OverlapTests(TestCase):
         return overlap.compare(before or report(.784914), after, self.plan, [9, 10])
 
     def test_probe_or_improve_only_with_new_evidence(self):
-        old, new = (server.catalog("planner", dict(v, mode="npu"))[-1]["inputSchema"] for v in
+        old, new = (server.catalog("lead", dict(v, mode="npu", task="plan"))[-1]["inputSchema"] for v in
                     ({}, dict(overlap_goal=dict(required_ms=7.64))))
+        self.assertEqual(new["properties"]["developer"]["enum"], ["lead", "stop"])
         self.assertNotIn("purpose", old["properties"])
         self.assertIn("purpose", new["required"])
         self.assertEqual(new["properties"]["purpose"]["enum"], ["improve", "probe"])

@@ -53,6 +53,20 @@ def server(role, **view):
 
 
 class QueryContract(unittest.TestCase):
+    def test_device_rejects_legacy_agents_and_separates_review_from_authoring(self):
+        for role in ("profiler", "planner", "graph", "memory", "comm", "reflection", "accuracy"):
+            with self.subTest(role=role), self.assertRaises(ValueError):
+                server(role, task="research")
+        for role, other in (("lead", "reviewer"), ("reviewer", "lead")):
+            svc = server(role, task="propose", kinds=["schedule"]) if role == "lead" else server(role)
+            read, submit = svc.dispatch("tools/list", {})["tools"]
+            svc.call(dict(name=read["name"], arguments={}))
+            fields = submit["inputSchema"]["properties"]
+            self.assertEqual("verdict" in fields, role == "reviewer")
+            self.assertEqual("source" in fields, role == "lead")
+            with self.assertRaises(ValueError):
+                svc.call(dict(name="submit_" + other, arguments=dict(verdict="approve", reason="ok")))
+
     def test_queries_validate_bounds_and_separate_fx_from_source(self):
         valid = [dict(SEARCH, operation="tree", query=""), SEARCH, READ, FX]
         self.assertEqual(research.query_batch(json.dumps(valid)), valid)
@@ -69,20 +83,20 @@ class QueryContract(unittest.TestCase):
                 research.query_batch(json.dumps([q]))
 
     def test_research_server_has_one_read_then_one_query_only(self):
-        for role in ("graph", "memory", "comm"):
-            svc = server(role, task="research", research_catalog=[FILE])
-            read, submit = svc.dispatch("tools/list", {})["tools"]
-            self.assertEqual(set(submit["inputSchema"]["properties"]), {"requests", "action"})
-            payload = dict(name=submit["name"], arguments=dict(action="query", requests=json.dumps([READ])))
-            self.assertTrue(svc.dispatch("tools/call", payload)["isError"])
-            result = svc.dispatch("tools/call", dict(name=read["name"], arguments={}))
-            self.assertEqual(json.loads(result["content"][0]["text"])["research_catalog"], [FILE])
-            for changes in (dict(action="propose"), dict(source=LAYER), dict(requests="[]"),
-                            dict(requests=json.dumps([dict(FX, path=FILE)]))):
-                args = dict(payload["arguments"], **changes)
-                self.assertTrue(svc.dispatch("tools/call", dict(payload, arguments=args))["isError"])
-            self.assertFalse(svc.dispatch("tools/call", payload)["isError"])
-            self.assertTrue(svc.dispatch("tools/call", payload)["isError"])
+        svc = server("lead", task="research", research_catalog=[FILE])
+        read, submit = svc.dispatch("tools/list", {})["tools"]
+        self.assertEqual([read["name"], submit["name"]], ["read_lead", "submit_lead"])
+        self.assertEqual(set(submit["inputSchema"]["properties"]), {"requests", "action"})
+        payload = dict(name=submit["name"], arguments=dict(action="query", requests=json.dumps([READ])))
+        self.assertTrue(svc.dispatch("tools/call", payload)["isError"])
+        result = svc.dispatch("tools/call", dict(name=read["name"], arguments={}))
+        self.assertEqual(json.loads(result["content"][0]["text"])["research_catalog"], [FILE])
+        for changes in (dict(action="propose"), dict(source=LAYER), dict(requests="[]"),
+                        dict(requests=json.dumps([dict(FX, path=FILE)]))):
+            args = dict(payload["arguments"], **changes)
+            self.assertTrue(svc.dispatch("tools/call", dict(payload, arguments=args))["isError"])
+        self.assertFalse(svc.dispatch("tools/call", payload)["isError"])
+        self.assertTrue(svc.dispatch("tools/call", payload)["isError"])
 
     def test_exact_fx_context_and_literal_fallback_are_local(self):
         tools = SimpleNamespace(_rpc=Mock(side_effect=AssertionError("Unexpected SSH")))
@@ -106,11 +120,12 @@ class QueryContract(unittest.TestCase):
                 research.execute(tools, INDEX, [READ])
 
     def test_controller_passes_previous_evidence_to_real_role_server_before_read(self):
-        evidence = dict(parent=PARENT, plan=dict(query=ANCHOR, developer="graph"), private_detail="excluded")
+        evidence = dict(parent=PARENT, plan=dict(query=ANCHOR, developer="lead"), private_detail="excluded")
         tools = SimpleNamespace(device=dict(identity=dict(hp=REV)), _rpc=Mock(side_effect=remote))
         seen = []
 
         def ask(role, **view):
+            self.assertEqual((role, view["task"]), ("lead", "research"))
             svc = server(role, **view)
             read = svc.call(dict(name="read_" + role, arguments={}))
             self.assertNotIn("private_detail", read)
@@ -125,7 +140,7 @@ class QueryContract(unittest.TestCase):
             return svc.call(dict(name="submit_" + role, arguments=dict(action="query", requests=json.dumps(req))))
 
         loop = SimpleNamespace(tools=tools, revision=REV, directory=[], ask=ask)
-        history = research.investigate(loop, "graph", evidence, INDEX)
+        history = research.investigate(loop, "lead", evidence, INDEX)
         self.assertEqual(seen, [0, 1, 2])
         self.assertEqual(len(history), 2)
         self.assertEqual([p["path"] for p in research.reads(history)], [FILE])
@@ -136,13 +151,13 @@ class QueryContract(unittest.TestCase):
         ask = Mock(return_value=dict(action="query", requests=json.dumps([SEARCH])))
         loop = SimpleNamespace(tools=tools, revision=REV, directory=[FILE], ask=ask)
         with self.assertRaises(ValueError):
-            research.investigate(loop, "comm", {}, INDEX)
+            research.investigate(loop, "lead", {}, INDEX)
         self.assertEqual(ask.call_count, research.MAX_ROUNDS)
         loop.directory = []
         tools._rpc = Mock(return_value=dict(results=[page(READ, revision="0" * 40)]))
         ask.reset_mock()
         with self.assertRaises(ValueError):
-            research.investigate(loop, "comm", {}, INDEX)
+            research.investigate(loop, "lead", {}, INDEX)
         ask.assert_not_called()
 
     def test_only_matching_nonempty_one_based_read_lines_are_citable(self):
@@ -161,6 +176,8 @@ class QueryContract(unittest.TestCase):
 
 
 class AuthorshipContract(unittest.TestCase):
+    """Previous graph receipts remain verifiable, new proposals require a separate reviewer."""
+
     def setUp(self):
         out = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         root = out / ("api-" + "a" * 32) / "sessions"
@@ -196,6 +213,43 @@ class AuthorshipContract(unittest.TestCase):
         self.tools.device["identity"]["hp"] = "9" * 40
         with self.assertRaises(ValueError):
             self.verify(digest)
+
+    def test_lead_and_reviewer_must_be_independent_and_bound_to_the_same_run(self):
+        lead = self.loop.team.directory / "lead/0003.json"
+        lead.parent.mkdir()
+        view = dict(self.evidence, mode="npu", task="propose", plan=dict(query=ANCHOR, developer="lead"))
+        proposal = dict(session_id="1" * 32, view=view, result=self.author)
+        review = dict(load(self.reviewer), session_id="2" * 32)
+        review["view"]["mode"] = "npu"
+        save(lead, proposal)
+        save(self.reviewer, review)
+
+        def issue():
+            return research.receipt(self.loop, "lead", 3, sha(LAYER.encode()), CHAIN, view, self.author, 4)
+
+        self.assertEqual(self.verify(issue())["role"], "lead")
+        for path, invalid in [
+            (lead, dict(proposal, view=dict(view, task="plan"))),
+            (lead, dict(proposal, session_id="")),
+            (self.reviewer, dict(review, session_id=proposal["session_id"])),
+            (self.reviewer, dict(review, view=dict(review["view"], layer_sha256="9" * 64))),
+            (self.reviewer, dict(review, result=dict(verdict="reject"))),
+        ]:
+            original = path.read_bytes()
+            save(path, invalid)
+            with self.subTest(record=invalid), self.assertRaises(ValueError):
+                self.verify(issue())
+            path.write_bytes(original)
+
+        issue()
+        other = self.loop.out / ("api-" + "b" * 32) / "sessions/reviewer/0004.json"
+        other.parent.mkdir(parents=True)
+        other.write_bytes(self.reviewer.read_bytes())
+        record = load(self.record)
+        record["files"][1]["path"] = other.relative_to(self.loop.out).as_posix()
+        save(self.record, record)
+        with self.assertRaises(ValueError):
+            self.verify(sha(self.record.read_bytes()))
 
     def test_tampering_with_any_record_is_rejected(self):
         digest = self.issue()

@@ -44,9 +44,9 @@ class LocalLaunchTest(TestCase):
         device = load(self.f.root / "new" / "mission.json")["device"]
         self.assertEqual(device["executor"], "local")
         self.assertEqual(device["scope"], load(self.f.root / "old" / "mission.json")["device"]["scope"])
-        developer = next(view for role, view in self.f.views if role == "comm")
-        self.assertEqual(developer["last_layer"], [fixture.FIRST])
-        self.assertEqual(developer["lessons"][0]["qualification"], "validated")
+        proposal = next(view for task, view in self.f.views if task == "propose")
+        self.assertEqual(proposal["last_layer"], [fixture.FIRST])
+        self.assertEqual(proposal["lessons"][0]["qualification"], "validated")
         result = load(self.f.root / "new" / "summary.json")
         self.assertEqual(result["best_sha256"], previous["best_sha256"])
         self.assertEqual(result["lessons"][0]["qualification"], "negative")

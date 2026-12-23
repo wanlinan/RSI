@@ -10,7 +10,8 @@ from graph_rsi.tools.instrument import STR, serve, tool
 
 DEVELOPERS = ("comm", "memory", "graph")
 ROLES = ("profiler", "planner", *DEVELOPERS, "reviewer", "reflection")
-ALL_ROLES = (*ROLES, "accuracy")
+NPU_ROLES = ("lead", "reviewer")
+ALL_ROLES = (*ROLES, "accuracy", "lead")
 ACCURACY = ("inspect_mismatch", "query_trace", "run_locator", "save_accuracy_skill", "finish")
 VERSION = "2025-06-18"
 SOURCE_BYTES = 24 * 1024
@@ -26,44 +27,66 @@ def device_catalog(role, view):
     """Provision one decision, never the credentialed device tools themselves."""
     from graph_rsi.experiment import profiling as prof_lead
 
-    if role == "profiler":
-        if view.get("task") == "candidate":
-            from graph_rsi.experiment import candidate_review
-            fields = dict.fromkeys(candidate_review.FIELDS, STR)
-            fields["recommendation"] = _choice(candidate_review.options(view["evidence"]))
-        else:
-            fields = dict.fromkeys(prof_lead.NOTES, STR)
-    elif role == "planner":
-        fields = dict(developer=_choice([*DEVELOPERS, "stop"]), reason=STR, query=STR)
+    if role not in NPU_ROLES:
+        raise ValueError("设备任务仅允许 lead 和 reviewer")
+    task = view.get("task")
+    if role == "reviewer":
+        fields = dict(verdict=_choice(["approve", "reject"]), reason=STR)
+        hint = "给出独立送测裁决和依据。"
+    elif task == "diagnose":
+        fields = dict.fromkeys(prof_lead.NOTES, STR)
+        hint = "按卡和步核对父版 Prof 与 FX 图，报告瓶颈、证据缺口和可否证的机会。"
+    elif task == "candidate":
+        from graph_rsi.experiment import candidate_review
+        fields = dict.fromkeys(candidate_review.FIELDS, STR)
+        fields["recommendation"] = _choice(candidate_review.options(view["evidence"]))
+        hint = "对照真实父版、无采样计时和共同卡步，指出反证、瓶颈转移与下一次验证。"
+    elif task == "plan":
+        fields = dict(developer=_choice(["lead", "stop"]), reason=STR, query=STR)
+        hint = ("自己实现选 lead，query 复制一个已观察到的精确 FX 节点名（最多100字符）。"
+                "说明预期整步收益和否证条件。无安全假设选 stop，query 填无。")
         if view.get("overlap_goal"):
             fields["purpose"] = _choice(["improve", "probe"])
+            if not view.get("autonomous"):
+                fields["focus"] = _choice(DEVELOPERS)
+                hint += "focus 为改动方向，通信选 comm，显存选 memory，其他图变换选 graph。"
         if view.get("refinement"):
             fields["strategy"] = _choice(["refine", "new"])
-    elif role in DEVELOPERS:
-        if view.get("task") == "research":
-            options = ("query", "ready") if view.get("can_finish") else ("query",)
-            fields = dict(action=_choice(options), requests=STR)
-        else:
-            fields = dict(action=_choice(["propose", "stop"]), kind=_choice([*view["kinds"], ""]),
-                          **dict.fromkeys(prof_lead.PLAN, STR))
-    elif role == "reviewer":
-        fields = dict(verdict=_choice(["approve", "reject"]), reason=STR)
-    elif role == "reflection":
+    elif task == "research":
+        options = ("query", "ready") if view.get("can_finish") else ("query",)
+        fields = dict(action=_choice(options), requests=STR)
+        hint = ("requests 为1至6项的单行 JSON 数组字符串。每项含 operation (tree/search/read/fx)、"
+                "path (hyper_parallel 下，fx 省略)、query、零起 offset、limit (1..120，fx 至多30)。"
+                "取得 read 正文后可选 ready，requests 填 []。")
+    elif task == "propose":
+        fields = dict(action=_choice(["propose", "stop"]), kind=_choice([*view["kinds"], ""]),
+                      **dict.fromkeys(prof_lead.PLAN, STR))
+        hint = ("按 python_api 写一层完整幂等的 rewrite(gm)，最多24KiB，纯调度选 schedule。"
+                "direction 匹配 [a-z][a-z0-9_]{1,47}。stop 只写 action 与 observation，其余空串。")
+        if view.get("autonomous"):
+            hint += ("查阅 HyperParallel 正文，observation 必须引用实际 read 的 文件名.py:行号。"
+                     "可自写或经核实调用上游 Pass，后者选 rewrite 并阅读类定义及 run，引用类定义行。禁止复用 RSI Pass。")
+    elif task == "reflect":
         fields = dict.fromkeys(("trigger", "mechanism", "claim", "limits"), STR)
+        hint = "依据实测回执记录经验，区分局部现象、整步结论和适用边界。每项中文不超过400字符，不含路径或代码。"
     else:
         raise ValueError("未知角色")
     return [tool("read_" + role, "读取本轮授权的 DSV4.1 证据。", {}),
-            tool("submit_" + role, "仅提交角色结论，除源码外为中文单行或要求的标识符。", fields, fields)]
+            tool("submit_" + role, hint, fields, fields)]
 
 
 def catalog(role, view):
     """All fields are required. Constrain decisions to this turn's available options."""
     if role == "accuracy" or view.get("mode") == "accuracy":
-        if role != "accuracy" or view.get("mode") != "accuracy":
-            raise ValueError("精度调查仅允许独立 Accuracy 会话")
+        if role not in ("accuracy", "lead") or view.get("mode") != "accuracy":
+            raise ValueError("精度调查角色不匹配")
         fields = dict(action=_choice(ACCURACY), payload=dict(type="string"))
-        return [tool("read_accuracy", "读取已授权的数值摘要与调查进度。", {}),
-                tool("submit_accuracy", "提交一项调查操作。payload 为单行 JSON 或受限的定位脚本。", fields, fields)]
+        return [tool("read_" + role, "读取已授权的数值摘要与调查进度。", {}),
+                tool("submit_" + role, 'inspect_mismatch 用 {}，query_trace 用 {"offset":0}。'
+                     'run_locator 传 def score(row, events) 脚本或 {"skill":"名称"}，可疑行返回正分，正常行返回零。'
+                     'save_accuracy_skill 用 {}。finish 用 {"next_test":"collect_evidence"}，'
+                     '有依据可改为 preserve_accumulation、narrow_forward、check_update 或 check_collective。'
+                     'payload 为单行 JSON 字符串或受限定位脚本。', fields, fields)]
     if view.get("mode") == "npu":
         return device_catalog(role, view)
     line = dict(type="string")

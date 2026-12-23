@@ -194,8 +194,8 @@ def outcomes(out, scope, parent, lessons):
     return rows
 
 
-def investigate(loop, role, evidence, index):
-    """Each round is a separate isolated, typed MCP read/submit exchange."""
+def directory(loop):
+    """Load the training revision's source listing once per controller."""
     if not loop.directory:
         initial = loop.tools._rpc("hp_source", requests=[dict(operation="tree", path="hyper_parallel",
                                                              query="", offset=i*120, limit=120)
@@ -209,6 +209,12 @@ def investigate(loop, role, evidence, index):
         if any(not r["available"] or r["revision"] != loop.revision for r in pages):
             raise ValueError("无法核验本次训练所用的 HyperParallel 源码")
         loop.directory = [item["path"] for r in pages for item in r["items"]]
+    return loop.directory
+
+
+def investigate(loop, role, evidence, index):
+    """Fallback for adapters without native tools."""
+    directory(loop)
     history = []
     for i in range(MAX_ROUNDS):
         ready = any(reads(history))
@@ -306,7 +312,7 @@ def verify(tools, parent, chain, source, anchor, digest):
     doc = load(path)
     revision = tools.device["identity"]["hp"]
     role = doc["role"]
-    if (role not in ("comm", "graph", "memory") or doc["chain"] != chain or doc["parent"] != parent
+    if (role not in ("lead", "comm", "graph", "memory") or doc["chain"] != chain or doc["parent"] != parent
             or doc["revision"] != revision or doc["layer"] != sha(source.encode()) or doc["anchor"] != anchor):
         raise ValueError("Wrong parent, revision or authored source")
     turns = []
@@ -321,6 +327,11 @@ def verify(tools, parent, chain, source, anchor, digest):
     developer, reviewer = turns
     proposal, view = developer["result"], developer["view"]
     review = reviewer["view"]
+    if role == "lead" and (
+            view.get("task") != "propose" or not developer.get("session_id") or not reviewer.get("session_id")
+            or developer["session_id"] == reviewer["session_id"] or review.get("layer_sha256") != doc["layer"]
+            or len({file["path"].split("/")[0] for file in doc["files"]}) != 1):
+        raise ValueError("Expected separate lead and reviewer sessions from the same run")
     if (proposal.get("action") != "propose" or proposal["source"] != source or proposal["kind"] != doc["kind"]
             or view["parent"] != parent or view["plan"]["query"] != anchor or view["plan"]["developer"] != role
             or citations(view["research_history"], proposal["observation"], revision) != doc["citations"]
