@@ -156,6 +156,8 @@ def render(tools, state):
         else:
             details.append("- 缺少完整配对的 Prof，跳过掩盖率判断。")
         if check:
+            if check["metrics"].get("performance_metric") == "steady_step_ms":
+                details.append("- 性能只比较稳态步时。含编译的全程耗时仅供诊断。")
             for i, w in enumerate(check["metrics"].get("windows", []), 1):
                 details.append(f'- ABBA 第 {i} 组稳态缩短 {_num(w.get("gain"), 100, sign="+")}%，'
                                f'全程缩短 {_num(w.get("total_gain"), 100, sign="+")}%，'
