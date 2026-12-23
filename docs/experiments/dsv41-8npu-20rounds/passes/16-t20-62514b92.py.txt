@@ -1,0 +1,39 @@
+import torch
+
+def rewrite(gm):
+    by = {n.name: n for n in gm.graph.nodes}
+    launches = ("all_gather_into_tensor_25", "all_gather_into_tensor_47",
+                "all_gather_into_tensor_73", "all_gather_into_tensor_102")
+    starts = ("_to_copy_13", "_to_copy_64", "_to_copy_105", "_to_copy_289")
+    if not all(n in by for n in launches + starts):
+        return
+    a = torch.ops.aten
+    expected = (a._to_copy.default, a.pow.Tensor_Scalar, a.mean.dim,
+                a.add.Tensor, a.rsqrt.default, a.mul.Tensor, a._to_copy.default)
+    nodes = list(gm.graph.nodes)
+    changes = []
+    for ln, sn in zip(launches, starts):
+        launch, start = by[ln], by[sn]
+        block = nodes[nodes.index(start):nodes.index(launch)]
+        if (len(block) != len(expected) or
+            any(n.op != "call_function" or n.target != op for n, op in zip(block, expected)) or
+            any(op._schema.is_mutable for op in expected)):
+            return
+        if (launch.op != "call_function" or
+            str(launch.target) != "_c10d_functional.all_gather_into_tensor" or
+            launch.meta.get("comm_type") != "fsdp_all_gather" or
+            launch.meta.get("fsdp_degree") != 4 or launch.args[0].op != "placeholder" or
+            any(launch.args[0] in n.all_input_nodes or n.meta.get("comm_type") for n in block)):
+            return
+        wait = launch.next
+        first = wait.next
+        free = first.next
+        if (str(wait.target) != "_c10d_functional.wait_tensor" or wait.args != (launch,) or
+            tuple(launch.users) != (wait,) or first.target != a.mul.Tensor or
+            wait not in first.all_input_nodes or block[-1] not in first.all_input_nodes or
+            free.meta.get("comm_type") != "fsdp_reshard_free" or
+            wait not in free.all_input_nodes or set(wait.users) != {first, free}):
+            return
+        changes.append((launch, start))
+    for launch, start in changes:
+        start.prepend(launch)

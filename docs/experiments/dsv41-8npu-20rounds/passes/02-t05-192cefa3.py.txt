@@ -1,0 +1,37 @@
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by_name = {n.name: n for n in nodes}
+    names = ['arg39_1', '_free_tensor_storage_80', '_softmax_3', 'all_gather_into_tensor_56', 'wait_tensor_149', 'mul_57', '_free_tensor_storage_74', '_to_copy_63']
+    if any(name not in by_name for name in names):
+        return
+    inp, boundary, anchor, launch, wait, reader, free, activation = [by_name[name] for name in names]
+    if inp.op != 'placeholder' or set(n.name for n in inp.users) != {'all_gather_into_tensor_56', 'all_gather_into_tensor_157'}:
+        return
+    if launch.op != 'call_function' or str(launch.target) != '_c10d_functional.all_gather_into_tensor' or launch.args != (inp, 4, 'fsdp_unit_0') or launch.kwargs:
+        return
+    if wait.op != 'call_function' or str(wait.target) != '_c10d_functional.wait_tensor' or wait.args != (launch,) or wait.kwargs:
+        return
+    if set(n.name for n in launch.users) != {'wait_tensor_149'} or set(n.name for n in wait.users) != {'mul_57', '_free_tensor_storage_74'}:
+        return
+    if reader.op != 'call_function' or str(reader.target) != 'aten.mul.Tensor' or set(reader.all_input_nodes) != {wait, activation}:
+        return
+    if free.op != 'call_function' or free.args != (wait,) or free.kwargs or len(free.users) != 0:
+        return
+    if boundary.op != 'call_function' or set(n.name for n in boundary.all_input_nodes) != {'wait_tensor_152'} or len(boundary.users) != 0:
+        return
+    a = nodes.index(anchor)
+    p = nodes.index(launch)
+    if p < a:
+        return
+    if nodes.index(inp) >= a or nodes.index(boundary) != a - 1 or nodes.index(wait) != p + 1 or nodes.index(reader) != p + 2 or nodes.index(free) != p + 3 or nodes.index(activation) != p - 1:
+        return
+    window = nodes[a:p]
+    if len(window) != 131 or str(anchor.target) != 'aten._softmax.default':
+        return
+    allowed = {'aten._softmax.default', 'aten.add.Tensor', 'aten.sum.dim_IntList', 'aten.div.Tensor', 'aten.unsqueeze.default', 'aten._to_copy.default', 'aten.mul.Tensor', 'aten.pow.Tensor_Scalar', 'aten.mean.dim', 'aten.rsqrt.default'}
+    for node in window:
+        if node.op != 'call_function' or str(node.target) not in allowed:
+            return
+        if inp in node.all_input_nodes or launch in node.all_input_nodes or wait in node.all_input_nodes:
+            return
+    anchor.prepend(launch)

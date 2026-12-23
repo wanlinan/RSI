@@ -1,0 +1,37 @@
+import torch
+import operator
+
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by = {n.name: n for n in nodes}
+    names = ("wait_tensor_73", "split_17", "all_reduce_31", "arg130_1", "wait_tensor_74", "mul_284", "mul_289")
+    if not all(name in by for name in names):
+        return
+    previous_wait, start, launch, inp, wait, first, second = [by[name] for name in names]
+    a = torch.ops.aten
+    expected = (a.split.Tensor, operator.getitem, operator.getitem, a.cat.default,
+        a._to_copy.default, a.view.default, a.view.default, a._log_softmax.default,
+        a.detach.default, a.nll_loss_forward.default, operator.getitem, operator.getitem,
+        a.gt.Scalar, a.zeros_like.default, a.where.self)
+    i = nodes.index(start)
+    j = nodes.index(launch)
+    if j-i != len(expected) or start.prev is not previous_wait:
+        return
+    block = nodes[i:j]
+    if any(n.op != "call_function" or n.target != op for n, op in zip(block, expected)):
+        return
+    if any(op != operator.getitem and op._schema.is_mutable for op in expected):
+        return
+    if previous_wait.op != "call_function" or str(previous_wait.target) != "_c10d_functional.wait_tensor.default":
+        return
+    if (inp.op != "placeholder" or set(inp.users) != {block[12], launch}
+        or launch.op != "call_function" or str(launch.target) != "_c10d_functional.all_reduce.default"
+        or launch.target._schema.is_mutable or launch.args[0] is not inp
+        or tuple(launch.users) != (wait,) or launch.next is not wait
+        or wait.op != "call_function" or str(wait.target) != "_c10d_functional.wait_tensor.default"
+        or wait.args != (launch,) or set(wait.users) != {first, second}
+        or wait.next is not first or inp not in block[12].all_input_nodes):
+        return
+    if any(launch in n.all_input_nodes or wait in n.all_input_nodes or n.meta.get("comm_type") for n in block):
+        return
+    start.prepend(launch)

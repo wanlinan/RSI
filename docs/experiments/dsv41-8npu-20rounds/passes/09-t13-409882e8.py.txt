@@ -1,0 +1,50 @@
+import operator
+import torch
+
+def rewrite(gm):
+    graph = gm.graph
+    nodes = list(graph.nodes)
+    lookup = {node.name: node for node in nodes}
+    sites = (
+        ("all_gather_into_tensor_21", "unsqueeze_9", "arg2_1", "all_gather_into_tensor_122", "wait_tensor_114", "t_2", "matmul_4", "_free_tensor_storage_4", "all_gather_into_tensor_25"),
+        ("all_gather_into_tensor_43", "unsqueeze_34", "arg25_1", "all_gather_into_tensor_144", "wait_tensor_136", "t_13", "matmul_17", "_free_tensor_storage_48", "all_gather_into_tensor_47"),
+        ("all_gather_into_tensor_69", "unsqueeze_53", "arg52_1", "all_gather_into_tensor_169", "wait_tensor_162", "t_23", "matmul_29", "_free_tensor_storage_99", "all_gather_into_tensor_73"),
+        ("all_gather_into_tensor_98", "unsqueeze_244", "arg82_1", "all_gather_into_tensor_198", "wait_tensor_191", "t_38", "matmul_55", "_free_tensor_storage_157", "all_gather_into_tensor_102"),
+    )
+    a = torch.ops.aten
+    operations = (a.unsqueeze.default, a.repeat_interleave.self_int, a.unsqueeze.default,
+        a.repeat_interleave.self_int, a.unsqueeze.default, a.split_with_sizes.default,
+        operator.getitem, operator.getitem, a._to_copy.default, a.mul.Tensor, a.view.default,
+        a.unbind.int, operator.getitem, operator.getitem, a.neg.default, a.stack.default,
+        a.view.default, a._to_copy.default, a.mul.Tensor, a.add.Tensor, a._to_copy.default, a.cat.default)
+    plan = []
+    for spec in sites:
+        if not all(name in lookup for name in spec):
+            return
+        launch, start, inp, back, wait, transpose, mm, free, prior = [lookup[name] for name in spec]
+        i = nodes.index(start)
+        j = nodes.index(launch)
+        if j - i != len(operations) or nodes.index(prior) >= i:
+            return
+        window = nodes[i:j]
+        if any(node.op != "call_function" or node.target != op for node, op in zip(window, operations)):
+            return
+        if any(op != operator.getitem and op._schema.is_mutable for op in operations):
+            return
+        if (inp.op != "placeholder" or set(inp.users) != {launch, back}
+            or launch.op != "call_function" or str(launch.target) != "_c10d_functional.all_gather_into_tensor"
+            or launch.args != (inp, 4, "fsdp_unit_0") or launch.kwargs
+            or launch.meta.get("comm_type") != "fsdp_all_gather"
+            or launch.next is not wait or str(wait.target) != "_c10d_functional.wait_tensor"
+            or wait.args != (launch,) or tuple(launch.users) != (wait,)
+            or set(wait.users) != {transpose, free} or wait.next is not transpose
+            or transpose.target != a.t.default or transpose.args != (wait,)
+            or tuple(transpose.users) != (mm,) or mm.target != a.matmul.default
+            or transpose not in mm.all_input_nodes or transpose.next is not mm or mm.next is not free
+            or free.meta.get("comm_type") != "fsdp_reshard_free" or free.args != (wait,)):
+            return
+        if any(inp in n.all_input_nodes or launch in n.all_input_nodes or wait in n.all_input_nodes or n.meta.get("comm_type") for n in window):
+            return
+        plan.append((start, launch))
+    for start, launch in plan:
+        start.prepend(launch)

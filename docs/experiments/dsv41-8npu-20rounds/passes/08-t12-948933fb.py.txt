@@ -1,0 +1,37 @@
+import torch
+
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by = {n.name: n for n in nodes}
+    a = torch.ops.aten
+    moves = []
+    for k in range(2, 8):
+        name = "all_reduce_" + str(k)
+        wait_name = "wait_tensor_" + str(k + 24)
+        sum_name = "sum_" + str(k + 213)
+        fill_name = "masked_fill__" + str(2 * (k - 1))
+        if not all(n in by for n in (name, wait_name, sum_name, fill_name)):
+            return
+        launch, wait, producer, fill = [by[n] for n in (name, wait_name, sum_name, fill_name)]
+        if (str(launch.target) != "_c10d_functional.all_reduce.default"
+            or producer.target != a.sum.dim_IntList or launch.args[0] is not producer
+            or tuple(producer.users) != (launch,) or tuple(launch.users) != (wait,)
+            or str(wait.target) != "_c10d_functional.wait_tensor.default" or wait.args != (launch,)
+            or tuple(wait.users) != (fill,) or fill.target != a.masked_fill_.Scalar
+            or fill.args[0] is not wait or launch.next is not wait):
+            return
+        first = wait.next
+        second = first.next
+        third = second.next
+        if (first.target != a.slice.Tensor or second.target != a.unsqueeze.default
+            or third.target != a.ge.Tensor or third.next is not fill
+            or second.args[0] is not first or second not in third.all_input_nodes
+            or third not in fill.all_input_nodes):
+            return
+        if any(producer in n.all_input_nodes or launch in n.all_input_nodes or wait in n.all_input_nodes for n in (first, second, third)):
+            return
+        if any(n.target._schema.is_mutable for n in (first, second, third)):
+            return
+        moves.append((fill, wait))
+    for fill, wait in moves:
+        fill.prepend(wait)

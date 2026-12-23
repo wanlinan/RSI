@@ -1,0 +1,42 @@
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by_name = {n.name: n for n in nodes}
+    names = ['arg0_1', 'ge', 'lt', 'bitwise_and', 'sub', 'zeros_like', 'where', 'all_gather_into_tensor_19', 'wait_tensor_112', 'embedding', '_free_tensor_storage']
+    if any(name not in by_name for name in names):
+        return
+    inp = by_name['arg0_1']
+    launch = by_name['all_gather_into_tensor_19']
+    wait = by_name['wait_tensor_112']
+    reader = by_name['embedding']
+    free = by_name['_free_tensor_storage']
+    anchor = by_name['ge']
+    if inp.op != 'placeholder' or launch.op != 'call_function' or wait.op != 'call_function':
+        return
+    if str(launch.target) != '_c10d_functional.all_gather_into_tensor' or str(wait.target) != '_c10d_functional.wait_tensor':
+        return
+    if launch.args != (inp, 4, 'fsdp_unit_0') or launch.kwargs or wait.args != (launch,) or wait.kwargs:
+        return
+    if set(n.name for n in inp.users) != {'all_gather_into_tensor_19'} or set(n.name for n in launch.users) != {'wait_tensor_112'}:
+        return
+    if set(n.name for n in wait.users) != {'embedding', '_free_tensor_storage'}:
+        return
+    if reader.op != 'call_function' or str(reader.target) != 'aten.embedding.default' or free.op != 'call_function':
+        return
+    if set(n.name for n in reader.all_input_nodes) != {'wait_tensor_112', 'where'} or free.args != (wait,) or free.kwargs or len(free.users) != 0:
+        return
+    expected = [('ge', 'aten.ge.Scalar'), ('lt', 'aten.lt.Scalar'), ('bitwise_and', 'aten.bitwise_and.Tensor'), ('sub', 'aten.sub.Tensor'), ('zeros_like', 'aten.zeros_like.default'), ('where', 'aten.where.self')]
+    a = nodes.index(anchor)
+    p = nodes.index(launch)
+    if p < a:
+        return
+    if nodes.index(inp) >= a or nodes.index(wait) != p + 1 or nodes.index(reader) != p + 2 or nodes.index(free) != p + 3:
+        return
+    window = nodes[a:p]
+    if len(window) != len(expected):
+        return
+    for node, pair in zip(window, expected):
+        if node.op != 'call_function' or node.name != pair[0] or str(node.target) != pair[1]:
+            return
+        if inp in node.all_input_nodes or launch in node.all_input_nodes or wait in node.all_input_nodes:
+            return
+    anchor.prepend(launch)

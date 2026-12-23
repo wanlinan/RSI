@@ -1,0 +1,40 @@
+import torch
+
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by = {n.name: n for n in nodes}
+    required = ("cat", "reduce_scatter_tensor", "wait_tensor", "unsqueeze_7")
+    if not all(name in by for name in required):
+        return
+    inp, launch, wait, first = [by[name] for name in required]
+    a = torch.ops.aten
+    expected = (
+        a.unsqueeze.default, a.unsqueeze.default, a.expand.default,
+        a.unsqueeze.default, a._to_copy.default, a.matmul.default,
+        a.transpose.int, a.cos.default, a.mul.Tensor, a.sin.default,
+        a.mul.Tensor, a._to_copy.default, a._to_copy.default,
+        a.unsqueeze.default, a.unsqueeze.default, a.expand.default,
+        a.unsqueeze.default, a._to_copy.default, a.matmul.default,
+        a.transpose.int, a.cos.default, a.mul.Tensor, a.sin.default,
+        a.mul.Tensor, a._to_copy.default, a._to_copy.default, a.expand.default)
+    i = nodes.index(wait)
+    j = nodes.index(first)
+    block = nodes[i+1:j]
+    if len(block) != len(expected):
+        return
+    if launch.next is not wait or inp.next is not launch:
+        return
+    if (str(launch.target) != "_c10d_functional.reduce_scatter_tensor.default"
+        or launch.op != "call_function" or launch.args[0] is not inp
+        or str(wait.target) != "_c10d_functional.wait_tensor.default"
+        or wait.op != "call_function" or wait.args != (launch,)
+        or tuple(launch.users) != (wait,) or tuple(wait.users) != (first,)
+        or first.args[0] is not wait or inp.target != a.cat.default):
+        return
+    if any(n.op != "call_function" or n.target != op for n, op in zip(block, expected)):
+        return
+    if any(op._schema.is_mutable for op in expected):
+        return
+    if any(wait in n.all_input_nodes or launch in n.all_input_nodes or inp in n.all_input_nodes for n in block):
+        return
+    first.prepend(wait)

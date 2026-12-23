@@ -1,0 +1,40 @@
+import torch
+
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by = {n.name: n for n in nodes}
+    required = ("mul_844", "all_gather_into_tensor_167", "arg50_1",
+                "wait_tensor_423", "t_104", "matmul_backward_42",
+                "_free_tensor_storage_94")
+    if not all(name in by for name in required):
+        return
+    start, launch, inp, wait, view, consumer, free = [by[n] for n in required]
+    a = torch.ops.aten
+    expected = (a.mul.Scalar, a.pow.Tensor_Scalar, a.mul.Tensor,
+        a.unsqueeze.default, a.expand.default, a.div.Scalar, a.pow.Tensor_Scalar,
+        a.mul.Scalar, a.mul.Tensor, a.add.Tensor, a.mul.Tensor, a.mul.Tensor,
+        a._to_copy.default, a._to_copy.default, a._to_copy.default,
+        a.view.default, a._to_copy.default, a.cat.default)
+    i, j = nodes.index(start), nodes.index(launch)
+    block = nodes[i:j]
+    if len(block) != len(expected):
+        return
+    if any(n.op != "call_function" or n.target != op for n, op in zip(block, expected)):
+        return
+    if any(op._schema.is_mutable for op in expected):
+        return
+    if (inp.op != "placeholder" or launch.op != "call_function"
+        or str(launch.target) != "_c10d_functional.all_gather_into_tensor"
+        or launch.meta.get("comm_type") != "fsdp_all_gather_backward"
+        or launch.args[0] is not inp or tuple(launch.users) != (wait,)
+        or launch.next is not wait or str(wait.target) != "_c10d_functional.wait_tensor"
+        or wait.args != (launch,) or set(wait.users) != {view, free}
+        or wait.next is not view or view.target != a.t.default
+        or view.next is not consumer or consumer.target != a.matmul_backward.default
+        or consumer.next is not free or wait not in view.all_input_nodes
+        or view not in consumer.all_input_nodes or wait not in free.all_input_nodes):
+        return
+    if any(inp in n.all_input_nodes or launch in n.all_input_nodes or wait in n.all_input_nodes
+           or n.meta.get("comm_type") for n in block):
+        return
+    start.prepend(launch)

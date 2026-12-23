@@ -1,0 +1,42 @@
+def rewrite(gm):
+    graph = gm.graph
+    nodes = list(graph.nodes)
+    by_name = {n.name: n for n in nodes}
+    specs = [
+        ('all_reduce_37', 'index_add_4', 'wait_tensor_108', 'div_1436', ('sum_933', 'div_1434', 'clamp_min_53', 'clamp_min_54', 'div_1435')),
+        ('all_reduce_38', 'index_add_5', 'wait_tensor_109', 'div_1521', ('sum_1020', 'div_1519', 'clamp_min_62', 'clamp_min_63', 'div_1520')),
+        ('all_reduce_39', 'index_add_6', 'wait_tensor_110', 'div_1605', ('sum_1107', 'div_1603', 'clamp_min_66', 'clamp_min_67', 'div_1604')),
+        ('all_reduce_40', 'index_add_7', 'wait_tensor_111', 'div_1689', ('sum_1193', 'div_1687', 'clamp_min_70', 'clamp_min_71', 'div_1688')),
+    ]
+    expected = ('aten.sum.dim_IntList', 'aten.div.Tensor', 'aten.clamp_min.default', 'aten.clamp_min.default', 'aten.div.Tensor')
+    moves = []
+    states = []
+    for launch_name, producer_name, wait_name, reader_name, middle_names in specs:
+        names = (launch_name, producer_name, wait_name, reader_name) + middle_names
+        if any(name not in by_name for name in names):
+            return
+        launch, producer, wait, reader = (by_name[name] for name in names[:4])
+        middle = [by_name[name] for name in middle_names]
+        if (launch.op != 'call_function' or str(launch.target) not in ('_c10d_functional.all_reduce', '_c10d_functional.all_reduce.default') or len(launch.args) != 3 or launch.kwargs or launch.args[0] is not producer or launch.args[1] != 'sum' or str(launch.args[2]) not in ('3', '4', '5', '6')):
+            return
+        if (producer.op != 'call_function' or str(producer.target) != 'aten.index_add.default' or set(producer.users) != {launch} or set(launch.users) != {wait}):
+            return
+        if (wait.op != 'call_function' or str(wait.target) not in ('_c10d_functional.wait_tensor', '_c10d_functional.wait_tensor.default') or wait.args != (launch,) or wait.kwargs or set(wait.users) != {reader} or wait not in reader.all_input_nodes or str(reader.target) != 'aten.div.Tensor'):
+            return
+        if any(n.op != 'call_function' or str(n.target) != target or launch in n.all_input_nodes or wait in n.all_input_nodes or producer in n.all_input_nodes for n, target in zip(middle, expected)):
+            return
+        pos = {n: i for i, n in enumerate(nodes)}
+        if pos[producer] >= pos[launch] or pos[reader] <= pos[middle[-1]]:
+            return
+        original = nodes[pos[launch] + 1:pos[reader]] == [wait] + middle
+        done = nodes[pos[launch] + 1:pos[reader]] == middle + [wait]
+        if not original and not done:
+            return
+        states.append(done)
+        moves.append((wait, reader))
+    if all(states):
+        return
+    if any(states):
+        return
+    for wait, reader in moves:
+        reader.prepend(wait)

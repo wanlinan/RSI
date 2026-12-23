@@ -1,0 +1,47 @@
+import torch
+import operator
+
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by = {n.name: n for n in nodes}
+    a = torch.ops.aten
+    sites = (
+        ("all_gather_into_tensor_30", "getitem_49", "arg12_1", "all_gather_into_tensor_131", "wait_tensor_123", "transpose_9", "npu_grouped_matmul_1", "_free_tensor_storage_22", "_free_tensor_storage_20"),
+        ("all_gather_into_tensor_52", "getitem_114", "arg35_1", "all_gather_into_tensor_153", "wait_tensor_145", "transpose_17", "npu_grouped_matmul_3", "_free_tensor_storage_66", "_free_tensor_storage_64"),
+        ("all_gather_into_tensor_85", "getitem_219", "arg69_1", "all_gather_into_tensor_185", "wait_tensor_178", "transpose_28", "npu_grouped_matmul_5", "_free_tensor_storage_131", "_free_tensor_storage_129"),
+        ("all_gather_into_tensor_107", "getitem_276", "arg92_1", "all_gather_into_tensor_207", "wait_tensor_200", "transpose_36", "npu_grouped_matmul_7", "_free_tensor_storage_175", "_free_tensor_storage_173"),
+    )
+    ops = (operator.getitem, a._to_copy.default, a.split.Tensor, operator.getitem, operator.getitem, a.clamp.default, a.clamp.default, a.silu.default, a.mul.Tensor, a._to_copy.default)
+    changes = []
+    for names in sites:
+        if not all(name in by for name in names):
+            return
+        launch, start, inp, back, wait, trans, matmul, free, previous_free = [by[name] for name in names]
+        i = nodes.index(start)
+        j = nodes.index(launch)
+        if j-i != len(ops) or start.prev is not previous_free:
+            return
+        block = nodes[i:j]
+        if any(n.op != "call_function" or n.target != op for n, op in zip(block, ops)):
+            return
+        if any(op != operator.getitem and op._schema.is_mutable for op in ops):
+            return
+        if (inp.op != "placeholder" or set(inp.users) != {launch, back}
+            or launch.op != "call_function" or str(launch.target) != "_c10d_functional.all_gather_into_tensor"
+            or launch.args != (inp, 4, "fsdp_unit_0") or launch.kwargs
+            or launch.meta.get("comm_type") != "fsdp_all_gather"
+            or launch.next is not wait or str(wait.target) != "_c10d_functional.wait_tensor"
+            or wait.args != (launch,) or tuple(launch.users) != (wait,)
+            or set(wait.users) != {trans, free} or wait.next is not trans
+            or trans.target != a.transpose.int or trans.args[0] is not wait
+            or tuple(trans.users) != (matmul,) or trans not in matmul.all_input_nodes
+            or str(matmul.target) != "npu.npu_grouped_matmul.default"
+            or trans.next is not matmul or matmul.next is not free
+            or free.meta.get("comm_type") != "fsdp_reshard_free" or free.args != (wait,)
+            or previous_free.meta.get("comm_type") != "fsdp_reshard_free"):
+            return
+        if any(inp in n.all_input_nodes or launch in n.all_input_nodes or wait in n.all_input_nodes or n.meta.get("comm_type") for n in block):
+            return
+        changes.append((start, launch))
+    for start, launch in changes:
+        start.prepend(launch)

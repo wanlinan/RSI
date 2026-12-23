@@ -1,0 +1,52 @@
+import torch
+import operator
+
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by = {n.name: n for n in nodes}
+    specs = (
+        ("all_gather_into_tensor_26", "_softmax_1", "arg7_1", "wait_tensor_119", "view_14", "transpose_5", "bmm", "_free_tensor_storage_14", "all_gather_into_tensor_20", "all_gather_into_tensor_127"),
+        ("all_gather_into_tensor_48", "_softmax_4", "arg30_1", "wait_tensor_141", "view_60", "transpose_13", "bmm_1", "_free_tensor_storage_58", "all_gather_into_tensor_42", "all_gather_into_tensor_149"),
+        ("all_gather_into_tensor_74", "_softmax_17", "arg57_1", "wait_tensor_167", "view_355", "transpose_24", "bmm_38", "_free_tensor_storage_109", "all_gather_into_tensor_68", "all_gather_into_tensor_174"),
+        ("all_gather_into_tensor_103", "_softmax_20", "arg87_1", "wait_tensor_196", "view_396", "transpose_32", "bmm_39", "_free_tensor_storage_167", "all_gather_into_tensor_97", "all_gather_into_tensor_203"),
+    )
+    a = torch.ops.aten
+    expected = (a._softmax.default, a.slice.Tensor, a._to_copy.default, a.matmul.default,
+        a.transpose.int, a.neg.default, a.repeat_interleave.self_int, a.unsqueeze.default,
+        a.repeat_interleave.self_int, a.unsqueeze.default, a.split_with_sizes.default,
+        operator.getitem, operator.getitem, a._to_copy.default, a.mul.Tensor,
+        a.view.default, a.unbind.int, operator.getitem, operator.getitem, a.neg.default,
+        a.stack.default, a.view.default, a._to_copy.default, a.mul.Tensor,
+        a.add.Tensor, a._to_copy.default, a.cat.default, a.view.default)
+    moves = []
+    for launch_name, start_name, input_name, wait_name, view_name, trans_name, bmm_name, free_name, prior_name, backward_name in specs:
+        if not all(name in by for name in (launch_name, start_name, input_name, wait_name, view_name, trans_name, bmm_name, free_name, prior_name, backward_name)):
+            return
+        launch, start, inp, wait, view, trans, bmm, free, prior, backward = [by[name] for name in (launch_name, start_name, input_name, wait_name, view_name, trans_name, bmm_name, free_name, prior_name, backward_name)]
+        i, j = nodes.index(start), nodes.index(launch)
+        if j - i != 28 or not nodes.index(prior) < i or launch.next is not wait or wait.next is not view:
+            return
+        window = nodes[i:j]
+        if any(n.op != "call_function" or n.target != op for n, op in zip(window, expected)):
+            return
+        if any(op != operator.getitem and op._schema.is_mutable for op in expected):
+            return
+        if (launch.op != "call_function" or str(launch.target) != "_c10d_functional.all_gather_into_tensor"
+            or launch.args != (inp, 4, "fsdp_unit_0") or launch.kwargs or inp.op != "placeholder"
+            or set(inp.users) != {launch, backward}
+            or launch.meta.get("comm_type") != "fsdp_all_gather"
+            or str(wait.target) != "_c10d_functional.wait_tensor" or wait.args != (launch,)
+            or tuple(launch.users) != (wait,) or set(wait.users) != {view, free}
+            or view.target != a.view.default or view.args[0] is not wait or tuple(view.users) != (trans,)
+            or trans.target != a.transpose.int or trans.args[0] is not view or tuple(trans.users) != (bmm,)
+            or bmm.target != a.bmm.default or trans not in bmm.all_input_nodes
+            or free.op != "call_function" or free.meta.get("comm_type") != "fsdp_reshard_free"
+            or free.args != (wait,) or bmm.next is not free):
+            return
+        if any(inp in n.all_input_nodes or launch in n.all_input_nodes or wait in n.all_input_nodes for n in window):
+            return
+        if any(n.meta.get("comm_type") or n.meta.get("is_mutable") for n in window):
+            return
+        moves.append((start, launch))
+    for start, launch in moves:
+        start.prepend(launch)

@@ -1,0 +1,37 @@
+def rewrite(gm):
+    nodes = list(gm.graph.nodes)
+    by_name = {n.name: n for n in nodes}
+    required = ['arg41_1', 'wait_tensor_158', '_free_tensor_storage_92', 'mul_43', 'all_gather_into_tensor_58', 'wait_tensor_151', '_to_copy_59', '_free_tensor_storage_78']
+    if any(name not in by_name for name in required):
+        return
+    inp, prev_wait, boundary, anchor, launch, wait, reader, free = [by_name[name] for name in required]
+    if inp.op != 'placeholder' or set(n.name for n in inp.users) != {'all_gather_into_tensor_58', 'all_gather_into_tensor_159'}:
+        return
+    if launch.op != 'call_function' or str(launch.target) != '_c10d_functional.all_gather_into_tensor' or launch.args != (inp, 4, 'fsdp_unit_0') or launch.kwargs:
+        return
+    if wait.op != 'call_function' or str(wait.target) != '_c10d_functional.wait_tensor' or wait.args != (launch,) or wait.kwargs:
+        return
+    if set(n.name for n in launch.users) != {'wait_tensor_151'} or set(n.name for n in wait.users) != {'_to_copy_59', '_free_tensor_storage_78'}:
+        return
+    if reader.op != 'call_function' or str(reader.target) != 'aten._to_copy.default' or reader.args != (wait,):
+        return
+    if free.op != 'call_function' or free.args != (wait,) or free.kwargs or len(free.users) != 0:
+        return
+    if boundary.op != 'call_function' or boundary.args != (prev_wait,) or boundary.kwargs or len(boundary.users) != 0:
+        return
+    a = nodes.index(anchor)
+    p = nodes.index(launch)
+    if p < a:
+        return
+    if nodes.index(inp) >= a or nodes.index(boundary) != a - 1 or nodes.index(wait) != p + 1 or nodes.index(reader) != p + 2 or nodes.index(free) != p + 3:
+        return
+    expected = [('mul_43', 'aten.mul.Tensor'), ('pow_7', 'aten.pow.Tensor_Scalar'), ('mean_6', 'aten.mean.dim'), ('add_108', 'aten.add.Tensor'), ('rsqrt_6', 'aten.rsqrt.default'), ('pow_8', 'aten.pow.Tensor_Scalar'), ('mean_7', 'aten.mean.dim'), ('add_109', 'aten.add.Tensor'), ('rsqrt_7', 'aten.rsqrt.default'), ('mul_44', 'aten.mul.Tensor'), ('mul_45', 'aten.mul.Tensor'), ('mul_46', 'aten.mul.Tensor'), ('sum_87', 'aten.sum.dim_IntList'), ('mul_47', 'aten.mul.Tensor'), ('mul_48', 'aten.mul.Tensor'), ('abs_1', 'aten.abs.default'), ('clamp_min_9', 'aten.clamp_min.default'), ('sqrt_1', 'aten.sqrt.default'), ('lt_9', 'aten.lt.Scalar'), ('neg_4', 'aten.neg.default'), ('where_6', 'aten.where.self'), ('sigmoid_4', 'aten.sigmoid.default'), ('unsqueeze_31', 'aten.unsqueeze.default'), ('_to_copy_56', 'aten._to_copy.default'), ('unsqueeze_32', 'aten.unsqueeze.default'), ('mul_49', 'aten.mul.Tensor'), ('add_110', 'aten.add.Tensor'), ('_to_copy_57', 'aten._to_copy.default'), ('view_47', 'aten.view.default'), ('_to_copy_58', 'aten._to_copy.default'), ('pow_9', 'aten.pow.Tensor_Scalar'), ('mean_8', 'aten.mean.dim'), ('add_111', 'aten.add.Tensor'), ('rsqrt_8', 'aten.rsqrt.default'), ('mul_50', 'aten.mul.Tensor')]
+    window = nodes[a:p]
+    if len(window) != len(expected):
+        return
+    for node, pair in zip(window, expected):
+        if node.op != 'call_function' or node.name != pair[0] or str(node.target) != pair[1]:
+            return
+        if inp in node.all_input_nodes or launch in node.all_input_nodes or wait in node.all_input_nodes:
+            return
+    anchor.prepend(launch)

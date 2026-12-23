@@ -1,0 +1,40 @@
+import torch
+
+def rewrite(gm):
+    by = {n.name: n for n in gm.graph.nodes}
+    names = ("all_gather_into_tensor_207", "all_gather_into_tensor_185",
+             "all_gather_into_tensor_153", "all_gather_into_tensor_131")
+    indices = ("index_9", "index_10", "index_11", "index_12")
+    if not all(n in by for n in names + indices):
+        return
+    pairs = []
+    for name, index_name in zip(names, indices):
+        launch, index = by[name], by[index_name]
+        if (launch.op != "call_function" or
+            str(launch.target) != "_c10d_functional.all_gather_into_tensor" or
+            launch.meta.get("comm_type") != "fsdp_all_gather_backward" or
+            launch.meta.get("fsdp_degree") != 4 or
+            index.op != "call_function" or index.target != torch.ops.aten.index.Tensor or
+            index.target._schema.is_mutable or index.next is not launch or
+            launch.args[0].op != "placeholder" or
+            launch.args[0] in index.all_input_nodes):
+            return
+        wait = launch.next
+        if (str(wait.target) != "_c10d_functional.wait_tensor" or
+            wait.args != (launch,) or tuple(launch.users) != (wait,)):
+            return
+        view1 = wait.next
+        view2 = view1.next
+        compute = view2.next
+        free = compute.next
+        if (view1.target != torch.ops.aten.transpose.int or
+            view2.target != torch.ops.aten.transpose.int or
+            wait not in view1.all_input_nodes or view1 not in view2.all_input_nodes or
+            str(compute.target) != "npu.npu_grouped_matmul.default" or
+            index not in compute.all_input_nodes or view2 not in compute.all_input_nodes or
+            free.meta.get("comm_type") != "fsdp_reshard_free_backward" or
+            wait not in free.all_input_nodes or set(wait.users) != {view1, free}):
+            return
+        pairs.append((launch, index))
+    for launch, index in pairs:
+        index.prepend(launch)

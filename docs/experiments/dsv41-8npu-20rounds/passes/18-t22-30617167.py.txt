@@ -1,0 +1,56 @@
+import operator
+import torch
+
+def rewrite(gm):
+    a = torch.ops.aten
+    specs = (
+        ("all_gather_into_tensor_33","cat_6","arg15_1","wait_tensor_126","t_9","matmul_13","_free_tensor_storage_28"),
+        ("all_gather_into_tensor_55","cat_14","arg38_1","wait_tensor_148","t_20","matmul_26","_free_tensor_storage_72"),
+        ("all_gather_into_tensor_88","cat_36","arg72_1","wait_tensor_181","t_35","matmul_52","_free_tensor_storage_137"),
+        ("all_gather_into_tensor_110","cat_45","arg95_1","wait_tensor_203","t_45","matmul_64","_free_tensor_storage_181"))
+    targets = (a.cat.default,a.split.Tensor,operator.getitem,operator.getitem,a._to_copy.default,a._to_copy.default,a.clamp.default,a.clamp.default,a.silu.default,a.mul.Tensor,a._to_copy.default)
+    ordered = list(gm.graph.nodes)
+    nodes = {n.name:n for n in ordered}
+    if any(name not in nodes for names in specs for name in names):
+        raise RuntimeError("missing_member")
+    states = []
+    for names in specs:
+        launch,start = nodes[names[0]],nodes[names[1]]
+        p = ordered.index(start)
+        if ordered.index(launch)==p-1:
+            states.append("moved")
+        elif ordered.index(launch)==p+11:
+            states.append("original")
+        else:
+            raise RuntimeError("unexpected_position")
+    if all(s=="moved" for s in states):
+        return gm
+    if any(s!="original" for s in states):
+        raise RuntimeError("mixed_state")
+    moves = []
+    for names in specs:
+        launch,start,inp,wait,view,mm,free = (nodes[name] for name in names)
+        pos = ordered.index(start)
+        block = ordered[pos:pos+11]
+        if len(block)!=11 or any(n.op!="call_function" or n.target!=target for n,target in zip(block,targets)):
+            raise RuntimeError("activation_block")
+        if pos==0 or ordered[pos-1].meta.get("comm_type")!="fsdp_reshard_free" or ordered[pos+11] is not launch:
+            raise RuntimeError("boundary")
+        if inp.op!="placeholder" or launch.op!="call_function" or not str(launch.target).startswith("_c10d_functional.all_gather_into_tensor"):
+            raise RuntimeError("launch_target")
+        if launch.meta.get("comm_type")!="fsdp_all_gather" or launch.args[0] is not inp or launch.args[1]!=4:
+            raise RuntimeError("launch_input")
+        if any(inp in n.all_input_nodes or launch in n.all_input_nodes or wait in n.all_input_nodes for n in block):
+            raise RuntimeError("dependency")
+        if launch.next is not wait or not str(wait.target).startswith("_c10d_functional.wait_tensor") or wait.args[0] is not launch or set(launch.users)!={wait}:
+            raise RuntimeError("wait_target")
+        if wait.next is not view or view.target!=a.t.default or view.args[0] is not wait or view.next is not mm or mm.target!=a.matmul.default:
+            raise RuntimeError("first_consumer")
+        if view not in mm.all_input_nodes or block[-1] not in mm.all_input_nodes or set(view.users)!={mm}:
+            raise RuntimeError("consumer_inputs")
+        if mm.next is not free or free.meta.get("comm_type")!="fsdp_reshard_free" or wait not in free.all_input_nodes or set(wait.users)!={view,free}:
+            raise RuntimeError("free")
+        moves.append((start,launch))
+    for start,launch in moves:
+        start.prepend(launch)
+    return gm
