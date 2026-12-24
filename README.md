@@ -1,6 +1,6 @@
 # 三个 Agent 优化 HyperParallel DSV4.1
 
-目标是缩短 DSV4.1 在 HyperParallel GraphCompiler 下的**整网稳态训练步时**，同时保持训练数值和显存开销可接受。Lead 先给出优先级最高的五项特性，开发按顺序逐项实现。每项先实测，再检视。通过的补丁累积为下一项的基线。
+目标是缩短 DSV4.1 在 HyperParallel GraphCompiler 下的**整网稳态训练步时**，同时保持训练数值和显存开销可接受。你指定一项或多项优化需求，开发按输入顺序逐项实现。每项先实测，再检视。只有存在待裁决的检视意见时才调用 Lead。通过的补丁累积为下一项的基线。
 
 ## 三个角色
 
@@ -8,9 +8,9 @@
 
 | 角色 | 负责什么 | 权限 |
 | --- | --- | --- |
-| [Lead](.agents/skills/rsi-lead/SKILL.md) | 阅读当前源码、实际配方和可选的性能证据，按预计整网收益排序五项特性。逐条裁决检视意见，失败时重新设计 | 只读 |
 | [开发](.agents/skills/rsi-developer/SKILL.md) | 实现一项、做局部检查、根据实测或必改项迭代。用数据解释限制 | 仅开发阶段可写候选工作树 |
 | [Reviewer](.agents/skills/rsi-reviewer/SKILL.md) | 实测通过后独立核对补丁、实际命中、训练正确性、通信依赖和收益依据 | 只读 |
+| [Lead](.agents/skills/rsi-lead/SKILL.md) | 只判断检视意见是否成立、是否需要修改，并核对旧必改项是否已解决 | 只读 |
 
 Python 负责顺序、隔离、计量和保存结果。每次调用使用独立的 `codex exec` 会话，关闭子 Agent。没有常驻服务。角色的输出字段在 [agents.py](graph_rsi/agents.py) 的 `ACTIONS` 里。如果要增删字段，同步调整这里和 [flow.py](graph_rsi/flow.py) 的交接逻辑。
 
@@ -18,20 +18,19 @@ Python 负责顺序、隔离、计量和保存结果。每次调用使用独立�
 
 ```mermaid
 flowchart TD
-    P[Lead 按潜在收益排序五项特性] --> N[取下一项，从已接受版本建立工作树]
+    P[用户指定需求和执行顺序] --> N[取下一项，从已接受版本建立工作树]
     N --> D[开发实现并自测]
     D --> V{八卡验证通过？}
     V -->|未通过或开发未就绪| T{达到次数上限？}
     V -->|通过| R[Reviewer 检视代码和测量证据]
-    R --> L{Lead 逐条裁决后仍有必改项？}
+    R --> Q{有新意见或未关闭的旧意见？}
+    Q -->|无| A[接收这份实测补丁并更新基线]
+    Q -->|有| L{Lead 逐条裁决后仍有必改项？}
     L -->|有，只回传必改项| T
     T -->|否，带反馈继续| D
-    T -->|是| F[开发说明限制，Lead 设计替代特性]
-    F --> B{还有替代方案预算？}
-    B -->|有，隔离失败补丁| W[从已接受版本重建工作树]
-    W --> D
-    B -->|无，记录待办| M{还有下一项？}
-    L -->|无| A[接收这份实测补丁并更新基线]
+    T -->|是| F[开发说明限制，保留待办和原基线]
+    F --> M{还有下一项？}
+    L -->|无| A
     A --> M
     M -->|有| N
     M -->|无| E[汇总结果]
@@ -39,10 +38,10 @@ flowchart TD
 
 - 开发只能提交 `hyper_parallel/compile/` 下的 Python 实现和 `tests/` 下的 Python 测试，排除 `compile/examples/`。空改动、越界改动、未就绪或与上次送测相同的补丁不会送测。
 - 每个检视问题都有 ID。Lead 必须逐条给出是否必改和原因，漏项、重复或伪造 ID 会停止运行。返修后重新测量、重新检视，未关闭问题沿用原 ID 交给 Lead，Reviewer 漏提也不会自动消失。
-- 默认每个方案验证失败或开发未就绪累计 3 次，或检视退回累计 3 次，即触发重设计。两个计数分开，最后一次尝试拿到收益仍可返修。用 `--attempts` 同时调整两个上限。一个方案最多开发 `2 × attempts − 1` 次。
-- 默认每项自动执行 1 个替代方案，用 `--redesigns` 调整。用完后仍让 Lead 给出下一方案，写入待办，保留原基线并继续下一项。对照训练失败、证据缺失、对照数值不稳定或角色输出无效时中止，避免把基础环境问题归因于方案。
+- 每项默认在验证失败或开发未就绪累计 3 次、或检视退回累计 3 次时结束尝试。两个计数分开，用 `--attempts` 同时调整。开发记录限制和未关闭的必改项，框架将该需求记入待办，保留当前基线，继续下一项。不自动生成替代需求。
+- 对照训练失败、证据缺失、对照数值不稳定或角色输出无效时中止，避免把基础环境问题归因于方案。
 
-[五项特性样例](examples/plan-35c6c0e.json) 整理自 Lead 对 HyperParallel `35c6c0e` 和 training-demo YAML 的一次真实规划。该配方为四层、96 个路由专家、序列长度 4096。**排序是假设，尚未在该配方上实测。** 每次运行都会重新生成计划。
+[历史需求样例](examples/plan-35c6c0e.json) 对应 HyperParallel `35c6c0e` 的四层、96 个路由专家、序列长度 4096 配方。下列五项是待验证的假设，只有显式指定该文件时才会执行。需求数量不限。
 
 | 优先级 | 计划 | 先检查什么 |
 | --- | --- | --- |
@@ -56,13 +55,15 @@ flowchart TD
 
 从本仓库根目录执行。准备 Python 3.10+、Git、支持 `--no-subagents`、`--ephemeral` 和 `--output-schema` 的 Codex CLI 并登录。确认 Codex 的只读和工作区写入沙箱可用。传入本地 HyperParallel Git 仓库的路径。框架克隆其 HEAD，未提交的改动不会进入实验，也不会在原仓库提交或推送。输出目录须位于 HyperParallel 仓库之外，且尚未创建。
 
-### 先看五项计划
+### 指定需求
 
-```bash
-python -m graph_rsi --hp /work/hyper-parallel --out runs/plan --plan-only
+用 `--task` 直接输入一项需求。重复传入多次会按顺序执行。也可改用 `--tasks /data/tasks.json` 读取文件，兼容已有的 `plan.json`。每项至少要有非空的 `title`，额外的实现约束和验证说明原样传给开发。例如下面的文件只有一项需求。
+
+```json
+{"features": [{"title": "减少 Indexer KL 重复转换", "validation": "覆盖无效索引和重复键"}]}
 ```
 
-只调用 Lead，无需训练环境。默认读取该版本的 `hyper_parallel/compile/examples/dsv41_graph/train_demo_graph_muon.yaml`。可以用 `--config /data/job.yaml` 指定真实配方，用 `--evidence /data/profile-summary.md` 加入同版本的时间线、热点、FX 或历史实验文本。输出为 `runs/plan/plan.json`。
+可用 `--evidence /data/profile-summary.md` 给开发补充同版本的热点、时间线、FX 或历史实验文本。旧参数 `--plan-only` 和 `--redesigns` 已移除。
 
 ### 执行完整优化
 
@@ -71,7 +72,8 @@ python -m graph_rsi --hp /work/hyper-parallel --out runs/plan --plan-only
 ```bash
 export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
 python -m graph_rsi --hp /work/hyper-parallel --config /data/job.yaml \
-  --out runs/dsv41 --attempts 3 --redesigns 1 --min-gain 0.003
+  --task "减少 Indexer KL 重复转换" \
+  --out runs/dsv41 --attempts 3 --min-gain 0.003
 ```
 
 入口只启动一次，内部调用 torchrun。每个送测候选最多执行四次八卡训练。源码、配方、证据和日志可能进入模型上下文，调用会消耗账户额度。生成的 Python 在检视前就会以训练账户权限运行，请使用隔离的可信训练环境，避免输入密钥或无权发送的资料。
@@ -87,13 +89,13 @@ python -m graph_rsi --hp /work/hyper-parallel --config /data/job.yaml \
 
 | 输出目录内的路径 | 内容 |
 | --- | --- |
-| `plan.json`、`recipe.yaml` | 初始五项优先级及配方快照 |
+| `tasks.json`、`recipe.yaml` | 用户提供的有序需求和配方快照 |
 | `feature-1-v0/try-1/` | 首项首次开发的补丁、角色输入输出、训练日志、逐卡数据、`result.json` 和必改项 `required.json` |
-| `feature-1-v0/diagnose.json`、`redesign.json` | 预算耗尽时的限制报告和替代方案，自动重做进入 `feature-1-v1/` |
+| `feature-1-v0/diagnose.json` | 尝试次数用完后的限制报告 |
 | `best/`、`accepted.patch` | 独立克隆中的最新已接受版本，以及相对初始 HEAD 的累计补丁。首次通过后才生成补丁 |
 | `summary.json` | 每完成一项更新一次，含接收记录、数值、版本和待办 |
 
-退出码 `0` 表示计划生成成功或完整五项均已通过，`1` 表示有待办，`2` 表示异常中止。中止时已落盘的结果保留，新运行使用新目录。
+退出码 `0` 表示全部需求均已通过，`1` 表示有待办，`2` 表示异常中止。中止时已落盘的结果保留，新运行使用新目录。
 
 本地回归测试使用临时 Git 仓库、模拟角色和模拟八卡数据，无需 NPU 或模型额度。
 

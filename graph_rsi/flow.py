@@ -1,13 +1,7 @@
-"""Serial five-feature loop. Only an approved, measured patch advances the baseline."""
-
-import re
+"""Run supplied tasks in order. Consult Lead only about review findings."""
 
 from .agents import ask, save
 from .experiment import benchmark, git, head, promote, scope_error, snapshot
-
-
-def title(feature):
-    return re.sub(r"^\d+[.、)）]\s*", "", feature["title"].strip().casefold())
 
 
 def required_fixes(findings, decisions):
@@ -18,7 +12,7 @@ def required_fixes(findings, decisions):
     return [dict(item, lead_reason=reasons[item["id"]]) for item in findings if item["id"] in reasons]
 
 
-def try_design(best, feature, directory, args, context):
+def run_task(best, feature, directory, args, context):
     base, src = head(best), directory / "src"
     directory.mkdir()
     git(best, "worktree", "add", "--detach", "-q", str(src), base)
@@ -32,7 +26,7 @@ def try_design(best, feature, directory, args, context):
         trial = directory / f"try-{number}"
         trial.mkdir()
         dev = ask("develop", src, trial, **context, feature=feature, base=base,
-                  history=history, required_fixes=fixes)
+                  history=history, required_fixes=fixes, evidence=args.evidence)
         patch = snapshot(src, base)
         (trial / "change.patch").write_bytes(patch)
         error = scope_error(src)
@@ -58,9 +52,10 @@ def try_design(best, feature, directory, args, context):
         review = ask("review", src, trial, **evidence)
         # A silent re-review cannot close a previously confirmed problem.
         findings = fixes + [dict(id=f"R{number}-{i}", **item) for i, item in enumerate(review["findings"], 1)]
-        decisions = ask("adjudicate", src, trial, **evidence, inspection=review["inspection"],
-                        findings=findings)["decisions"]
-        fixes = required_fixes(findings, decisions)
+        if findings:
+            decisions = ask("adjudicate", src, trial, **evidence, inspection=review["inspection"],
+                            findings=findings)["decisions"]
+            fixes = required_fixes(findings, decisions)
         save(trial / "required.json", fixes)
         if not fixes:
             commit = promote(best, src, base, patch, feature["title"])
@@ -69,7 +64,7 @@ def try_design(best, feature, directory, args, context):
 
     limits = ask("diagnose", src, directory, **context, feature=feature, history=history,
                  required_fixes=fixes)
-    return dict(accepted=False, limits=limits, attempts=history, required_fixes=fixes)
+    return dict(accepted=False, limits=limits, required_fixes=fixes)
 
 
 def run(best, args):
@@ -77,35 +72,17 @@ def run(best, args):
     context = dict(recipe=args.config.read_text(encoding="utf-8"), min_gain=args.min_gain)
     args.config = out / "recipe.yaml"
     args.config.write_text(context["recipe"], encoding="utf-8")
-    evidence = args.evidence.read_text(encoding="utf-8") if args.evidence else ""
-    plan = ask("plan", best, out, **context, evidence=evidence, revision=head(best))["features"]
-    seen = {title(f) for f in plan}
-    if len(plan) != 5 or len(seen) != 5 or "" in seen:
-        raise ValueError("Lead 必须按优先级给出恰好五项不同特性")
-    if args.plan_only:
-        return 0
-
+    save(out / "tasks.json", dict(features=args.features))
     summary = dict(original=head(best), best=head(best), accepted=[], pending=[])
-    for slot, feature in enumerate(plan, 1):
-        failures = []
-        for revision in range(args.redesigns + 1):
-            directory = out / f"feature-{slot}-v{revision}"
-            print(f"[{slot}/5] {feature['title']}  v{revision}", flush=True)
-            outcome = try_design(best, feature, directory, args, context)
-            if outcome["accepted"]:
-                summary["best"] = outcome["commit"]
-                summary["accepted"].append(dict(slot=slot, feature=feature, **outcome))
-                (out / "accepted.patch").write_bytes(git(best, "diff", "--binary", summary["original"], "HEAD"))
-                break
-
-            failures.append(dict(feature=feature, limits=outcome["limits"]))
-            redesign = ask("redesign", best, directory, **context, evidence=evidence,
-                           plan=plan, progress=summary, failures=failures, latest=outcome)
-            feature = redesign["feature"]
-            if not title(feature) or title(feature) in seen:
-                raise ValueError("重设计必须提出不同的特性")
-            seen.add(title(feature))
+    for slot, feature in enumerate(args.features, 1):
+        print(f"[{slot}/{len(args.features)}] {feature['title']}", flush=True)
+        outcome = run_task(best, feature, out / f"feature-{slot}-v0", args, context)
+        entry = dict(slot=slot, feature=feature, **outcome)
+        if outcome["accepted"]:
+            summary["best"] = outcome["commit"]
+            summary["accepted"].append(entry)
+            (out / "accepted.patch").write_bytes(git(best, "diff", "--binary", summary["original"], "HEAD"))
         else:
-            summary["pending"].append(dict(slot=slot, failures=failures, next=redesign))
+            summary["pending"].append(entry)
         save(out / "summary.json", summary)
     return 1 if summary["pending"] else 0

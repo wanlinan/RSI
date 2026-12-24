@@ -15,11 +15,6 @@ from graph_rsi.experiment import clone, git, head, promote, scope_error, snapsho
 from graph_rsi.flow import required_fixes
 
 
-def feature(name):
-    return dict(title=name, source="compiler.py", opportunity="reduce copies",
-                change="simplify FX", validation="test both branches")
-
-
 class FlowTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -35,7 +30,6 @@ class FlowTest(unittest.TestCase):
         git(self.hp, "-c", "user.name=Test", "-c", "user.email=test@localhost",
             "-c", "commit.gpgSign=false", "commit", "-qm", "initial")
         self.original = head(self.hp)
-        self.plan = [feature(f"F{i}") for i in range(1, 6)]
         self.actions, self.runs = [], []
         self.real_run = subprocess.run
 
@@ -60,7 +54,7 @@ class FlowTest(unittest.TestCase):
         elif len(cmd) > 1 and Path(cmd[1]).name == "measure.py":
             run = Path(cmd[-1])
             self.runs.append(run.name)
-            ms = 100 if run.name.startswith("A") or cwd.parent.name == "feature-2-v0" else 95
+            ms = 100 if run.name.startswith("A") or "F2 try" in (cwd / self.file).read_text() else 95
             rows = [dict(step=i, ms=ms, loss=1, input="same", peak_bytes=10,
                          reserved_bytes=12, fx=run.name[0], grad_norm=0.1, sample=[1]) for i in range(1, 31)]
             for rank in range(8):
@@ -70,8 +64,6 @@ class FlowTest(unittest.TestCase):
         return subprocess.CompletedProcess(cmd, 0)
 
     def respond(self, stage, cwd, data):
-        if stage == "plan":
-            return dict(features=self.plan)
         name = data.get("feature", {}).get("title")
         if stage == "develop":
             with (cwd / self.file).open("a") as stream:
@@ -83,46 +75,85 @@ class FlowTest(unittest.TestCase):
                                       for s in ("needed", "dismissed")])
             return dict(inspection="checked", findings=[])
         if stage == "adjudicate":
+            self.assertTrue(data["findings"])
             return dict(decisions=[dict(id=f["id"], required=f["issue"] == "needed" and not data["required_fixes"], reason="verified")
                                    for f in data["findings"]])
         if stage == "diagnose":
             return dict(attempted="two", limits="no faster", evidence="ABBA", next="change scope")
-        if stage == "redesign":
-            self.assertEqual(data["latest"]["limits"]["limits"], "no faster")
-            self.assertNotIn("F2", (cwd / self.file).read_text())
-            return dict(reason="new approach", feature=feature("replacement"))
         self.fail(stage)
 
-    def test_loop(self):
-        self.assertEqual(self.launch("--attempts", "2"), 0)
-        self.assertEqual([s for s, _ in self.actions[:11]], [
-            "plan", "develop", "review", "adjudicate", "develop", "review", "adjudicate",
-            "develop", "develop", "diagnose", "redesign"])
-        self.assertEqual([f["issue"] for f in self.actions[4][1]["required_fixes"]], ["needed"])
-        self.assertNotIn("dismissed", str(self.actions[4][1]))
-        self.assertEqual([f["id"] for f in self.actions[6][1]["findings"]], ["R1-1"])
-        self.assertEqual(self.runs, ["A1", "B1", "B2", "A2"] * 8)
+    def test_only_confirmed_fixes_return_and_old_findings_must_be_closed(self):
+        self.assertEqual(self.launch("--task", "F1"), 0)
+        self.assertEqual([s for s, _ in self.actions], ["develop", "review", "adjudicate"] * 2)
+        self.assertEqual([f["issue"] for f in self.actions[3][1]["required_fixes"]], ["needed"])
+        self.assertNotIn("dismissed", str(self.actions[3][1]))
+        self.assertEqual([f["id"] for f in self.actions[5][1]["findings"]], ["R1-1"])
+        self.assertEqual(self.runs, ["A1", "B1", "B2", "A2"] * 2)
+        self.assertIn("F1 try 2", (self.out / "accepted.patch").read_text())
+
+    def test_in_order_tasks_without_findings_skip_lead_even_after_failure(self):
+        self.assertEqual(self.launch("--attempts", "2", "--task", "F3", "--task", "F2", "--task", "F4"), 1)
+        self.assertEqual([s for s, _ in self.actions], [
+            "develop", "review", "develop", "develop", "diagnose", "develop", "review"])
+        self.assertEqual([c["feature"]["title"] for s, c in self.actions if s == "develop"],
+                         ["F3", "F2", "F2", "F4"])
+        self.assertEqual(self.runs, ["A1", "B1", "B2", "A2"] * 4)
         summary = json.loads((self.out / "summary.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(summary["accepted"]), 5)
+        self.assertEqual([item["slot"] for item in summary["accepted"]], [1, 3])
+        pending, = summary["pending"]
+        self.assertEqual(pending["slot"], 2)
+        self.assertEqual(pending["feature"]["title"], "F2")
+        self.assertEqual(pending["limits"]["limits"], "no faster")
         self.assertEqual(summary["best"], head(self.out / "best"))
         combined = (self.out / "accepted.patch").read_text()
-        for name in ["F1 try 2", "replacement", "F3", "F4", "F5"]:
+        for name in ["F3", "F4"]:
             self.assertIn(name, combined)
         self.assertNotIn("F2", combined)
         git(self.hp, "apply", "--check", str(self.out / "accepted.patch"))
         self.assertEqual(self.original, head(self.hp))
         self.assertEqual(git(self.hp, "status", "--porcelain"), b"")
 
-    def test_exhausted_budget_keeps_next_design_and_continues(self):
-        self.assertEqual(self.launch("--attempts", "2", "--redesigns", "0"), 1)
-        report = json.loads((self.out / "summary.json").read_text(encoding="utf-8"))
-        self.assertEqual(report["pending"][0]["next"]["feature"]["title"], "replacement")
-        self.assertEqual(len(report["accepted"]), 4)
+    def test_lead_only_adjudicates_findings(self):
+        self.assertEqual([stage for stage, (role, _) in ACTIONS.items() if role == "lead"], ["adjudicate"])
 
-    def test_plan_only(self):
-        self.assertEqual(self.launch("--plan-only"), 0)
-        self.assertEqual([s for s, _ in self.actions], ["plan"])
-        self.assertFalse(self.runs)
+    def test_task_file_preserves_details_and_evidence_without_planning(self):
+        tasks = self.hp.parent / "plan.json"
+        evidence = self.hp.parent / "profile.md"
+        feature = dict(title="F3", change="reuse", validation="check gradients")
+        save(tasks, dict(features=[feature]))
+        evidence.write_text("hotspot", encoding="utf-8")
+        self.assertEqual(self.launch("--tasks", str(tasks), "--evidence", str(evidence)), 0)
+        self.assertEqual([stage for stage, _ in self.actions], ["develop", "review"])
+        self.assertEqual(self.actions[0][1]["feature"], feature)
+        self.assertEqual(self.actions[0][1]["evidence"], "hotspot")
+        self.assertEqual(json.loads((self.out / "tasks.json").read_text()), dict(features=[feature]))
+
+    def test_invalid_task_file_or_mixed_inputs_stop_before_cloning(self):
+        path = self.hp.parent / "tasks.json"
+        for data in ({}, dict(features=[]), dict(features=[{"title": "F1"}, {"title": " "}])):
+            save(path, data)
+            with self.assertRaises(SystemExit):
+                self.launch("--tasks", str(path))
+        save(path, dict(features=[dict(title="F1")]))
+        with self.assertRaises(SystemExit):
+            self.launch("--tasks", str(path), "--task", "F2")
+        self.assertFalse(self.out.exists())
+        self.assertFalse(self.actions)
+
+    def test_missing_or_blank_task_does_not_call_agents(self):
+        for args in ([], ["--task", "  "], ["--task", "F1", "--task", "  "]):
+            with self.subTest(args=args), self.assertRaises(SystemExit) as error:
+                self.launch(*args)
+            self.assertEqual(error.exception.code, 2)
+        self.assertFalse(self.actions)
+
+    def test_review_budget_exhausted_keeps_unresolved_findings(self):
+        self.assertEqual(self.launch("--task", "F1", "--attempts", "1"), 1)
+        self.assertEqual([s for s, _ in self.actions], ["develop", "review", "adjudicate", "diagnose"])
+        summary = json.loads((self.out / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual([f["issue"] for f in summary["pending"][0]["required_fixes"]], ["needed"])
+        self.assertEqual(summary["best"], self.original)
+        self.assertFalse((self.out / "accepted.patch").exists())
 
     def test_gain_on_last_performance_try_can_still_be_fixed(self):
         original = self.respond
@@ -131,19 +162,12 @@ class FlowTest(unittest.TestCase):
             answer = original(stage, cwd, data)
             if stage == "develop" and data["feature"]["title"] == "F1" and not data["history"]:
                 answer.update(ready=False, limitations="local checks failed")
-            if stage == "develop" and data["feature"]["title"] == "F2":
-                raise RuntimeError("stop after the first feature")
             return answer
 
         self.respond = delayed
-        self.assertEqual(self.launch("--attempts", "2"), 2)
+        self.assertEqual(self.launch("--task", "F1", "--attempts", "2"), 0)
         self.assertEqual(self.runs, ["A1", "B1", "B2", "A2"] * 2)
         self.assertIn("F1 try 3", (self.out / "accepted.patch").read_text())
-
-    def test_duplicate_plan_never_reaches_developer(self):
-        self.plan[-1] = feature("5. F1")
-        self.assertEqual(self.launch(), 2)
-        self.assertEqual(len(self.actions), 1)
 
     def test_incomplete_or_fabricated_verdict_fails_closed(self):
         for ids in (["R1"], ["R1", "R1"], ["R1", "R3"]):
@@ -180,6 +204,6 @@ class FlowTest(unittest.TestCase):
             return dispatch(cmd, **kwargs)
 
         self.dispatch = broken_control
-        self.assertEqual(self.launch(), 2)
-        self.assertEqual([s for s, _ in self.actions], ["plan", "develop"])
+        self.assertEqual(self.launch("--task", "F1"), 2)
+        self.assertEqual([s for s, _ in self.actions], ["develop"])
         self.assertFalse((self.out / "accepted.patch").exists())
