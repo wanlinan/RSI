@@ -1,5 +1,7 @@
 """Run supplied tasks in order. Consult Lead only about review findings."""
 
+from functools import partial
+
 from .agents import ask, save
 from .experiment import benchmark, git, head, promote, scope_error, snapshot
 
@@ -13,6 +15,8 @@ def required_fixes(findings, decisions):
 
 
 def run_task(best, feature, directory, args, context):
+    # Never carry role threads into a new feature, even if titles match.
+    call = partial(ask, sessions={})
     base, src = head(best), directory / "src"
     directory.mkdir()
     git(best, "worktree", "add", "--detach", "-q", str(src), base)
@@ -25,8 +29,8 @@ def run_task(best, feature, directory, args, context):
         number = len(history) + 1
         trial = directory / f"try-{number}"
         trial.mkdir()
-        dev = ask("develop", src, trial, **context, feature=feature, base=base,
-                  history=history, required_fixes=fixes, evidence=args.evidence)
+        dev = call("develop", src, trial, **context, feature=feature, base=base,
+                   history=history, required_fixes=fixes, evidence=args.evidence)
         patch = snapshot(src, base)
         (trial / "change.patch").write_bytes(patch)
         error = scope_error(src)
@@ -49,12 +53,12 @@ def run_task(best, feature, directory, args, context):
 
         evidence = dict(**context, feature=feature, base=base, developer=dev, result=result,
                         measurements=str(trial), required_fixes=fixes)
-        review = ask("review", src, trial, **evidence)
+        review = call("review", src, trial, **evidence)
         # A silent re-review cannot close a previously confirmed problem.
         findings = fixes + [dict(id=f"R{number}-{i}", **item) for i, item in enumerate(review["findings"], 1)]
         if findings:
-            decisions = ask("adjudicate", src, trial, **evidence, inspection=review["inspection"],
-                            findings=findings)["decisions"]
+            decisions = call("adjudicate", src, trial, **evidence, inspection=review["inspection"],
+                             findings=findings)["decisions"]
             fixes = required_fixes(findings, decisions)
         save(trial / "required.json", fixes)
         if not fixes:
@@ -62,8 +66,8 @@ def run_task(best, feature, directory, args, context):
             return dict(accepted=True, commit=commit, trial=number, result=result)
         reviews += 1
 
-    limits = ask("diagnose", src, directory, **context, feature=feature, history=history,
-                 required_fixes=fixes)
+    limits = call("diagnose", src, directory, **context, feature=feature, history=history,
+                  required_fixes=fixes)
     return dict(accepted=False, limits=limits, required_fixes=fixes)
 
 

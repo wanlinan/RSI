@@ -12,7 +12,15 @@
 | [Reviewer](.agents/skills/rsi-reviewer/SKILL.md) | 实测通过后独立核对补丁、实际命中、训练正确性、通信依赖和收益依据 | 只读 |
 | [Lead](.agents/skills/rsi-lead/SKILL.md) | 只判断检视意见是否成立、是否需要修改，并核对旧必改项是否已解决 | 只读 |
 
-Python 负责顺序、隔离、计量和保存结果。每次调用使用独立的 `codex exec` 会话，关闭子 Agent。没有常驻服务。角色的输出字段在 [agents.py](graph_rsi/agents.py) 的 `ACTIONS` 里。如果要增删字段，同步调整这里和 [flow.py](graph_rsi/flow.py) 的交接逻辑。
+Python 负责顺序、隔离、计量和保存结果。**同一特性内，每个角色只用自己的一个会话。** 切换到下一项时，即使标题相同，三个角色也从新会话开始。已通过的代码仍保留在基线中。
+
+| 角色 | 首次调用 | 同一特性内的后续调用 |
+|---|---|---|
+| 开发 | 实现需求 | 性能重试和检视返修续用开发会话。达到上限时，切为只读并在原会话总结限制 |
+| Reviewer | 首次实测通过后检视 | 复检续用该 Reviewer 会话 |
+| Lead | 首次存在待裁决意见时介入 | 复裁续用该 Lead 会话。没有待裁决意见时不创建会话 |
+
+[flow.py](graph_rsi/flow.py) 的 `run_task` 为每项需求单独维护角色与会话 ID 的映射。[agents.py](graph_rsi/agents.py) 首次通过 `codex exec --json` 获取 ID，之后用 `codex exec resume <ID>` 精确续接。每次都重新读取角色技能并指定本轮权限和输出格式。若 ID 缺失、冲突或续接失败，框架停止并保留证据。角色间只传递流程定义的材料，不转发会话历史。
 
 ## 一项特性怎么走完
 
@@ -53,7 +61,7 @@ flowchart TD
 
 ## 怎么运行
 
-从本仓库根目录执行。准备 Python 3.10+、Git、支持 `--no-subagents`、`--ephemeral` 和 `--output-schema` 的 Codex CLI 并登录。确认 Codex 的只读和工作区写入沙箱可用。传入本地 HyperParallel Git 仓库的路径。框架克隆其 HEAD，未提交的改动不会进入实验，也不会在原仓库提交或推送。输出目录须位于 HyperParallel 仓库之外，且尚未创建。
+从本仓库根目录执行。准备 Python 3.10+、Git、支持 `exec resume`、`--json`、`--no-subagents` 和 `--output-schema` 的 Codex CLI 并登录。确认 Codex 的只读和工作区写入沙箱可用。传入本地 HyperParallel Git 仓库的路径。框架克隆其 HEAD，未提交的改动不会进入实验，也不会在原仓库提交或推送。输出目录须位于 HyperParallel 仓库之外，且尚未创建。
 
 ### 指定需求
 
@@ -90,6 +98,8 @@ python -m graph_rsi --hp /work/hyper-parallel --config /data/job.yaml \
 | 输出目录内的路径 | 内容 |
 | --- | --- |
 | `tasks.json`、`recipe.yaml` | 用户提供的有序需求和配方快照 |
+| `feature-1-v0/sessions.json` | 本特性已调用角色及各自的会话 ID，供核对。会话由 Codex CLI 在本地保存，下一项不会读取该映射 |
+| `feature-1-v0/try-1/*.events.jsonl` | 每次调用的 CLI 事件，包含 `thread.started`。同名 `.log` 记录标准错误 |
 | `feature-1-v0/try-1/` | 首项首次开发的补丁、角色输入输出、训练日志、逐卡数据、`result.json` 和必改项 `required.json` |
 | `feature-1-v0/diagnose.json` | 尝试次数用完后的限制报告 |
 | `best/`、`accepted.patch` | 独立克隆中的最新已接受版本，以及相对初始 HEAD 的累计补丁。首次通过后才生成补丁 |

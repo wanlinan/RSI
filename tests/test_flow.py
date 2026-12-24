@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 from graph_rsi.__main__ import main
 from graph_rsi.agents import save, validate, ACTIONS
@@ -50,6 +51,9 @@ class FlowTest(unittest.TestCase):
                              "workspace-write" if stage == "develop" else "read-only")
             context = json.loads(kwargs["input"].decode().splitlines()[-1])
             self.actions.append((stage, context))
+            thread = cmd[-2] if "resume" in cmd else str(uuid4())
+            event = dict(type="thread.started", thread_id=thread)
+            kwargs["stdout"].write((json.dumps(event) + "\n").encode())
             save(dest, self.respond(stage, cwd, context))
         elif len(cmd) > 1 and Path(cmd[1]).name == "measure.py":
             run = Path(cmd[-1])
@@ -115,6 +119,21 @@ class FlowTest(unittest.TestCase):
 
     def test_lead_only_adjudicates_findings(self):
         self.assertEqual([stage for stage, (role, _) in ACTIONS.items() if role == "lead"], ["adjudicate"])
+
+    def test_same_title_in_next_slot_starts_three_fresh_conversations(self):
+        self.assertEqual(self.launch("--task", "F1", "--task", "F1"), 0)
+        used = set()
+        for slot in (1, 2):
+            feature = self.out / f"feature-{slot}-v0"
+            threads = json.loads((feature / "sessions.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(threads), {"developer", "reviewer", "lead"})
+            self.assertTrue(used.isdisjoint(threads.values()))
+            used.update(threads.values())
+            for stage in ("develop", "review", "adjudicate"):
+                for attempt in (1, 2):
+                    events = feature / f"try-{attempt}" / f"{stage}.events.jsonl"
+                    self.assertEqual(json.loads(events.read_text())["thread_id"], threads[ACTIONS[stage][0]])
+        self.assertEqual(len(used), 6)
 
     def test_task_file_preserves_details_and_evidence_without_planning(self):
         tasks = self.hp.parent / "plan.json"
