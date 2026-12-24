@@ -172,7 +172,7 @@ python3 -m unittest discover -s tests
 
 索引按目录列出框架源码。点击文件名可查看源码。角色指令由 `Team` 加载，内部模块由控制器或训练进程导入。
 
-**读代码的顺序**　从 [命令入口](graph_rsi/main.py) 和 [控制器](graph_rsi/controller.py) 开始，沿 [常驻性能优化 Agent](graph_rsi/agents/persistent.py) 查看送测流程，再看 [状态与回执](graph_rsi/experiment/session.py)、[每卡训练](graph_rsi/backends/npu/worker.py) 和 [双 ABBA 验收](graph_rsi/backends/npu/verify.py)。训练、角色调用和受限分析分别在独立进程中执行。
+**读代码的顺序**　先看[命令入口](graph_rsi/main.py)如何选择执行模式，再看[控制器](graph_rsi/controller.py)如何安排每轮实验。要跟踪本地 Codex 自主开发，读 [direct.py](graph_rsi/agents/direct.py) 和 [worktree.py](graph_rsi/agents/worktree.py)。要跟踪通过 MCP 工具提交候选的常驻会话，读 [persistent.py](graph_rsi/agents/persistent.py)。两条路径都可以继续沿[状态与回执](graph_rsi/experiment/session.py)、[每卡训练](graph_rsi/backends/npu/worker.py)和[双组 ABBA 验收](graph_rsi/backends/npu/verify.py)追踪实验结果。
 
 ### 入口与控制器（7）
 
@@ -186,7 +186,7 @@ python3 -m unittest discover -s tests
 | [`graph_rsi/controller.py`](graph_rsi/controller.py) | 协调方向建议、直接送测、代码检视和复盘 | 从 `Controller.run()` 跟踪一轮决策 |
 | [`graph_rsi/comm_pass.py`](graph_rsi/comm_pass.py) | 提供受审的通信改写，支持预取、延迟等待、分桶与梯度提前调度 | `inspect_windows()` 查窗口，非自主模式的 Pass 按固定格式调用 `optimize_communication()` |
 
-### 角色、模型与受限分析（10）　`graph_rsi/agents/`
+### 角色、模型与开发环境（14）　`graph_rsi/agents/`
 
 | 文件 | 作用 | 用法 |
 | --- | --- | --- |
@@ -194,10 +194,14 @@ python3 -m unittest discover -s tests
 | [`client.py`](graph_rsi/agents/client.py) | 管理角色的 MCP 通道、截止时间与 Responses API 请求 | `turn()` 协调读写，`--backend openai` 选择 `Responses` |
 | [`codex_backend.py`](graph_rsi/agents/codex_backend.py) | 启动 Codex、恢复该任务的性能优化会话，统计请求用量 | `start/stop` 管理常驻会话，`Codex.decide()` 处理单轮决策 |
 | [`server.py`](graph_rsi/agents/server.py) | 为一个角色的一轮调用限定可读证据和提交字段 | `client.channel()` 拉起子进程，`RoleServer` 检查调用顺序 |
+| [`direct.py`](graph_rsi/agents/direct.py) | 在独立工作区启动或恢复 Codex 开发会话，收集本轮修改 | `Direct.submission()` 写入 `results.json` 并调用优化 Agent，`freeze()` 优先读取 `pass.py`，否则提取 HyperParallel 改动 |
+| [`worktree.py`](graph_rsi/agents/worktree.py) | 比对独立开发副本与已验收父版，提取本轮源码差异 | `snapshot()` 按固定提交和已验收的修改重建父版，`review_context()` 为 Reviewer 提取相关代码 |
+| [`portfolio.py`](graph_rsi/agents/portfolio.py) | 汇总同一父版下的候选，分别列出同期对照和双组 ABBA 的步时变化 | `effects()` 计算节省的毫秒数，`references()` 提供增量源码及可选补丁，供优化 Agent 自行选用 |
+| [`observations.py`](graph_rsi/agents/observations.py) | 在直接开发模式下自动归档父版采样、候选表现和实验经验 | `Direct.archive()` 调用 `summarize()` 整理实测事实，不额外调用模型或推断因果 |
 | [`persistent.py`](graph_rsi/agents/persistent.py) | 维持性能优化 Agent 在整个任务中的状态，校验每次送测的凭据和范围 | `run()` 把 `Research` 连接到控制器 |
 | [`lead_mcp.py`](graph_rsi/agents/lead_mcp.py) | 为性能优化 Agent 绑定 MCP 工具、任务权限和证据范围 | `loopback()` 提供本机服务，`configure()` 配置单轮只读查询 |
 | [`lead_prof.py`](graph_rsi/agents/lead_prof.py) | 读取绑定的采样摘要、单卡 CSV 和 Trace，按需交给受限进程分析 | `query/csv_query` 取数，`wait_chain()` 追踪等待，`analyze()` 执行 `prof_python` |
-| [`prof_worker.py`](graph_rsi/agents/prof_worker.py) | 在 Linux 子进程中限制系统调用、CPU 时间、内存和输出 | 由 `prof_python.py` 启动，分析脚本用 `rows()` 或 `events()` 读取数据 |
+| [`prof_worker.py`](graph_rsi/agents/prof_worker.py) | 在 Linux 子进程中限制系统调用、CPU 时间、内存和输出 | 由 `lead_prof.py` 的 `_execute()` 启动，分析脚本用 `rows()` 或 `events()` 读取数据 |
 | [`accuracy.py`](graph_rsi/agents/accuracy.py) | 性能优化 Agent 定位数值异常，评估定位方法，通过独立修复回执后再保存复用 | 启用 `--investigate-accuracy` 后调用 `Accuracy.device()`，用 `--accuracy-skills` 指定方法库 |
 | [`accuracy_worker.py`](graph_rsi/agents/accuracy_worker.py) | 仅解释允许的数值表达式，限制定位方法能访问的数据和操作 | 由 `accuracy.run()` 拉起，`Program.score()` 计算每条样本的异常分数 |
 
@@ -209,7 +213,7 @@ python3 -m unittest discover -s tests
 | [`reviewer.md`](graph_rsi/agents/skills/npu/reviewer.md) | 代码检视 | 每次独立给出意见 |
 | [`lead.md`](graph_rsi/agents/skills/npu/lead.md) | 目标和方向 | 综合各轮结果纠偏 |
 
-### 实验与裁决（9）　`graph_rsi/experiment/`
+### 实验与裁决（10）　`graph_rsi/experiment/`
 
 | 文件 | 作用 | 用法 |
 | --- | --- | --- |
@@ -221,6 +225,7 @@ python3 -m unittest discover -s tests
 | [`rounds.py`](graph_rsi/experiment/rounds.py) | 按候选合并初筛与复验、导出增量代码 | `export()` 根据任务记录重建索引 |
 | [`records.py`](graph_rsi/experiment/records.py) | 共用的文件锁、原子写入、源码校验与对照波动计算 | `exclusive()` 保护状态变更，`load/save` 读写 JSON，`read_source()` 校验 Pass |
 | [`critical_path.py`](graph_rsi/experiment/critical_path.py) | 比较父版与候选的慢卡、关键等待和跨组传播，供诊断使用 | `brief()` 返回摘要，`read()` 核对已保存的详细证据 |
+| [`operator_deltas.py`](graph_rsi/experiment/operator_deltas.py) | 按算子、形状和数据类型对比父版与候选的八卡采样 | `compare()` 在逐卡调用次数一致时比较每步的平均耗时和最大耗时，结果仅供诊断 |
 | [`candidates.py`](graph_rsi/experiment/candidates.py) | 绑定父版与候选的计时和采样，保存诊断并防止证据被替换 | `build()` 生成对比，`status()` 安排诊断，`verify()` 复核记录 |
 
 ### 经验与继承（2）　`graph_rsi/memory/`
@@ -230,7 +235,7 @@ python3 -m unittest discover -s tests
 | [`refinement.py`](graph_rsi/memory/refinement.py) | 按父版、实验回执和反证选择可修改的失败层 | 用 `select()` 查本次候选，`seed()` 查匹配的历史任务 |
 | [`bank.py`](graph_rsi/memory/bank.py) | 按设备与配置保存经验和最优 Pass 链，复核双 ABBA 回执并防止并发覆盖 | `history/search` 检索经验，`commit()` 记录复盘，`load_best/save_best` 管理最优版本 |
 
-### 昇腾八卡执行（12）　`graph_rsi/backends/npu/`
+### 昇腾八卡执行（13）　`graph_rsi/backends/npu/`
 
 | 文件 | 作用 | 用法 |
 | --- | --- | --- |
@@ -240,6 +245,7 @@ python3 -m unittest discover -s tests
 | [`job.py`](graph_rsi/backends/npu/job.py) | 执行基线、采样、初筛与复验阶段，生成结构化回执 | 设备进程持锁后调用 `run()` |
 | [`experiment.py`](graph_rsi/backends/npu/experiment.py) | 核对上游版本和配方，生成本阶段配置，统一启动八卡训练 | `environment/recipe` 预检，`launch()` 供正式训练和三层预筛共用 |
 | [`worker.py`](graph_rsi/backends/npu/worker.py) | 每卡执行训练，挂接联合图与逐步观测，分别处理基线、改图和 ABBA 对照 | 由 `torchrun` 启动，`RSI_WORKER_MODE` 选择 `baseline`、`pass` 或 `compare` |
+| [`contract_diagnostic.py`](graph_rsi/backends/npu/contract_diagnostic.py) | 在 HyperParallel 改动未通过图校验时定位接口、输入输出或通信协议差异 | `explain()` 核对两份图签名后报告首处差异，保留原校验结论 |
 | [`verify.py`](graph_rsi/backends/npu/verify.py) | 复核两组 ABBA 的来源、数值、稳态收益、噪声和显存，统一验收回执规则 | `verify()` 复验，`valid_acceptance()` 校验回执，离线参数见 `python3 -m graph_rsi.backends.npu.verify --help` |
 | [`evidence.py`](graph_rsi/backends/npu/evidence.py) | 按页返回算子、图节点或归类后的失败信息 | 设备端用 `evidence()` 响应只读查询 |
 | [`paired_preflight.py`](graph_rsi/backends/npu/paired_preflight.py) | 在本地正式初筛时按 A1、B、A2 顺序测量并标记漂移和中断 | `eligible()` 判断适用性，`contrast()` 计算同一时段的差异 |
@@ -255,13 +261,14 @@ python3 -m unittest discover -s tests
 | [`hp_reader.py`](graph_rsi/tools/hp_reader.py) | 按指定 Git 版本读取 HyperParallel 的目录与源码 | 设备收到 `hp_source` 请求时调用，支持搜索和按行读取 |
 | [`research.py`](graph_rsi/tools/research.py) | 管理性能优化 Agent 的源码查询，核对引用与实现来源 | `investigate()` 收集证据，`verify()` 在送测和恢复时检查 |
 
-### 图改写与审查（10）　`graph_rsi/tools/graph/`
+### 图改写与审查（11）　`graph_rsi/tools/graph/`
 
 | 文件 | 作用 | 用法 |
 | --- | --- | --- |
 | [`evidence.py`](graph_rsi/tools/graph/evidence.py) | 在联合图下沉前记录结构摘要与审计信息，按需导出实际执行的 FX 图 | `ProfilePass` 挂入编译流程，`graph_summary()` 提取算子、依赖边和形状 |
 | [`review.py`](graph_rsi/tools/graph/review.py) | 审查导入、FX 操作和上游调用，按原始源码打包与验证多层 Pass | `review/review_authored` 做静态检查，`pack/unpack` 组装和还原 Pass 链 |
 | [`codepass.py`](graph_rsi/tools/graph/codepass.py) | 实际改图并检查接口、元数据、调度与幂等性 | `transform(gm, sources)` 在初筛中逐层核验 |
+| [`hp_patch.py`](graph_rsi/tools/graph/hp_patch.py) | 校验 HyperParallel 源码改动，并在各卡训练进程内加载修改后的模块 | `parse()` 读取 `hp_edits`，`prepare()` 按层应用修改，`overlay()` 在内存中加载，保持共享源码不变 |
 | [`upstream_guard.py`](graph_rsi/tools/graph/upstream_guard.py) | 核对上游 Pass 的来源、图效果和跨卡通信一致性 | 执行上游调用前后用 `validate()` 和 `verify()` |
 | [`window_index.py`](graph_rsi/tools/graph/window_index.py) | 索引父版通信节点和计算邻域，沿依赖追踪可移动范围与限制 | `build/fetch` 建立和核对索引，`neighborhood()` 查邻域，`opportunities()` 查机会 |
 | [`overlap.py`](graph_rsi/tools/graph/overlap.py) | 检查改写是否命中声明的目标，比较通信与计算重叠 | `validate_hit()` 校验命中，`compare()` 生成变化摘要 |
