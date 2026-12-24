@@ -1,0 +1,39 @@
+{
+  "features": [
+    {
+      "title": "将 native CSA2 的稠密滑窗注意力改写为分块带状计算",
+      "source": "hyper_parallel/compile/examples/dsv41_graph/train_demo_graph_muon.yaml；hyper_parallel/compile/compiler.py 的 GraphCompiler._compile、forward_backward；hyper_parallel/compile/passes/pipeline.py 的 PassPipeline.build；hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py 的 _run_sparse_attention、_resolve_packed_segments；hyper_parallel/components/ops/impl/dsa/sparse_attention.py 的 native_deepseek_sparse_attention、reference_sparse_attention、_attention_input_error。",
+      "opportunity": "HEAD 为 35c6c0e48135d364d63b357c4c331e1ea1a37dc7，工作树与提交一致。实际配方为八卡、四层、96 专家、4096 token、TP2/SP、EP2、FSDP4/EDP4，每步两个微批。编译顺序为联合图捕获、DCE、规范化、full AC、FSDP、分桶检查，当前分桶未启用，自动重叠、两个 FSDP 重叠开关、PP、Inductor 和 ACLGraph 均未启用。三个 DSA 后端均为 native。每卡32个注意力头，前两层仅需128宽滑窗，却计算完整4096×4096分数，后两层还拼接压缩键。该开销覆盖前向、反向及实际命中的重算，结构性潜力最高。现有 CANN 路径拒绝 head_sharded 布局。当前同配方 profiling、FX dump、实验补丁及逐卡步时证据均无，仓内 A3 历史计时使用16卡且关闭重算。五项排序均为待验证假设。",
+      "change": "在 CanonicalizeGraphPass 后、ActivationCheckpointPass 前匹配完整的滑窗索引、scatter_add_ 掩码、QK、带 sink 的 FP32 softmax、PV 及对应反向子图。按查询块截取覆盖整个块的原始 KV 窗口，在块内应用精确因果和文档边界掩码。压缩层保留原 TopK 选择及共享 KV，将原始窗口和压缩分数共同归一化。同步改写反向，正确累加重叠窗口的共享 KV 梯度。保留原计算精度和 AC 元数据。无法证明索引范围、重复键去重、反向闭包或布局等价时逐区域回退。",
+      "validation": "以 tests/ut/components/ops/test_deepseek_sparse_attention.py 的精度用例为基础，对照输出、Q/KV/sink 梯度和跨层累积，覆盖短文档、跨块边界、重复索引、全无效压缩选择。FX 应显示原始 KV 部分不再生成全宽分数及掩码，核对实际重算副本、BMM 尺寸、峰值显存和最慢卡注意力耗时。五项均按当前基线与候选的 A1/B1/B2/A2 顺序，比较全部 30 步输入哈希、loss、梯度范数和参数更新抽样。前 8 步预热，稳态取各步最慢卡耗时的中位数。两次降幅都需超过 0.3% 和对照波动。必要时另采短窗口时间线，不计入正式测量。主要风险为分块归约数值差异及额外小算子开销。"
+    },
+    {
+      "title": "联合图消除词表 logits 全量聚合及其反向通信",
+      "source": "hyper_parallel/models/deepseek_v41/modeling_deepseek_v41.py 的 DeepseekV41ForCausalLM.forward；hyper_parallel/distributed/_builder/default_templates.py 的 lm_head 模板及 _build_spec_from_template；hyper_parallel/core/utils/communication.py 的 differentiable_all_gather_concat；hyper_parallel/trainer/base.py 的 _graph_train_fn、postforward；hyper_parallel/components/losses/_vocab_parallel_cross_entropy.py 的 distributed_nll_loss_forward；hyper_parallel/compile/compiler.py 的 _source_reduction_kwargs。",
+      "opportunity": "loss_parallel=false 且 loss_fn=null，普通 lm_head 在 TP2 上按词表分片计算后恢复完整 logits，Trainer 使用 ModelOutputLoss。单微批完整 BF16 logits 为4096×129280，约1010 MiB，后续 FP32 损失还会扩大物化开销。该路径位于前反向交界，每步执行两次。现有并行损失有独立配置及包含数据依赖判断的实现，现有 Chunk Loss 限制 TP1。新增联合图模式消除可同时减少通信和重复计算，排序第二，实际收益取决于捕获到的损失及反向通信形式。",
+      "change": "在 AC 前匹配词表轴 AllGather、布局恢复、交叉熵及对应梯度回传的完整闭包。直接在本地词表分片计算 FP32 行最大值，通过 TP MAX 和合并的 SUM 统计量恢复全局归一化及目标分数，生成本地 logits 梯度。使用张量掩码处理非本地标签和 ignore_index，保留已移位标签、有效 token 分母、辅助损失及原 TP 副本梯度倍率。保持 _source_reduction_kwargs 的全局缩放契约。存在其他 logits 消费者、未知损失形式、标签平滑或无法证明梯度倍率时回退。",
+      "validation": "检查 FX 中词表全量 AllGather、对应反向通信和完整 FP32 logits 是否消失，确认只新增按 token 规约的小张量。测试目标标签落在两个词表分片边界、单卡无本地目标、全部忽略及两个微批监督量不同的情况。比较逐 token 损失、lm_head.weight 和 decoder 输入梯度，特别排查 TP2 倍率错误。按统一 A/B 门槛检查通信暴露时间、峰值显存和最慢卡整步耗时。主要风险为分布式归约舍入和重复缩放。"
+    },
+    {
+      "title": "将专家 GMM 权重梯度的转置物化推迟到 EDP 分片之后",
+      "source": "hyper_parallel/models/deepseek_v41/deepseek_v41_spec.py 的 deepseek_v41_ep_compute_fn、_deepseek_v41_grouped_expert_forward；hyper_parallel/components/modules/moe/grouped_experts/grouped_experts.py 的 GroupedExpertsModule.compute_experts；hyper_parallel/components/ops/impl/grouped_matmul.py 的 GMMFunction.backward；hyper_parallel/compile/passes/parallel/fsdp_pass.py 的 _prepare_and_reduce_primary、_apply_primary_grad_reduction、_annotate_rs_spec；hyper_parallel/compile/passes/overlap/utils.py 的 rs_layout_preparation。",
+      "opportunity": "当前 EP 替换明确启用 grouped GEMM，每个 EP rank 负责48个完整专家。两张 BF16 专家权重展开后每层分别为2160 MiB、1080 MiB。GMM 使用转置权重，反向可能生成计算布局的梯度，再转回参数布局并在 ReduceScatter 前 contiguous。若该链实际产生复制，四层每微批涉及约12.66 GiB 的完整梯度布局转换。现有分桶和重叠逻辑识别准备节点，未利用专家轴与矩阵转置轴独立这一性质。排序第三，实际命中依赖 NPU GMM 反向布局和缩放后的 stride。",
+      "change": "在 FSDPPass 生成规约链后、FsdpBucketingPass 前匹配 GMM 权重梯度、末两维转置、标量缩放、contiguous、EDP ReduceScatter 和 wait。保持原缩放精度及先后关系，在 GMM 原生连续布局沿专家维执行相同 SUM，等待完成后只对本地12个专家恢复参数布局。同步更新 shape、stride、规约元数据和输出身份。仅处理专家维连续且均匀切分、无额外用户的纯布局链。已有连续输出、跨分片轴置换、填充或别名关系不明确时回退。",
+      "validation": "逐 FQN 记录改写前后 GMM 输出 stride、实际复制字节及 RS 输入输出形状，确认通信组、元素顺序和字节数不变，完整转置复制缩小至本地分片。覆盖 gate_up_proj、down_proj、空专家、零接收、两次微批累积及非专家转置矩阵反例。比较每卡梯度和 Muon 更新，检查 HBM 读写、规约前等待和整步降幅。若原 contiguous 实际无复制则判定未命中。主要风险为布局误判及后续消费者重新物化。"
+    },
+    {
+      "title": "按显存余量保留短生命周期参数，消除反向重复 AllGather",
+      "source": "hyper_parallel/compile/compiler.py 的 _apply_expert_fsdp_specs、_build_fsdp_plan；hyper_parallel/compile/pass_config.py 的 build_pass_config_from_trainer_config；hyper_parallel/compile/passes/parallel/fsdp_pass.py 的 _insert_reshard_logic、_reshard_param、_rematerialize_for_backward、_last_data_reader、_insert_reshard_free；hyper_parallel/compile/passes/overlap/overlap_param_gather.py 的 _within_budget；tests/ut/compile/test_fsdp_reshard.py。",
+      "opportunity": "默认 reshard_after_forward=true，FSDP 在前向最后读者后释放完整参数，在反向首个读者前重新聚合。full AC 已在此前创建重算消费者。末层专家矩阵和词表头可能具有较短的前后向使用间隔，其中词表头 TP 本地完整权重约631 MiB。现有参数预取只能移动通信，且默认256 MiB 在途预算不足以覆盖这些大矩阵。逐参数保留可以直接消除重复通信，但缺少同配方显存余量与实际重聚记录，排序第四。",
+      "change": "在 _insert_reshard_logic 内建立逐参数使用区间，依据完整副本字节数、前向最后读者、反向首次及最后读者和全图存活峰值选择保留集合。优先选择间隔短且暴露重聚成本高的参数。命中时沿用前向已等待的聚合结果及其别名链，取消该参数的前向释放和反向重聚，在最后一个反向数据读者后释放一次。保留其他参数原策略和所有梯度规约。各通信组采用一致的静态选择，显存预算未知或不足、存在修改或逃逸别名、没有反向重聚时回退。",
+      "validation": "对照每个参数的 fsdp_all_gather_backward 和 fsdp_reshard_free 节点数量，验证保留项仅聚合一次、末次读取后仅释放一次，未选项不变。扩展 tests/ut/compile/test_fsdp_reshard.py 覆盖多输出视图、共享参数、零预算及连续两次图执行。比较八卡 HCCL 暴露等待、实际峰值显存、梯度和整步耗时。不得通过关闭全局 reshard 或改变模型规模验收。主要风险为显存峰值上升和提前释放导致的错误读取。"
+    },
+    {
+      "title": "在 native Indexer KL 图中将 FP32 转换提前到选键之前并跨块复用",
+      "source": "hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py 的 _run_indexer、_apply_indexer_loss；hyper_parallel/components/modules/attention/compressed_sparse_attention2/indexer.py 的 CSA2Indexer.forward；hyper_parallel/components/ops/impl/dsa/indexer_kl.py 的 native_dsa_indexer_kl、_SharedCompressedIndexerKLLoss.forward；hyper_parallel/components/ops/impl/dsa/_sparse_lightning_indexer_kl_loss_grad.py 的 gather_selected_keys、_teacher_bank、gather_selected_keys_fp32。",
+      "opportunity": "压缩比为[0,0,2,2]，仅第2层产生 Indexer，系数0.001，候选池关闭，第3层复用选择。native KL 默认按256个查询分块，每微批4096个查询对应16块。普通张量路径反复执行 gather_selected_keys(...).float()，单块512维教师键在 TopK=512 时产生128 MiB BF16 临时量，而完整2048行教师键转为 FP32 仅约4 MiB。已有 _teacher_bank 用于另一条实现，当前 native 普通张量分支未使用。该项命中依据较明确，但仅覆盖一个源层，排序第五。",
+      "change": "在联合图规范化后识别同一只读键库派生的多组 index_select、reshape 和 FP32 转换，将转换移至原始小键库，对同一存储版本只执行一次，并以 FP32 键库执行各块选取。分别处理教师键和满足条件的学生键，保留原始 BF16 主注意力消费者、教师 detach、合法索引掩码、TP 头规约及三个预计算梯度。沿用已有键库字节上限和临时量收益判断。遇到量化缓存、原地写入、跨版本别名、空键库或转换没有收益时回退。",
+      "validation": "检查 FX 中跨块共享的 FP32 键库节点和被移除的选键后转换数量，实测转换核、临时分配及最慢卡 KL 区间耗时。以 tests/ut/components/ops/test_dsa_indexer_kl.py 对照 KL、index_query、index_key、merge_weight 梯度，覆盖无效索引、重复键、短文档、空可见集合和动态打包边界，确认教师无新增梯度且第3层共享状态不变。按统一整步门槛验收。主要风险为 FP32 随机读取流量增加，局部转换节省可能不足以改善整步。"
+    }
+  ]
+}

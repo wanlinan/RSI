@@ -1,1 +1,1 @@
-"""Profile-guided closed-loop optimization of HyperParallel training graphs."""
+"""Three-agent GraphCompiler optimization for HyperParallel DSV4.1."""

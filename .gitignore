@@ -3,10 +3,4 @@ __pycache__/
 .venv/
 .ruff_cache/
 runs/
-ASCEND_PROFILER_OUTPUT/
 *.log
-**/rank-*.json
-**/mission.json
-**/campaign.json
-**/device-memory/
-**/lead-*/
