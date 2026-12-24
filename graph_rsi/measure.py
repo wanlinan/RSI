@@ -39,7 +39,7 @@ def sample(model):
     return values
 
 
-def worker(config, out):
+def worker(config, out, profile=False):
     import torch.distributed as dist
     from torch_npu import npu
     import hyper_parallel
@@ -54,6 +54,19 @@ def worker(config, out):
             or cfg.training.max_steps != 30 or cfg.accelerator.pp_size != 1
             or cfg.profiler.enable or getattr(cfg, "dry_run", None)):
         raise ValueError("Require 30 steps of DSV4.1 joint graph with PP=1, no profiler or dry-run")
+    if profile:
+        # Use HyperParallel's native torch_npu.profiler callback in a separate
+        # launch. Keep the timing probe, D2H samples and barriers out of its trace.
+        cfg.training.max_steps = 10
+        cfg.profiler.enable = True
+        cfg.profiler.start_step, cfg.profiler.stop_step = 9, 10
+        cfg.profiler.rank_ids = list(range(8))
+        cfg.profiler.output_path = str(out)
+        cfg.profiler.level = 1
+        cfg.profiler.warmup_steps = 0
+        cfg.profiler.memory = cfg.profiler.with_stack = False
+        cfg.profiler.analysis.enable = True
+        cfg.profiler.analysis.async_mode = False
     rows = []
 
     class MeasuredTrainer(TextTrainer):
@@ -88,11 +101,18 @@ def worker(config, out):
                              input=fingerprint(self.batches), sample=sample(self.base.model)))
             return result
 
-    trainer = MeasuredTrainer(cfg)
+    trainer = TextTrainer(cfg) if profile else MeasuredTrainer(cfg)
     if dist.get_world_size() != 8 or trainer.base.graph_compiler is None:
         raise RuntimeError("Expected eight GraphCompiler ranks")
     rank = dist.get_rank()
     trainer.train()
+    if profile:
+        compiler = trainer.base.graph_compiler
+        if trainer.base.state.global_step != 10 or not compiler.is_compiled:
+            raise RuntimeError("Incomplete profiled DSV4.1 joint graph run")
+        if rank == 0:
+            (out / "rank-0.fx.py").write_text(compiler.joint_graph.graph_module.code, encoding="utf-8")
+        return
     if not rows or len(rows) != cfg.training.max_steps:
         raise RuntimeError(f"Expected {cfg.training.max_steps} complete steps, got {len(rows)}")
     (out / f"rank-{rank}.json").write_text(json.dumps(rows, allow_nan=False), encoding="utf-8")
@@ -102,22 +122,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--profile", action="store_true", help="Collect a separate baseline trace at steps 9–10")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.worker:
-        return worker(args.config, args.out)
+        return worker(args.config, args.out, args.profile)
     ids = os.environ.get("ASCEND_RT_VISIBLE_DEVICES", "").split(",")
     if len(ids) != 8 or not all(i.isdecimal() for i in ids) or len(set(map(int, ids))) != 8:
         parser.error("Set ASCEND_RT_VISIBLE_DEVICES to eight allocated NPU IDs")
     args.out.mkdir(parents=True, exist_ok=True)
-    if "LOCAL_RANK" in os.environ or any(args.out.glob("rank-*.json")):
+    if "LOCAL_RANK" in os.environ or any(args.out.glob("rank-*.json")) or (args.out / "profile").exists():
         parser.error("Launch once outside torchrun with a fresh output directory")
     os.environ.update(PYTHONHASHSEED="0", OMP_NUM_THREADS="1", HCCL_DETERMINISTIC="true",
                       HCCL_OP_EXPANSION_MODE="HOST", PYTHONDONTWRITEBYTECODE="1")
     os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [os.getcwd(), os.getenv("PYTHONPATH")]))
     os.execv(sys.executable, [sys.executable, "-m", "torch.distributed.run", "--standalone",
                               "--nproc_per_node=8", "--max_restarts=0", str(Path(__file__).resolve()),
-                              "--worker", str(args.config.resolve(strict=True)), str(args.out.resolve())])
+                              "--worker", *(["--profile"] if args.profile else []),
+                              str(args.config.resolve(strict=True)), str(args.out.resolve())])
 
 
 if __name__ == "__main__":

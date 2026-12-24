@@ -1,114 +1,90 @@
-# 三个 Agent 优化 HyperParallel DSV4.1
+# Linux 八卡 Graph RSI
 
-目标是缩短 DSV4.1 在 HyperParallel GraphCompiler 下的**整网稳态训练步时**，同时保持训练数值和显存开销可接受。你指定一项或多项优化需求，开发按输入顺序逐项实现。每项先实测，再检视。只有存在待裁决的检视意见时才调用 Lead。通过的补丁累积为下一项的基线。
+在同一台 Linux 训练机或容器里运行 Python 控制器、Codex CLI 和八卡训练。目标是缩短 HyperParallel 的 DSV4.1 GraphCompiler 稳态训练步时。开发 Agent 根据基线 prof 选方案并实现，Reviewer 在实测通过后检视，Lead 只裁决检视意见。
 
-## 三个角色
-
-改下面三个文件就能调整角色行为。每次调用都会重新读取对应文件，交接通过 JSON 完成。
-
-| 角色 | 负责什么 | 权限 |
-| --- | --- | --- |
-| [开发](.agents/skills/rsi-developer/SKILL.md) | 实现一项、做局部检查、根据实测或必改项迭代。用数据解释限制 | 仅开发阶段可写候选工作树 |
-| [Reviewer](.agents/skills/rsi-reviewer/SKILL.md) | 实测通过后独立核对补丁、实际命中、训练正确性、通信依赖和收益依据 | 只读 |
-| [Lead](.agents/skills/rsi-lead/SKILL.md) | 只判断检视意见是否成立、是否需要修改，并核对旧必改项是否已解决 | 只读 |
-
-Python 负责顺序、隔离、计量和保存结果。**同一特性内，每个角色只用自己的一个会话。** 切换到下一项时，即使标题相同，三个角色也从新会话开始。已通过的代码仍保留在基线中。
-
-| 角色 | 首次调用 | 同一特性内的后续调用 |
-|---|---|---|
-| 开发 | 实现需求 | 性能重试和检视返修续用开发会话。达到上限时，切为只读并在原会话总结限制 |
-| Reviewer | 首次实测通过后检视 | 复检续用该 Reviewer 会话 |
-| Lead | 首次存在待裁决意见时介入 | 复裁续用该 Lead 会话。没有待裁决意见时不创建会话 |
-
-[flow.py](graph_rsi/flow.py) 的 `run_task` 为每项需求单独维护角色与会话 ID 的映射。[agents.py](graph_rsi/agents.py) 首次通过 `codex exec --json` 获取 ID，之后用 `codex exec resume <ID>` 精确续接。每次都重新读取角色技能并指定本轮权限和输出格式。若 ID 缺失、冲突或续接失败，框架停止并保留证据。角色间只传递流程定义的材料，不转发会话历史。
-
-## 一项特性怎么走完
+## 流程
 
 ```mermaid
 flowchart TD
-    P[用户指定需求和执行顺序] --> N[取下一项，从已接受版本建立工作树]
-    N --> D[开发实现并自测]
-    D --> V{八卡验证通过？}
-    V -->|未通过或开发未就绪| T{达到次数上限？}
-    V -->|通过| R[Reviewer 检视代码和测量证据]
-    R --> Q{有新意见或未关闭的旧意见？}
-    Q -->|无| A[接收这份实测补丁并更新基线]
-    Q -->|有| L{Lead 逐条裁决后仍有必改项？}
-    L -->|有，只回传必改项| T
-    T -->|否，带反馈继续| D
-    T -->|是| F[开发说明限制，保留待办和原基线]
-    F --> M{还有下一项？}
-    L -->|无| A
-    A --> M
-    M -->|有| N
-    M -->|无| E[汇总结果]
+    N[下一项优化目标] --> P[当前已接收基线单独采集八卡 prof]
+    P --> D[开发只读分析 prof、FX、源码和公共实验历史]
+    D --> I[开发在候选工作树实现和自测]
+    I --> V{独立八卡 ABBA 验收通过？}
+    V -->|未通过| D
+    V -->|通过| R[Reviewer 独立检视实测补丁]
+    R --> F{有新意见或未关闭的必改项？}
+    F -->|没有| A[接收实测补丁并更新基线]
+    F -->|有| L[Lead 逐条裁决]
+    L -->|仍有必改项| I
+    L -->|全部关闭| A
+    A -->|还有目标| N
 ```
 
-- 开发只能提交 `hyper_parallel/compile/` 下的 Python 实现和 `tests/` 下的 Python 测试，排除 `compile/examples/`。空改动、越界改动、未就绪或与上次送测相同的补丁不会送测。
-- 每个检视问题都有 ID。Lead 必须逐条给出是否必改和原因，漏项、重复或伪造 ID 会停止运行。返修后重新测量、重新检视，未关闭问题沿用原 ID 交给 Lead，Reviewer 漏提也不会自动消失。
-- 每项默认在验证失败或开发未就绪累计 3 次、或检视退回累计 3 次时结束尝试。两个计数分开，用 `--attempts` 同时调整。开发记录限制和未关闭的必改项，框架将该需求记入待办，保留当前基线，继续下一项。不自动生成替代需求。
-- 对照训练失败、证据缺失、对照数值不稳定或角色输出无效时中止，避免把基础环境问题归因于方案。
+控制逻辑见 [flow.py](graph_rsi/flow.py)。按顺序处理多个目标。每项先从当前已接收基线独立采样。规划时读取逐卡热点、通信与计算区间、首步 FX 及历史实验。每轮验证失败，开发在原会话调整方案，重复的候选不再占卡。检视返修优先修复 Lead 确认的问题，修后重新完整测量。Lead 不规划、不写代码，也不直接接手无收益的候选。
 
-[历史需求样例](examples/plan-35c6c0e.json) 对应 HyperParallel `35c6c0e` 的四层、96 个路由专家、序列长度 4096 配方。下列五项是待验证的假设，只有显式指定该文件时才会执行。需求数量不限。
+- 默认不限制尝试次数，会持续消耗模型额度和训练资源。可显式传 `--attempts 3`，验证失败与检视退回各自累计，任一达到上限时开发在原会话只读总结限制，保留待办并进入下一项。
+- 当基线 prof 缺失、对照训练失败或数值不稳定、角色会话或输出无效时中止并保存已有材料。未通过的补丁不会进入基线。
+- 开发只能修改 `hyper_parallel/compile/` 中示例以外的 Python 源码和 `tests/` 下的 Python 测试。接收只在输出目录的独立 Git 克隆中提交，输入仓库保持不变。
 
-| 优先级 | 计划 | 先检查什么 |
-| --- | --- | --- |
-| 1 | 分块计算 CSA2 滑窗注意力 | 是否仍为局部窗口生成全长分数矩阵，跨文档掩码和共享 KV 梯度是否等价 |
-| 2 | 在词表分片上直接计算交叉熵 | 能否去掉完整 logits 的 AllGather，保持 TP 梯度倍率 |
-| 3 | 在专家梯度分片后再转置 | 当前 GMM 梯度在 ReduceScatter 前是否确实发生了完整复制 |
-| 4 | 短时间保留部分 FSDP 参数 | 显存余量能否换掉反向的重复 AllGather |
-| 5 | 跨块复用 Indexer KL 的 FP32 键表 | 提前转换节省的时间能否抵消随机读流量增长 |
+## Linux 运行
 
-## 怎么运行
+在已分配八张昇腾 NPU 的环境中准备 Git、Python 3.10+、CANN、HCCL、PyTorch、torch-npu、HyperParallel 对应依赖与支持 `exec resume`、`--json`、`--output-schema` 的 Codex CLI。先在该环境完成登录，确保 CLI 的只读和工作区写入沙箱可用。训练账户需要访问本地数据、Git 工作树和 Codex 服务。仅在可信的隔离环境执行候选，模型会在人工检视前运行所生成的代码。
 
-从本仓库根目录执行。准备 Python 3.10+、Git、支持 `exec resume`、`--json`、`--no-subagents` 和 `--output-schema` 的 Codex CLI 并登录。确认 Codex 的只读和工作区写入沙箱可用。传入本地 HyperParallel Git 仓库的路径。框架克隆其 HEAD，未提交的改动不会进入实验，也不会在原仓库提交或推送。输出目录须位于 HyperParallel 仓库之外，且尚未创建。
+以 HyperParallel 的 `hyper_parallel/compile/examples/dsv41_graph/train_demo_graph_muon.yaml` 为模板，将 Engram、模型、tokenizer、训练数据和缓存改为可访问的绝对路径。保持文本打包、30 步、PP=1、`compile.enabled` 和 `compile.use_joint_graph`，配方关闭 profiler 与 dry-run。基线采样由框架另行开启。
 
-### 指定需求
-
-用 `--task` 直接输入一项需求。重复传入多次会按顺序执行。也可改用 `--tasks /data/tasks.json` 读取文件，兼容已有的 `plan.json`。每项至少要有非空的 `title`，额外的实现约束和验证说明原样传给开发。例如下面的文件只有一项需求。
-
-```json
-{"features": [{"title": "减少 Indexer KL 重复转换", "validation": "覆盖无效索引和重复键"}]}
-```
-
-可用 `--evidence /data/profile-summary.md` 给开发补充同版本的热点、时间线、FX 或历史实验文本。旧参数 `--plan-only` 和 `--redesigns` 已移除。
-
-### 执行完整优化
-
-在已分配八张昇腾 NPU 的 Linux 环境中准备 CANN、HCCL、PyTorch、torch-npu 及对应版本 HyperParallel 依赖。以该版本的 training-demo YAML 为模板，准备本地模型资源、Engram 资产、tokenizer 和训练数据。**将模型资源、数据和缓存路径改为绝对路径**，各次训练会在不同工作树运行。启用 `compile.enabled`、`compile.use_joint_graph`，使用文本打包、PP=1、30 步，关闭 profiler 和 dry-run。示例设备号换成实际分配的设备。
+从本仓库根目录运行。替换设备号与路径，`--out` 使用尚不存在的目录。
 
 ```bash
 export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
-python -m graph_rsi --hp /work/hyper-parallel --config /data/job.yaml \
-  --task "减少 Indexer KL 重复转换" \
-  --out runs/dsv41 --attempts 3 --min-gain 0.003
+python -m graph_rsi --hp /data/hyper-parallel --config /data/dsv41.yaml \
+  --out /data/runs/dsv41-001 --history-dir /data/graph-history
 ```
 
-入口只启动一次，内部调用 torchrun。每个送测候选最多执行四次八卡训练。源码、配方、证据和日志可能进入模型上下文，调用会消耗账户额度。生成的 Python 在检视前就会以训练账户权限运行，请使用隔离的可信训练环境，避免输入密钥或无权发送的资料。
+默认由开发选一项优化。要限定方向，追加 `--task "fsdp_selective_reshard"`，可重复传入。也可改用 `--tasks /data/tasks.json`，文件中使用 `{"features":[{"title":"fsdp_selective_reshard"},{"title":"ep_chunk_overlap"}]}`。每项须有非空标题，其他字段作为该项的约束传给角色。可用 `--evidence /data/notes.md` 补充开发参考资料。以上入口都执行真实基线采样。
 
-### 如何判定有效
+## 三个角色与私有目录
 
-1. [measure.py](graph_rsi/measure.py) 在 A1 → B1 → B2 → A2 顺序下执行同一份配方快照。A 是当前已接受版本，B 是候选。各卡同步后对完整训练步计时，前 8 步预热，对第 9 至 30 步逐步取最慢卡耗时，再取中位数。
-2. [metrics.py](graph_rsi/metrics.py) 对比全部 30 步、全部 8 张卡的输入签名、loss、梯度范数和更新后的参数抽样。容差为 `1e-5 + 1e-4 × |A1|`。每卡已分配和预留显存峰值相对配对对照的增量都不能超过 3% 或 1024 MiB 中较小者。
-3. 两个配对降幅 `(A1−B1)/A1` 和 `(A2−B2)/A2` 都必须严格大于 `--min-gain`（默认 0.3%），也都必须超过对照波动 `|A1−A2| / min(A1,A2)`。每项只计算相对当前基线的增益，不将各项百分比直接相加。
-4. 逐卡首步 FX 签名和 0 号卡 FX 源码供人工或 Reviewer 核对命中。参数抽样无法证明全部梯度等价，仍需针对改动补充测试和代码检视。[experiment.py](graph_rsi/experiment.py) 在接收前重新核对补丁和基线。
+| 角色技能 | 操作 | 权限 |
+|---|---|---|
+| [开发](.agents/skills/rsi-developer/SKILL.md) | plan 规划、develop 编码和返修、diagnose 总结 | 只有 develop 可写工作树 |
+| [Reviewer](.agents/skills/rsi-reviewer/SKILL.md) | review 检视、复检 | 只读 |
+| [Lead](.agents/skills/rsi-lead/SKILL.md) | adjudicate 裁决、复裁 | 只读 |
 
-## 结果在哪
+[agents.py](graph_rsi/agents.py) 为每个角色设置独立的 `CODEX_HOME`、会话数据库和日志目录。每项特性第一次使用某角色时创建会话，后续用该角色的确切 ID 续接。开发规划与编码共享一个会话，权限随阶段切换。下一项即使同名也重建会话。未触发的角色不消耗模型调用。缺失、重复或错误的 ID 会使运行停止。
 
-| 输出目录内的路径 | 内容 |
-| --- | --- |
-| `tasks.json`、`recipe.yaml` | 用户提供的有序需求和配方快照 |
-| `feature-1-v0/sessions.json` | 本特性已调用角色及各自的会话 ID，供核对。会话由 Codex CLI 在本地保存，下一项不会读取该映射 |
-| `feature-1-v0/try-1/*.events.jsonl` | 每次调用的 CLI 事件，包含 `thread.started`。同名 `.log` 记录标准错误 |
-| `feature-1-v0/try-1/` | 首项首次开发的补丁、角色输入输出、训练日志、逐卡数据、`result.json` 和必改项 `required.json` |
-| `feature-1-v0/diagnose.json` | 尝试次数用完后的限制报告 |
-| `best/`、`accepted.patch` | 独立克隆中的最新已接受版本，以及相对初始 HEAD 的累计补丁。首次通过后才生成补丁 |
-| `summary.json` | 每完成一项更新一次，含接收记录、数值、版本和待办 |
-
-退出码 `0` 表示全部需求均已通过，`1` 表示有待办，`2` 表示异常中止。中止时已落盘的结果保留，新运行使用新目录。
-
-本地回归测试使用临时 Git 仓库、模拟角色和模拟八卡数据，无需 NPU 或模型额度。
-
-```bash
-python -m unittest discover -s tests -v
+```text
+<out>/
+  private/
+    developer/
+      codex/                      会话上下文、数据库和 CLI 日志
+      feature-1/
+        session.json              本角色本特性的会话 ID
+        try-1/
+          plan.*                  规划阶段
+          develop.*               开发阶段
+    reviewer/                     独立的 codex/、feature-N/try-M/review.*
+    lead/                         独立的 codex/、feature-N/try-M/adjudicate.*
+  public/
+    history.jsonl                 共享的逐轮实验记录
+    feature-1/
+      baseline/                   summary.json、rank-0.fx.py、原始 prof、采样日志
+      try-1/                      change.patch、A1/B1/B2/A2、result.json、experiment.json
+  work/feature-1/                 候选代码工作树
+  best/                           当前已接收基线
+  recipe.yaml                     配方快照
+  tasks.json                      目标与顺序
+  accepted.patch                  相对初始版本的累计补丁，首次接收后生成
+  summary.json                    已接收项、待办及实验历史位置
 ```
+
+每次角色调用保留输入 JSON、完整提示词、输出约束、输出 JSON、事件 JSONL 和错误日志。私有目录按 Linux `0700` 创建，输入输出文件为 `0600`。角色通过流程规定的结构化材料交接。三个进程若使用同一 Linux 账号，目录划分提供上下文隔离，无法阻止同一用户读取文件。角色运行期间临时链接原登录和配置，结束清理链接。请勿打包或发布 `private/`，避免在代码、配方和日志中包含凭据。
+
+使用 `--history-dir` 时，公共历史写到指定目录的 `history.jsonl`，实验明细写入 `runs/<本次输出目录名>/feature-N/`。不同运行使用不同输出目录名即可共享记录。追加历史时使用 Linux 文件锁。公共历史包含基线、配方与补丁摘要、实验路径、测量结果、接收状态及必改项 ID。角色对话、提示词、检视原文和诊断原文留在各自私有目录。
+
+## 验收与测试
+
+1. [profiling.py](graph_rsi/profiling.py) 通过 [measure.py](graph_rsi/measure.py) 单独运行 10 步，分析第 9、10 步共 16 个卡步样本。计时试验关闭 profiler，采样时长不参与收益计算。
+2. A1 → B1 → B2 → A2 分别执行原版、候选、候选、原版，每次 30 步。各步取最慢卡耗时，再对第 9–30 步取中位数。
+3. [metrics.py](graph_rsi/metrics.py) 要求两个配对降幅都严格超过 `--min-gain`（默认 0.3%）与对照波动。逐卡逐步核对输入签名、loss、梯度范数与参数抽样，数值容差为 `1e-5 + 1e-4 × |A1|`。已分配和预留显存峰值增量均不得超过 3% 和 1024 MiB 中的较小值。仍需专项测试验证未抽样梯度与分片正确性。
+
+在 Linux 上执行 `python -m unittest discover -s tests -v` 可运行无需 NPU 或模型调用的回归测试。主程序退出码 0 表示全部接收，1 表示有待办，2 表示中止。
