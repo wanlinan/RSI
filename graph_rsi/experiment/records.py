@@ -24,6 +24,14 @@ def load(path):
     return json.loads(path.read_text(encoding="utf8"))
 
 
+def proposal_report(proposal):
+    """Read the intact report or distinct parts of a legacy archive."""
+    if "report" in proposal:
+        return proposal["report"]
+    parts = (proposal.get(k) for k in ("observation", "mechanism", "falsifier"))
+    return "\n\n".join(dict.fromkeys(s for s in parts if isinstance(s, str) and s.strip()))
+
+
 def variation(left, right):
     return abs(left - right) / min(left, right)
 

@@ -11,6 +11,43 @@ from graph_rsi.experiment.judge import DEFAULT
 
 
 class ResearchFeedback(TestCase):
+    def test_same_fx_is_diagnostic_only_and_requires_all_ranks_on_one_parent(self):
+        audit = [dict(before="start", after="a"), dict(before="start", after="b")]
+        first = dict(id="t1", stage="preflight", parent="p", decision="discard",
+                     sha256="one", metrics=dict(step_ms=100, audit=audit))
+        second = dict(first, id="t2", sha256="two", metrics=dict(step_ms=102, audit=audit))
+        rows = session._history([first, second], "8,9")
+        self.assertNotIn("same_fx_by_rank", rows[0])
+        self.assertEqual(rows[1]["same_fx_by_rank"],
+                         dict(trial="t1", ranks=2, prior_ms=100, diagnostic_only=True))
+        self.assertEqual(rows[1]["step_ms"], 102)
+        self.assertNotIn("same_fx_by_rank", second)
+        for other in [dict(second, parent="q"), dict(second, stage="verify"), dict(second, restore=True),
+                      dict(second, decision="failed"), dict(second, sha256="one")]:
+            self.assertNotIn("same_fx_by_rank", session._history([first, other], "8,9")[-1])
+        for records in [audit[:1], audit[::-1], [audit[0], dict(audit[1], before="different")],
+                        [audit[0], dict(audit[1], after="c")], [audit[0], {}]]:
+            other = dict(second, metrics=dict(step_ms=102, audit=records))
+            self.assertNotIn("same_fx_by_rank", session._history([first, other], "8,9")[-1])
+
+    def test_killed_worker_exposes_only_observed_progress_and_control_contention(self):
+        from graph_rsi.backends.npu.job import _termination_progress
+        from graph_rsi.experiment.rounds import _summary
+        log = ("Training:   3%| | 1/30 [00:31]\rTraining:   7%| | 2/30 [00:33]\n"
+               "failed (exitcode: -9) local_rank: 0 (pid: 123) of binary: /private/path\n")
+        result = _termination_progress(log)
+        self.assertEqual(result, dict(diagnostic_only=True, first_reported_local_rank=0,
+                                      last_logged_step=2, total_steps=30))
+        self.assertEqual(_termination_progress("SIGKILL"), {"diagnostic_only": True})
+        control = dict(available=False, busy_parent="A1", queued_before=["B"])
+        event = dict(id="t1", stage="preflight", decision="failed", sha256="x",
+                     metrics=dict(reason="process_killed", termination=result, contemporary_parent=control))
+        self.assertEqual(session._short(event)["contemporary_parent"], control)
+        for row in (session._short(event), _summary(event)):
+            self.assertEqual(row["termination"], result)
+            self.assertEqual(row["decision"], "failed")
+            self.assertIsNone(row.get("step_ms"))
+
     def test_guard_hits_are_not_presented_as_runtime_branch_hits(self):
         def trace(*lines):
             return dict(hp=dict(runtime_delta=dict(lines={"muon": list(lines)})))
@@ -59,6 +96,24 @@ class ResearchFeedback(TestCase):
         for bad in (None, True, 0, -1, float("inf"), float("nan")):
             self.assertFalse(loop.preflight_reference(dict(status, history=[base, dict(row, step_ms=bad)])))
 
+    def test_steering_distinguishes_new_edits_from_inherited_hits(self):
+        loop = Controller(SimpleNamespace(), SimpleNamespace(call=Mock()), dict(rejections=[]), DEFAULT)
+        loop.ask = Mock(return_value={"guidance": "ok"})
+        trial = dict(id="t65", stage="preflight", decision="discard", sha256="a",
+                     hits=[19] * 8, layer_hits=[[1, 3, 6, 9]] * 8)
+        long_chain = dict(trial, id="t69", hits=[12] * 8, layer_hits=[[1] * 9 + [3]] * 8)
+        status = dict(analysis_parent="", best_id=None, best_sha256="", min_gain=.003,
+                      history=[trial, long_chain, dict(id="t70", stage="preflight", decision="failed")],
+                      target_speedup=1.02)
+        loop.steer(status)
+        first, second, failure = loop.ask.call_args.kwargs["recent"]
+        self.assertEqual(first["chain_hits_by_rank"], [19] * 8)
+        self.assertEqual(first["added_layer_hits_by_rank"], [9] * 8)
+        self.assertEqual(second["added_layer_hits_by_rank"], [3] * 8)
+        self.assertNotIn("added_layer_hits_by_rank", failure)
+        self.assertEqual(trial["hits"], [19] * 8)
+        self.assertEqual(trial["layer_hits"], [[1, 3, 6, 9]] * 8)
+
     def test_steering_refreshes_on_first_baseline_and_shares_the_scale(self):
         loop = Controller(SimpleNamespace(), SimpleNamespace(call=Mock()), dict(rejections=[]), DEFAULT)
         loop.ask = Mock(return_value={"guidance": "ok"})
@@ -96,6 +151,37 @@ class ResearchFeedback(TestCase):
             loop.ask("optimizer", task="reflect", trial_id="t11")
             self.assertEqual(compare.call_count, 2)
 
+    def test_rank_feedback_keeps_peer_changes_separate_and_optional(self):
+        table = dict(columns=["step", "rank", "free", "wait"], rows=[[10, 6, -3., 281.], [10, 7, 181., None]])
+        report = dict(available=True, trial_id="t72", parent="a", candidate="b", paired_delta_ms=table,
+                      possible_cross_group_links=[dict(peer=6, waiting_rank=7)], private="omit")
+        with patch.object(critical_path, "read", return_value=report):
+            summary = critical_path.rank_context(Path("campaign"), "t72")
+            self.assertEqual(summary["paired_delta_ms"], table)
+            self.assertTrue(summary["diagnostic_only"])
+            self.assertNotIn("private", summary)
+            self.assertFalse(critical_path.rank_context(Path("campaign"), "t71"))
+        with patch.object(critical_path, "read", side_effect=OSError("missing capture")):
+            self.assertEqual(critical_path.rank_context(Path("campaign"), "t72"), {})
+
+    def test_direct_lead_and_optimizer_can_use_the_same_measured_rank_deltas(self):
+        team = SimpleNamespace(live=SimpleNamespace(workspace="private"))
+        tools = SimpleNamespace(call=Mock(), spec=dict(device=dict(executor="local"), profile_candidates=True))
+        loop = Controller(team, tools, dict(rejections=[]), DEFAULT)
+        loop.out = Path("campaign")
+        loop.ask = Mock(return_value=dict(guidance=""))
+        status = dict(history=[], analysis_parent="", min_gain=.003, target_speedup=1.02,
+                      candidate_analyses=[dict(trial_id="t72")])
+        evidence = dict(trial_id="t72", diagnostic_only=True, candidate="b")
+        with patch.object(critical_path, "rank_context", return_value=evidence) as read, \
+                patch.object(loop, "operator_costs", return_value={}), \
+                patch.object(critical_path, "brief", return_value=dict(available=True, trial_id="t72",
+                             slowest=[], signals=[], mean_delta_ms={})):
+            loop.steer(status)
+            self.assertEqual(loop.ask.call_args.kwargs["feedback"]["profile_only"]["rank_context"], evidence)
+            self.assertEqual(loop.rank_context["t72"], evidence)
+            read.assert_called_once_with(loop.out, "t72")
+
     def test_candidate_failure_does_not_disclose_log_or_paths(self):
         raw = ('[rank3]:   File "<graph_pass_' + 'f' * 64 + '>", line 13, in rewrite\n'
                '[rank3]: NameError: name \'sensitive_input\' is not defined in /private/data\n')
@@ -106,6 +192,28 @@ class ResearchFeedback(TestCase):
         self.assertNotIn("sensitive", str(note))
         self.assertNotIn("/private", str(note))
         self.assertEqual(_pass_diagnostic("NameError: unrelated"), ([], None))
+
+    def test_interleaved_rank_failures_are_kept_separate(self):
+        frame = '  File "<graph_pass_' + 'a' * 64 + '>", line 53, in rewrite'
+        raw = "\n".join([
+            "[rank1]: " + frame, "[rank3]: " + frame,
+            "[rank0]: ValueError: Schedule changed FX operations, metadata or dependencies",
+            "[rank3]: ValueError: /private/guard", "[rank1]: ValueError: unknown details",
+            "[rank5]: ValueError: no_effect", "[rank2]: " + frame, "[rank4]: NameError: secret",
+            "[rank2]:   File '/private/path', line 1", "[rank2]: NameError: other",
+        ])
+        lines, note = _pass_diagnostic(raw)
+        self.assertEqual(lines, [53])
+        self.assertEqual(note["by_rank"], [
+            dict(error="schedule_graph", line=None, ranks=[0]),
+            dict(error="ValueError", line=53, ranks=[1, 3]),
+            dict(error="no_effect", line=None, ranks=[5]),
+        ])
+        self.assertNotIn("private", str(note))
+        self.assertNotIn("secret", str(note))
+        _, single = _pass_diagnostic(frame + "\nValueError: unknown details")
+        self.assertEqual(single["line"], 53)
+        self.assertNotIn("by_rank", single)
 
     def test_only_one_pause_reassessment_without_device_submission(self):
         live = SimpleNamespace(submission=Mock(return_value=None), pause_reason="no safe measurement")
@@ -129,7 +237,7 @@ class ResearchFeedback(TestCase):
         loop.autonomous = True
         status = dict(context_id="c", next_action="trial")
         author = dict(scope=dict(anchor="ag"), source="s", kind="schedule", direction="prefetch",
-                      observation="o", mechanism="m", falsifier="f")
+                      report="o\nm\nf")
         loop.submit(status, {}, {}, author, 1, "d", "chain", None)
         self.assertEqual(loop.revision_context(status)["feedback"]["validation"]["reason"]["diagnostic"], diag)
         self.assertEqual(tools.call.call_count, 1)

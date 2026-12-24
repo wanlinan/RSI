@@ -79,7 +79,9 @@ class RoundIndexTest(unittest.TestCase):
         self.assertEqual((row["round"], row["decision"], row["reason"]), (1, "rejected", "steady_gain"))
         self.assertEqual((row["parent_source"], row["source"], row["parent_step_ms"]), ("t01.py", "t02.py", 95))
         self.assertEqual(row["review"]["comments"], "review")
-        self.assertEqual(row["hypothesis"], trial["hypothesis"])
+        self.assertEqual(row["review_status"], "not_recorded")
+        self.assertIsNone(row["lead_assessment"])
+        self.assertEqual(row["hypothesis"], {"report": "hot\n\nfuse\n\nstall"})
         self.assertEqual(row["layer_sha256"], sha(KERNEL.encode()))
         path = self.out / row["layer_source"]
         self.assertEqual(path.read_bytes(), KERNEL.encode())

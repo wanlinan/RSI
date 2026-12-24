@@ -81,6 +81,27 @@ class OriginalBracketTest(TestCase):
                 paired._parent(self.root, self.recipe, self.request, self.ticket / "A1")
             run.assert_called_once()
 
+    def test_busy_parent_keeps_queue_history_without_accepting_an_interrupted_run(self):
+        self.baseline(self.root, 100.)
+        busy = dict(decision="blocked", metrics=dict(reason="devices_busy"))
+        def launch(root, recipe, request, *, checkpoint):
+            return dict(decision="failed", metrics=dict(reason="process_killed"))
+
+        with patch.object(job, "run", return_value=busy) as run, patch.object(paired.traceback, "print_exc"):
+            result = paired.run_window(self.ticket, self.root, self.recipe, self.request, lambda: None,
+                                       launch, ready=lambda ticket, request, variant: variant == "B")
+        run.assert_called_once()
+        self.assertEqual(load(self.ticket / "A1" / "result.json"), busy)
+        self.assertEqual(result["decision"], "failed")
+        self.assertEqual(result["metrics"]["reason"], "process_killed")
+        note = result["metrics"]["contemporary_parent"]
+        self.assertFalse(note["available"])
+        self.assertEqual(note["reason"], "A1_unavailable")
+        self.assertEqual(note["busy_parent"], "A1")
+        self.assertEqual(note["queued_before"], ["B"])
+        self.assertNotIn("A2", note["stages"])
+        self.assertNotIn("gain", note)
+
     def test_window_is_diagnostic_even_if_an_auxiliary_launch_fails(self):
         for fail in (None, "A1", "A2"):
             order = []

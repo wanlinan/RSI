@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 .ruff_cache/
 runs/
+/experiments/
 ASCEND_PROFILER_OUTPUT/
 *.log
 **/rank-*.json

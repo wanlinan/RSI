@@ -15,7 +15,7 @@ from tempfile import TemporaryFile
 
 from graph_rsi.agents.client import python_env
 from graph_rsi.backends.npu import transport
-from graph_rsi.experiment import profiling
+from graph_rsi.experiment import profiling, storage
 from graph_rsi.experiment.records import load, save, sha
 from graph_rsi.tools.instrument import tool
 from graph_rsi.tools.profiler import profile
@@ -90,6 +90,7 @@ def _plain(path):
 
 def _captures(out, trial_id):
     """Map trusted receipts to the same job layout used by npu.remote."""
+    out = storage.ledger(out)
     if not (out / "mission.json").is_file():
         return {}
     spec = load(_plain(out / "mission.json"))
@@ -308,6 +309,7 @@ def list_exports(out, trial, args):
 def wait_chain(out, trial, args):
     """Resolve all paths and steps from authenticated receipts, never MCP arguments."""
     from graph_rsi.tools.profiler.collective import trace
+    out = storage.ledger(out)
     capture = _captures(out, trial).get(args["sample"])
     if not capture:
         raise ValueError("No such measured profile in this research context")

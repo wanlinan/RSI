@@ -144,12 +144,39 @@ def _pass_diagnostic(data):
         "AttributeError": "属性不可用。核对 FX 对象类型与方法。",
         "TypeError": "核对调用签名、参数类型、重载和返回值。",
         "IndexError": "检查参数或节点序列的长度与索引。",
+        "ValueError": "核对候选代码的前置条件以及各 Rank 的输入和图结构。",
     }
-    for frame in reversed(frames):
-        tail = data[frame.end():frame.end() + 512]
-        match = re.match(r'[^\n]*\n(?:\[rank\d+\]:\s*)?([A-Za-z]+Error):', tail)
-        if match and match[1] in hints:
-            return lines, dict(stage="pass", line=int(frame[1]), error=match[1], hint=hints[match[1]])
+    # torchrun interleaves rank tracebacks. Associate the exception only with
+    # the immediately preceding frame on the same rank, never with a peer.
+    checks = {
+        "ValueError: no_effect": "no_effect",
+        "ValueError: Schedule changed FX operations, metadata or dependencies": "schedule_graph",
+        "ValueError: Schedule changed collective launch or wait order": "schedule_order",
+        "ValueError: Schedule crossed storage lifetime, phase, mutation or effect boundary": "schedule_boundary",
+    }
+    previous, groups = {}, {}
+    for row in data.splitlines():
+        tagged = re.fullmatch(r"\[rank([0-9]{1,4})\]:\s*(.*)", row)
+        rank, text = (int(tagged[1]), tagged[2]) if tagged else (None, row.lstrip())
+        line = previous.pop(rank, None)
+        if frame := re.match(pattern, text):
+            previous[rank] = int(frame[1])
+        elif line is not None and (error := text.partition(":")[0]) in hints and ":" in text:
+            groups.setdefault((error, line), set()).add(rank)
+        elif text in checks:
+            groups.setdefault((checks[text], None), set()).add(rank)
+    if groups:
+        error, line = next(iter(groups))
+        if line is not None:
+            note = dict(stage="pass", line=line, error=error, hint=hints[error])
+        else:
+            note = dict(stage="graph", error=error,
+                        hint="逐卡核对命中和通信边界。替换通信的直接输入也可能触发调度检查。")
+        details = [dict(error=kind, line=num, ranks=sorted(ranks - {None})[:64])
+                   for (kind, num), ranks in groups.items() if ranks - {None}]
+        if details:
+            note["by_rank"] = details[:8]
+        return lines, note
     from graph_rsi.backends.npu.contract_diagnostic import FIELDS, HINTS, MESSAGE
     if "ValueError: " + MESSAGE in data:
         note = dict(stage="hp_contract", error="GraphContractMismatch",
@@ -159,6 +186,20 @@ def _pass_diagnostic(data):
             note.update(section=match[1], index=int(match[2]), field=match[3], hint=HINTS[match[1]])
         return lines, note
     return lines, None
+
+
+def _termination_progress(data):
+    """Bounded progress from an interrupted launch. Never infer OOM or a valid measurement."""
+    pattern = r"Training:\s*\d{1,3}%[^\r\n]{0,240}?\s(\d{1,5})/(\d{1,5})\s*\["
+    progress = [(int(i), int(n)) for i, n in re.findall(pattern, data)
+                if 0 < int(i) <= int(n)]
+    note = {"diagnostic_only": True}
+    if progress:
+        note["last_logged_step"], note["total_steps"] = progress[-1]
+    failure = re.search(r"failed \(exitcode: -9\) local_rank:\s*([0-7])\b", data)
+    if failure:
+        note["first_reported_local_rank"] = int(failure[1])
+    return note
 
 
 def _failure(root, stage, exc):
@@ -173,7 +214,7 @@ def _failure(root, stage, exc):
         reason = "inputs_changed"
     elif isinstance(exc, (KeyError, FileNotFoundError, ValueError)):
         reason = "invalid_evidence"
-    items, lines, diagnostic = [], [], None
+    items, lines, diagnostic, data = [], [], None, ""
     if (root / stage).is_dir():
         items = evidence(root, stage, "failure")["items"]
         log = root / stage / "train.log"
@@ -185,6 +226,8 @@ def _failure(root, stage, exc):
         if reason == "experiment_failed":
             reason = next((issue for item in items for issue in item["issues"]), reason)
     details = dict(pass_diagnostic=diagnostic) if diagnostic else {}
+    if reason == "process_killed":
+        details["termination"] = _termination_progress(data)
     if isinstance(exc, NumericalMismatch) and exc.detail:
         details["mismatch"] = exc.detail
         if getattr(exc, "trace", None):

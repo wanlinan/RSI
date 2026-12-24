@@ -15,7 +15,8 @@ from pathlib import Path
 from graph_rsi.experiment.records import exclusive, load, save, sha
 from graph_rsi.tools.graph.review import pack
 
-_TEXT = ("trigger", "mechanism", "limits", "claim")
+_TEXT = ("trigger", "limits", "claim")
+_LEGACY = (*_TEXT, "mechanism")
 _ELIGIBLE = {("preflight", "failed"): "negative", ("preflight", "discard"): "negative",
              ("verify", "accepted"): "validated", ("verify", "rejected"): "negative",
              ("verify", "failed"): "negative", ("verify", "discard"): "negative"}
@@ -54,11 +55,19 @@ def _file(memory, scope):
     return path
 
 
-def _check(note):
-    ident = note.get("trial_id")
+def _check_id(ident):
     _require(isinstance(ident, str) and re.fullmatch("[A-Za-z0-9][A-Za-z0-9_.-]{0,95}", ident)
              and (re.fullmatch("[0-9a-f]{64}", ident) or not _UNSAFE.search(ident)), "无效的实验编号")
-    for field in _TEXT:
+
+
+def _check(note):
+    _check_id(note.get("trial_id"))
+    if "report_ref" in note:
+        ref = note["report_ref"]
+        _require(isinstance(ref, dict) and set(ref) == {"candidate_id", "sha256"}, "无效的报告引用")
+        _check_id(ref["candidate_id"])
+        _hash(ref["sha256"])
+    for field in (_LEGACY if "mechanism" in note else _TEXT):
         text = note.get(field)
         _require(isinstance(text, str) and text.isprintable() and len(text) <= 400
                  and re.search("[\u3400-\u9fff]", text) and not _UNSAFE.search(unicodedata.normalize("NFKC", text)),
@@ -77,15 +86,32 @@ def _read(path, scope):
     data = load(path)
     _require(isinstance(data, dict) and isinstance(data.get("notes"), list)
              and data.get("sha256") == _digest(data["notes"]), "设备经验文件无效或已更改")
+    required = {*_TEXT, "trial_id", "id", "qualification", "scope", "pass_sha256", "evidence_sha256"}
     for row in data["notes"]:
-        _require(isinstance(row, dict) and set(row) == {*_TEXT, "trial_id", "id", "qualification",
-                 "scope", "pass_sha256", "evidence_sha256"} and row["scope"] == scope
+        _require(isinstance(row, dict) and set(row) in (required, required | {"mechanism"}, required | {"report_ref"})
+                 and row["scope"] == scope
                  and row["qualification"] in ("negative", "validated"), "设备经验与实验范围不符")
         _check(row)
         _hash(row["pass_sha256"])
         _hash(row["evidence_sha256"])
         _require(row["id"] == _key(row), "设备经验标识无效")
     return data["notes"]
+
+
+def report_for(events, event, ref=None):
+    """Find the authored report on this chain without trusting model-provided paths."""
+    for trial in reversed(events):
+        if (trial.get("stage") != "preflight" or trial.get("restore")
+                or trial.get("sha256") != event["sha256"] or trial.get("parent") != event.get("parent")
+                or (event["stage"] == "preflight" and trial["id"] != event["id"])
+                or (ref and trial["id"] != ref["candidate_id"])):
+            continue
+        report = trial.get("hypothesis", {}).get("report")
+        if isinstance(report, str) and report.strip():
+            actual = dict(candidate_id=trial["id"], sha256=sha(report.encode()))
+            if ref is None or actual == ref:
+                return actual, report
+    return None, None
 
 
 def campaign_notes(memory: Path, scope: str, events: list[dict]) -> list[dict]:
@@ -98,7 +124,7 @@ def campaign_notes(memory: Path, scope: str, events: list[dict]) -> list[dict]:
         if (not event or event.get("sha256") != note["pass_sha256"]
                 or _digest(event) != note["evidence_sha256"]):
             continue
-        fields = {k: note[k] for k in (*_TEXT, "trial_id", "qualification")}
+        fields = {k: note[k] for k in (*_TEXT, "trial_id", "qualification", "report_ref", "mechanism") if k in note}
         key = proposals.get((event["sha256"], event.get("parent")))
         if key:
             notes.append(dict(fields, candidate_id=key, parent=event.get("parent")))
@@ -115,9 +141,9 @@ def search(memory: Path, scope: str, query: str = "", offset: int = 0) -> dict:
     if type(offset) is not int or offset < 0 or not isinstance(query, str) or len(query) > 100:
         raise ValueError("Use a non-negative offset and at most 100 search characters")
     rows = _read(_file(memory, scope), scope)[::-1]
-    fields = (*_TEXT, "trial_id", "qualification", "pass_sha256")
-    selected = [{key: row[key] for key in fields} for row in rows
-                if any(query.casefold() in row[k].casefold() for k in fields)]
+    fields = (*_LEGACY, "trial_id", "qualification", "pass_sha256")
+    selected = [{key: row[key] for key in (*fields, "report_ref") if key in row} for row in rows
+                if any(query.casefold() in row.get(k, "").casefold() for k in fields)]
     return dict(total=len(rows), matched=len(selected), items=selected[offset:offset+6],
                 next_offset=offset+6 if offset+6 < len(selected) else None)
 
@@ -133,7 +159,8 @@ def commit(memory: Path, scope: str, events: list[dict], lessons: list[dict]) ->
         index[event["id"]] = event
     pending = {}
     for note in lessons:
-        _require(isinstance(note, dict) and set(note) == {"trial_id", *_TEXT}, "只接收实验编号和四个复盘字段")
+        _require(isinstance(note, dict) and set(note) in ({"trial_id", *_TEXT}, {"trial_id", *_LEGACY}),
+                 "需要实验编号和实测复盘字段")
         _check(note)
         event = index.get(note["trial_id"])
         _require(event and event.get("scope", scope) == scope and isinstance(event.get("metrics"), dict)
@@ -145,6 +172,12 @@ def commit(memory: Path, scope: str, events: list[dict], lessons: list[dict]) ->
         _require(quality, "只记录失败或淘汰的预检以及有完整结论的独立复测")
         row = dict(note, scope=scope, qualification=quality, pass_sha256=_hash(event.get("sha256")),
                    evidence_sha256=_digest(event))
+        # Only the controller derives this reference from a measured trial.
+        # Do not copy free-form text or source paths into sanitized memory.
+        ref, _ = report_for(events, event)
+        if ref:
+            row.pop("mechanism", None)
+            row["report_ref"] = ref
         row["id"] = _key(row)
         pending.setdefault(row["id"], row)
     if not pending:

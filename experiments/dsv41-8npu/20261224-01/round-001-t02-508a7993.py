@@ -1,1 +1,0 @@
-hp_edits = (("hyper_parallel/components/modules/attention/compressed_sparse_attention2/compressed_sparse_attention2.py", "    logits = logits.masked_fill(~allowed.unsqueeze(1), float(\"-inf\"))\n", "    logits = torch.where(allowed.unsqueeze(1), logits, logits.new_full((), float(\"-inf\")))\n"),)

@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS, known_contract
-from graph_rsi.experiment import profiling as prof_lead
+from graph_rsi.experiment import profiling as prof_lead, storage
 from graph_rsi.experiment import scheduler as cont
 from graph_rsi.experiment.judge import _finite
 from graph_rsi.experiment.records import load, read_source, sha
@@ -42,7 +42,7 @@ def _snapshot(out, status):
         _check(status["candidate_analyses"] == actual["candidate_analyses"])
     parent = cont.winner(events) or events[0]
     _check(parent["sha256"] == status["best_sha256"] == status["analysis_parent"])
-    _receipt(out, parent)
+    _receipt(tools.out, parent)
     return tools, state, parent
 
 
@@ -95,13 +95,14 @@ def _submission(tools, event, layer):
     out, hypothesis = tools.out, event["hypothesis"]
     if tools.spec.get("autonomous") or "authorship" in hypothesis:
         doc = research.verify(tools, event["parent"], event["sha256"], layer,
-                              hypothesis["overlap_anchor"], hypothesis["authorship"], direction=event["direction"])
+                              hypothesis["overlap_anchor"], hypothesis["authorship"], direction=event["direction"],
+                              report=hypothesis.get("report"))
         return doc["kind"], doc["anchor"]
 
     # Non-autonomous tasks have no authorship hash. Match the actual
     # submission to the measured layer and its parent, never to review comments.
     anchor = hypothesis.get("overlap_anchor") or hypothesis.get("operator_anchor")
-    is_patch = bool(hp_patch.parse(layer.encode()))
+    is_patch = hp_patch.source_only(layer.encode())
     for path in out.glob("api-*/sessions/optimizer/[0-9]*.json"):
         try:
             _check(path.resolve().is_relative_to(out.resolve()) and not path.is_symlink())
@@ -261,8 +262,8 @@ def _archives(snapshot, archive=None):
     out = tools.out
     if parent["sha256"]:
         read_source(out / (parent["id"] + ".py"), parent["sha256"])
-    paths = ([Path(archive)] if archive else
-             [p.parent for p in sorted(out.parent.glob("*/summary.json"),
+    paths = ([storage.ledger(archive)] if archive else
+             [p.parent for p in sorted(storage.siblings(out, "summary.json"),
                                        key=lambda p: p.stat().st_mtime_ns, reverse=True)])
     for path in paths:
         try:

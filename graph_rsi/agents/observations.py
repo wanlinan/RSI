@@ -32,7 +32,6 @@ def _candidate(doc):
     return dict(findings=findings, bottleneck_shift=shift, degradation=result,
                 counterevidence="历史步时与采样差异均不能证明同期收益",
                 next_test="初筛通过仅表示可进入双组复验" if route == "promote" else "尚未确定下一项实验",
-                falsifier="整网精度、显存或双组复验任一不合格即无法晋级",
                 recommendation=route if route in candidates.options(doc) else "insufficient")
 
 
@@ -53,28 +52,20 @@ def _lesson(view):
     diagnostic = event.get("accuracy_diagnostic", {})
     if diagnostic.get("observed_ms") is not None:
         claim += f"，诊断步时 {diagnostic['observed_ms']:.3f} 毫秒，不计收益"
-    mechanism = view.get("hypothesis", {}).get("mechanism")
     note = dict(trigger="自动归档整网" + ("复验" if event["stage"] == "verify" else "初筛") + "回执",
-                mechanism="候选假设为" + mechanism if mechanism else "未记录机制",
                 claim=claim, limits="仅记录本次实测，未作因果归因")
-    try:
-        bank._check(dict(trial_id=event["id"], **note))
-    except ValueError:
-        # Hypotheses can include code or source paths that do not belong in memory.
-        note["mechanism"] = "候选假设见原始实验记录"
-        bank._check(dict(trial_id=event["id"], **note))
+    bank._check(dict(trial_id=event["id"], **note))
     return note
 
 
 def summarize(view):
-    """Return only the legacy record fields. The caller binds the actual context and event IDs."""
+    """Summarize measurements separately from the authored report."""
     task = view["task"]
     if task == "diagnose":
         parent = "原图" if view.get("parent") == "" else "父版"
         target = f"稳态步时降幅门槛为 {view['min_gain']:.3%}，" if view.get("min_gain") else ""
         return dict(findings=f"自动归档当前{parent}采样，未作瓶颈归因",
-                    opportunities="尚未确定优化方向", risks="采样无法替代无采样整网计时",
-                    falsifier=target + "以同一父版的正式验收回执为准")
+                    opportunities="尚未确定优化方向", risks="采样无法替代无采样整网计时。" + target + "以同一父版的正式验收回执为准")
     if task in ("candidate", "diagnose_candidate"):
         return _candidate(view["evidence"])
     if task == "reflect":

@@ -15,7 +15,7 @@ from graph_rsi.backends.npu.verify import CONTRACT, WINDOWS, request_contract
 from graph_rsi.experiment.judge import DSV41_PARALLELISM, baseline, evaluate, memory_check
 from graph_rsi.experiment.records import load, read_source, save, sha
 
-REVISION = "07350f73d2a5c4b53262013b3c50b3f6af48f0d9"
+REVISION = "692b6f442c46ae008adf9c2b1cfe0553561e2e02"
 ORDER = sum(WINDOWS, ())
 MODULE = "graph_rsi.backends.npu."
 
@@ -42,8 +42,8 @@ def environment(hp):
 
 def recipe(cfg):
     expected = {
-        "model": {"num_hidden_layers": 4, "num_routed_experts": 16, "load_base_model": False,
-                  "_target_": "hyper_parallel.models.deepseek_v41.adapter.validation.cropped_model.build_cropped_deepseek_v41"},
+        "model": {"load_base_model": False,
+                  "_target_": "hyper_parallel.models.deepseek_v41.modeling_deepseek_v41.load_model"},
         "training": {"max_steps": 30, "global_batch_size": 8, "micro_batch_size": 1, "seed": 42},
         **DSV41_PARALLELISM,
         "compile": {"enabled": True, "use_joint_graph": True, "fsdp_allgather_prefetch": False,
@@ -56,6 +56,10 @@ def recipe(cfg):
         for key, value in options.items():
             if cfg[section].get(key) != value:
                 raise ValueError(f"Unexpected DSV4.1 demo setting {section}.{key}")
+    model = cfg["model"]["config"]
+    if (model["num_hidden_layers"], model["n_routed_experts"], model["v41_compress_ratios"]) != (
+            4, 16, [0, 0, 2, 2]):
+        raise ValueError("Expected four layers, 16 routed experts and two compressed layers")
     data = cfg["dataset"]
     if data["data_config"]["max_seq_len"] != 2304:
         raise ValueError("Expected sequence length 2304")

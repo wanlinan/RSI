@@ -39,8 +39,36 @@ def api():
                       "No new imports, file or system access, trainer, dataset or verification edits.")
 
 
+_JOINT = b"# graph_rsi.hp_overlay.v1 "
+
+
+def joint(raw: bytes):
+    return raw.startswith(_JOINT)
+
+
+def combine(source: str, overlay: str) -> str:
+    """Keep the FX program readable and bind its HP edits into the same signed layer."""
+    changes = parse(overlay.encode())
+    if not changes or joint(overlay.encode()) or joint(source.encode()) or parse(source.encode()):
+        raise ValueError("Expected an ordinary graph implementation and one HyperParallel patch")
+    return _JOINT.decode() + ascii(changes) + "\n" + source
+
+
+def source_only(raw: bytes):
+    """Only a pure HP layer is exempt from FX review and execution."""
+    return bool(parse(raw)) and not joint(raw)
+
+
 def parse(raw: bytes):
-    """Return one layer's literal edits, or () for a traditional graph layer."""
+    """Return the HP portion of one layer, or () for an ordinary FX layer."""
+    if joint(raw):
+        line, _, graph = raw.partition(b"\n")
+        if not graph.strip() or joint(graph) or parse(graph):
+            raise ValueError("Expected one FX program after the HyperParallel overlay")
+        changes = parse(b"hp_edits = " + line[len(_JOINT):])
+        if not changes or line != _JOINT + ascii(changes).encode():
+            raise ValueError("Invalid HyperParallel overlay")
+        return changes
     if b"hp_edits" not in raw:
         return ()
     body = ast.parse(raw.decode("utf-8-sig")).body
@@ -128,6 +156,27 @@ def _sensitive(body):
     return Counter(ast.dump(node) for node in ast.walk(body) if blocked(node))
 
 
+def _match_tensor_fields(original, candidate):
+    """Ignore widening an internal tensor field to an already used optional type.
+
+    Only normalize the trees for comparison. Never evaluate annotations, alter
+    defaults or accept new type expressions in the module namespace.
+    """
+    for old, new in zip(original.body, candidate.body):
+        if not (isinstance(old, ast.ClassDef) and isinstance(new, ast.ClassDef)
+                and old.name == new.name and old.name.startswith("_")
+                and any(ast.unparse(d) == "dataclass(frozen=True)" for d in old.decorator_list)):
+            continue
+        optional = "Optional[torch.Tensor]"
+        if not any(isinstance(n, ast.AnnAssign) and ast.unparse(n.annotation) == optional for n in old.body):
+            continue
+        for a, b in zip(old.body, new.body):
+            if (isinstance(a, ast.AnnAssign) and isinstance(b, ast.AnnAssign)
+                    and a.value is None and b.value is None and isinstance(a.target, ast.Name)
+                    and ast.unparse(a.annotation) == "torch.Tensor" and ast.unparse(b.annotation) == optional):
+                b.annotation = a.annotation
+
+
 def _check_change(old, new):
     original, candidate = ast.parse(old), ast.parse(new)
     compile(candidate, "<hp_patch>", "exec", dont_inherit=True)
@@ -148,6 +197,7 @@ def _check_change(old, new):
         _check_helper(n)
         reserved.add(n.name)
         candidate.body.remove(n)
+    _match_tensor_fields(original, candidate)
     surface, before, keywords = _surface(original)
     updated, after, _ = _surface(candidate, keywords)
     if surface != updated:

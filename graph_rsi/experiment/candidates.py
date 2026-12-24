@@ -295,7 +295,7 @@ def build(tools, state, trial_id, pair):
     return _bounded(view)
 
 
-FIELDS = ("findings", "bottleneck_shift", "degradation", "counterevidence", "next_test", "falsifier")
+FIELDS = ("findings", "bottleneck_shift", "degradation", "counterevidence", "next_test")
 OPTIONS = ("refine", "pivot", "promote", "insufficient")
 
 

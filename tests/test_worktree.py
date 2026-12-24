@@ -167,6 +167,35 @@ class WorktreeTest(TestCase):
             else:
                 file.unlink()
 
+    def test_preflight_tensor_record_and_review_consumers(self):
+        old = ("from dataclasses import dataclass\nfrom typing import Optional\nimport torch\n"
+               "@dataclass(frozen=True)\nclass _State:\n"
+               "    order: torch.Tensor\n    slots: Optional[torch.Tensor] = None\n"
+               "def _prepare(x): return _State(x)\n"
+               "def plan(x): return _prepare(x)\n"
+               "def route(x):\n    state = plan(x)\n    return _combine(state.order, state.slots)\n"
+               "def _combine(order, slots): return slots if slots is not None else order\n"
+               "def unrelated(): return 'omit me'\n")
+        self.a.write_bytes(old.encode())
+        self.git("commit", "-qam", "record")
+        rev = self.git("rev-parse", "HEAD").decode().strip()
+        new = old.replace("order: torch.Tensor", "order: Optional[torch.Tensor]").replace("_State(x)", "_State(None, x)")
+        self.a.write_bytes(new.encode())
+        layer = snapshot(self.root, rev, [], validate=True)
+        joined = "\n".join(review_context(self.root, rev, [], layer).values())
+        self.assertIn("def plan(", joined)
+        self.assertIn("def route(", joined)
+        self.assertIn("def _combine(", joined)
+        self.assertNotIn("omit me", joined)
+        for bad in ("other: Optional[torch.Tensor]", "order: Optional[func()]", "order: Optional[torch.Tensor] = None",
+                    "order: int"):
+            self.a.write_bytes(new.replace("order: Optional[torch.Tensor]", bad).encode())
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "a.py: Preserve"):
+                snapshot(self.root, rev, [], validate=True)
+        self.a.write_bytes(new.replace("return _State(None, x)", "return (").encode())
+        with self.assertRaisesRegex(ValueError, "a.py:"):
+            snapshot(self.root, rev, [], validate=True)
+
     def test_rejects_linked_source(self):
         self.a.unlink()
         try:

@@ -109,6 +109,31 @@ class OperatorDeltasTest(unittest.TestCase):
         self.replace("INT64;BOOL;INT64", "BAD;BOOL;INT64")
         self.assertFalse(self.compare()["changes"]["parent_only"])
 
+    def test_stable_count_changes_are_totals_not_one_to_one_pairs(self):
+        for (side, rank), path in self.files.items():
+            with path.open("a", encoding="utf8", newline="") as f:
+                for step in (9, 10):
+                    for _ in range(2 if side else 8):
+                        csv.writer(f).writerow([step, rank + 8, "AI_CORE", "Range", "1;1;1",
+                                                "INT64;INT64;INT64", 150 if side else 100])
+        result = self.compare()
+        self.assertEqual([r["op"] for r in result["rows"]], ["GatherV3"])
+        summary = result["changes"]["count_changes"]
+        self.assertEqual((summary["steps"], summary["signatures"], summary["delta_ms"]), ([9, 10], 1, -.5))
+        row, = summary["largest"]
+        self.assertEqual((row["op"], row["parent_calls"], row["candidate_calls"]), ("Range", 8, 2))
+        self.assertEqual((row["parent_ms"], row["candidate_ms"]), (.8, .3))
+        self.replace("Range", "OtherType")
+        self.assertNotIn("count_changes", self.compare()["changes"])
+
+    def test_count_changes_cannot_explain_a_type_change(self):
+        for rank in range(8):
+            with self.files[1, rank].open("a", encoding="utf8", newline="") as f:
+                for step in (9, 10):
+                    csv.writer(f).writerow([step, rank + 8, "AI_CORE", "GatherV3", "1152,512;131072;1",
+                                            "DT_BF16;INT32;INT64", 100])
+        self.assertFalse(self.compare()["available"])
+
     def test_unmatched_counts_or_mixed_dtype_are_not_paired(self):
         for old, new in (("GatherV3", "OtherType"), ("INT32", "INT64")):
             with self.subTest(old=old):

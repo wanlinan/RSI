@@ -100,7 +100,7 @@ def _edits(path, old, new):
         yield path, before, after
 
 
-def snapshot(root: Path, revision: str, prior: list[str]) -> str:
+def snapshot(root: Path, revision: str, prior: list[str], *, validate=False) -> str:
     """Encode the working tree relative to the pinned revision plus accepted parent layers."""
     root = Path(root).absolute()
     parents = {}
@@ -121,7 +121,16 @@ def snapshot(root: Path, revision: str, prior: list[str]) -> str:
                 if text.count(old) != 1:
                     raise ValueError(f"Parent no longer matches {name}")
                 text = text.replace(old, new, 1)
-            edits.extend(_edits(name, text, raw.decode("utf-8-sig")))
+            candidate = raw.decode("utf-8-sig")
+            if validate and candidate != text:
+                # Match the worker's whole-chain check before spending a parent training run.
+                try:
+                    hp_patch._check_change(original.decode("utf-8-sig"), candidate)
+                except SyntaxError as exc:
+                    raise ValueError(f"{name}:{exc.lineno}: {exc.msg}") from exc
+                except ValueError as exc:
+                    raise ValueError(f"{name}: {exc}") from exc
+            edits.extend(_edits(name, text, candidate))
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError("Could not read pinned HyperParallel working tree") from exc
     if not edits:
@@ -177,6 +186,35 @@ def review_context(root, revision, prior, layer):
         for fn in changed + [n for n in functions if n not in changed and n.name in references]:
             start = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
             include(path, lines, start, fn.end_lineno)
+        # Direct callers in this module are not covered by the import search.
+        # Include consumers of the result, e.g. combine(dispatch.order, ...).
+        targets = {fn.name for fn in changed}
+        # A wrapper can forward the record unchanged to its caller.
+        wrappers = [fn for fn in functions if fn not in changed and any(
+            isinstance(n, ast.Return) and isinstance(n.value, ast.Call)
+            and isinstance(n.value.func, ast.Name) and n.value.func.id in targets for n in ast.walk(fn))]
+        for fn in wrappers:
+            include(path, lines, fn.lineno, fn.end_lineno)
+        targets.update(fn.name for fn in wrappers)
+        consumers = set()
+        for fn in functions:
+            if fn in changed:
+                continue
+            bindings = {n.targets[0].id for n in ast.walk(fn)
+                        if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                        and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name)
+                        and n.value.func.id in targets}
+            if not bindings:
+                continue
+            include(path, lines, fn.lineno, fn.end_lineno)
+            for call in ast.walk(fn):
+                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and any(
+                        isinstance(a, ast.Attribute) and isinstance(a.value, ast.Name) and a.value.id in bindings
+                        for a in [*call.args, *(k.value for k in call.keywords)]):
+                    consumers.add(call.func.id)
+        for fn in functions:
+            if fn.name in consumers and fn not in changed:
+                include(path, lines, fn.lineno, fn.end_lineno)
         calls = {n.func.id for fn in changed for n in ast.walk(fn)
                  if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
         for stmt in tree.body:

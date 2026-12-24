@@ -28,11 +28,14 @@ def device_catalog(role, view):
     elif role == "lead" and task == "steer":
         fields = dict(guidance=STR)
         hint = "根据全局目标和已有结果指出方向，必要时纠偏。最多 4 KiB。"
+        if (view.get("review") or {}).get("comments"):
+            fields["review_assessment"] = STR
+            hint += "在 review_assessment 中简述检视意见对当前配方的价值、证据及优先级，限 4 KiB。无需裁决。"
     elif role != "optimizer":
         raise ValueError("角色与任务不匹配")
     elif task == "diagnose":
         fields = dict.fromkeys(profiling.NOTES, STR)
-        hint = "归档对父版的实测发现、可验证的优化机会、风险和否证条件。自行选择研究范围和取证方法。"
+        hint = "归档对父版的实测发现、可验证的优化机会和风险。自行选择研究范围和取证方法。"
     elif task == "candidate":
         from graph_rsi.experiment import candidates
         fields = dict.fromkeys(candidates.FIELDS, STR)
@@ -66,18 +69,18 @@ def device_catalog(role, view):
         fields = dict(action=_choice(["propose", "stop"]), kind=_choice([*view["kinds"], ""]),
                       **dict.fromkeys(profiling.PLAN, STR))
         hint = ("按 python_api 提交完整源码，最多24KiB。schedule 和 rewrite 使用幂等的 rewrite(gm)。"
-                "direction 匹配 [a-z][a-z0-9_]{1,47}。")
+                "direction 匹配 [a-z][a-z0-9_]{1,47}。report 为完整的多行优化说明。")
         if "runtime" in view["kinds"]:
             hint += "runtime 用顶层 targets = ('FX名', ...) 和 def kernel(...) 替换纯计算 ATen 节点，锚点须在其中。"
         if "hp_patch" in view["kinds"]:
             hint += "hp_patch 使用 python_api.hp_patch 中的 hp_edits 格式替换 HyperParallel 计算函数，锚点选受影响的计算节点。"
         if not view.get("combined_submission"):
-            hint += "stop 只写 action 与 observation，其余空串。"
+            hint += "stop 只写 action 与 report，其余空串。"
         if view.get("autonomous"):
-            hint += ("调用上游 Pass 时选 rewrite，阅读类定义及 run，在 observation 引用已读类内行（文件名.py:行号）。"
-                     "自主实现可按需查阅源码。禁止复用 RSI Pass。")
+            hint += ("调用上游 Pass 时选 rewrite，阅读类定义及 run，在 report 引用已读类内行（文件名.py:行号）。"
+                     "可按需查阅源码，复用或修改已有 RSI Pass。")
     elif task == "reflect":
-        fields = dict.fromkeys(("trigger", "mechanism", "claim", "limits"), STR)
+        fields = dict.fromkeys(("trigger", "claim", "limits"), STR)
         hint = ("按实测区分局部与整步收益、精度或显存失败。记录适用边界及与其他改动互补或冲突的证据。"
                 "超差时按回执说明最早异常的步、卡、指标及容差。每项中文不超过400字符，不含路径或代码。")
     else:
@@ -115,13 +118,16 @@ def _validate(view, fields, args):
             else:
                 query_batch(value)
             continue
-        if "source" in fields and args.get("action") == "stop" and key not in ("action", "observation"):
+        if "source" in fields and args.get("action") == "stop" and key not in ("action", "report"):
             if value != "":
                 raise ValueError
             continue
         if not isinstance(value, str) or not value.strip():
             raise ValueError
-        if key in ("comments", "guidance"):
+        if key == "report":
+            if "\0" in value:
+                raise ValueError
+        elif key in ("comments", "guidance", "review_assessment"):
             if len(value.encode()) > 4096 or not value.replace("\n", "").replace("\r", "").isprintable():
                 raise ValueError
         elif key == "source" or (key == "payload" and args.get("action") == "run_locator"):

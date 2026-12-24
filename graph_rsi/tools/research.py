@@ -7,71 +7,15 @@ import re
 from collections import Counter
 from pathlib import PurePosixPath
 
+from graph_rsi.experiment import storage
 from graph_rsi.experiment.records import load, save, sha
 
 MAX_ROUNDS = 3
 
-# Normalized rewrite(gm) sources from examples/ at f06607f. Keep the
-# no-copy check independent of repository layout and device deployment.
-_ARCHIVED_PASSES = frozenset({
-    "039842f51574bf0842b971e129cc00900e96acbe3e0c9b8e488dd5edd359baf2",
-    "0fdae1d9ba2be9756d50ce0287aa40aa9f7b0899d51526b267f5c8729b3fa5c1",
-    "20c812feeb1d5b197675cdabed9da8d2a636e6a96244c0dfb486f8d7aa8b3421",
-    "2232b03fda8e09f9a252f0628098a8d7b62b3c151ad8c78dc0c110764e51b8d2",
-    "22c064d36a75bfd0f5eeee146739fdbc48e38ad54390c84c2f8a852de6842d77",
-    "2833099248b67b45b389283a31cfc65bf726a2da26c33d2f9533af7cc73a0fec",
-    "40dc9cac4429ec016f3e2392236e3ea1b56c7c6d4fb92179a00916ae2f538d02",
-    "4a9df3d648ae6a08c46bbfff27450d341012039a97f7215abee2517af2cc83cb",
-    "5246d8abc99e96b0f81fe4ff37e8c534c6e007f63f9b5d05a4b6d1ceaff6f410",
-    "6e9759c1d852c90afeb99f875a054160149852d947e4e7fb3704ba8340478106",
-    "7375b911ea84b6c554c91813041d9bcfad0d779408533b0a123eb9e5da40c4f2",
-    "899abb95a5b8ed963040ebdda28a11e79b8e9b7883d17eba117660a5b764796c",
-    "962f52d7c46fcf7e9576d82b2875f326973aff5debba486a36a58bf11a7f4938",
-    "9b75c3a7a1ab104e10392b25b7aef3b5ac4b4945dc4b2314f2686fe792ee3998",
-    "a24738b1fa590b660207cae7efa67ae1d04a451c6ea7062dcee40d2fac2b812c",
-    "d217847255435e9df0405e7663b2dabfaa17ef6c340d2650e41efa1ddf94f4aa",
-    "f0027424eb0d0f01bff6bbd58e6c805ae6a22e4cc267834ddca5895fce71e398",
-    "ffd9599974ccdb1d3b42c62fd207b1fe540411c6ace34a2ba0d0aead4f884b31",
-})
-
-
-def _fingerprint(raw):
-    """Ignore formatting, comments, docstrings and renamed local variables."""
-    tree = ast.parse(raw.decode("utf-8-sig"))
-    local = {}
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.FunctionDef)) and ast.get_docstring(node) is not None:
-            del node.body[0]
-        if isinstance(node, ast.arg):
-            local.setdefault(node.arg, len(local))
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-            local.setdefault(node.id, len(local))
-        elif isinstance(node, ast.FunctionDef):
-            local.setdefault(node.name, len(local))
-    for node in ast.walk(tree):
-        field = "arg" if isinstance(node, ast.arg) else "id" if isinstance(node, ast.Name) else "name"
-        name = getattr(node, field, None)
-        if name in local:
-            setattr(node, field, f"local_{local[name]}")
-
-    # ast.dump includes different empty fields across Python releases.
-    def canonical(value):
-        if isinstance(value, ast.AST):
-            fields = [(k, canonical(v)) for k, v in ast.iter_fields(value) if v is not None and v != []]
-            return type(value).__name__, fields
-        if isinstance(value, list):
-            return [canonical(item) for item in value]
-        return value
-
-    return sha(repr(canonical(tree)).encode())
-
-
 def check_layer(raw):
-    """Check independent implementations and upstream requests, including on restore."""
+    """Review every submitted or restored layer, including reusable RSI examples."""
     from graph_rsi.tools.graph.review import review_authored
     review_authored(raw)
-    if _fingerprint(raw) in _ARCHIVED_PASSES:
-        raise ValueError("自主模式禁止复用 RSI 仓库已有 Pass，请使用独立经验库或提交独立实现")
 
 
 def check_parent(raw):
@@ -157,11 +101,18 @@ def reads(history):
                 yield page
 
 
-def citations(history, observation, revision, *, required=True):
+def _citation_text(proposal, direct):
+    # Direct shell reads have no paged line receipts. Preserve file:line as prose.
+    if "report" in proposal:
+        return "" if direct else proposal["report"]
+    return proposal["observation"]  # Signed legacy turn.
+
+
+def citations(history, report, revision, *, required=True):
     """Legacy receipts required one match. New receipts authenticate every explicit reference."""
     checked = []
     references = {(path, int(line)) for path, line in re.findall(
-        r"([A-Za-z0-9_./-]+\.py):([0-9]+)", observation)} if not required else set()
+        r"([A-Za-z0-9_./-]+\.py):([0-9]+)", report)} if not required else set()
     for page in reads(history):
         name = PurePosixPath(page["path"]).name
         if page["revision"] != revision or not re.fullmatch("[0-9a-f]{64}", page["sha256"]):
@@ -169,7 +120,7 @@ def citations(history, observation, revision, *, required=True):
         names = {p["path"] for p in reads(history) if PurePosixPath(p["path"]).name == name}
         paths = [page["path"]] + ([name] if len(names) == 1 else [])
         matches = {int(v) for path in paths for v in re.findall(
-            r"(?<![A-Za-z0-9_./-])" + re.escape(path) + r":([0-9]{1,8})(?![0-9])", observation)}
+            r"(?<![A-Za-z0-9_./-])" + re.escape(path) + r":([0-9]{1,8})(?![0-9])", report)}
         for r in page["items"]:
             if r["line"] in matches and r["text"].strip() not in ("", "[redacted]"):
                 checked.append(dict(path=page["path"], line=r["line"], sha256=page["sha256"]))
@@ -179,17 +130,17 @@ def citations(history, observation, revision, *, required=True):
         path, line = min(references)
         raise ValueError(f"无法核实源码引用 {path}:{line}，请读取对应源码行或移除引用")
     if required and not checked:
-        raise ValueError("需要在 observation 中引用已实际 read 的非空源码行，格式为文件名.py:行号")
+        raise ValueError("需要在 report 中引用已实际 read 的非空源码行，格式为文件名.py:行号")
     return checked
 
 
 def outcomes(out, scope, parent, lessons):
-    """Recover measurements from same-parent history, without prescribing past solutions."""
+    """Bind inherited reports to closed, same-scope, same-parent measurements."""
     active = {r["trial_id"]: r for r in lessons}
     if not active:
         return []
     rows = []
-    for root in sorted(out.parent.glob("*/campaign.json"), key=lambda f: f.stat().st_mtime, reverse=True)[:120]:
+    for root in sorted(storage.siblings(out, "campaign.json"), key=lambda f: f.stat().st_mtime, reverse=True)[:120]:
         folder = root.parent
         if folder == out or folder.is_symlink() or root.is_symlink():
             continue
@@ -203,17 +154,26 @@ def outcomes(out, scope, parent, lessons):
                 continue
             for e in reversed(state["events"]):
                 ident = e["id"]
-                if (ident not in active or e.get("parent") != parent or e["stage"] != "preflight"
+                if (ident not in active or e.get("parent") != parent
                         or e["sha256"] != active[ident]["pass_sha256"]):
                     continue
-                from graph_rsi.memory.bank import _digest
+                from graph_rsi.memory.bank import _digest, report_for
                 if _digest(e) != active[ident]["evidence_sha256"]:
+                    continue
+                ref = active[ident].get("report_ref")
+                if e["stage"] != "preflight" and not (e["stage"] == "verify" and ref):
                     continue
                 k = e["metrics"]
                 row = dict(id=ident, gain=k.get("gain"), decision=e["decision"], reason=k.get("reason"))
-                doc = folder / f"candidate-evidence-{ident}.json"
+                candidate_id = ident
+                if ref:
+                    bound, report = report_for(state["events"], e, ref)
+                    if bound:
+                        candidate_id = bound["candidate_id"]
+                        row.update(report=report, candidate_id=candidate_id)
+                doc = folder / f"candidate-evidence-{candidate_id}.json"
                 if (doc.is_file() and not doc.is_symlink()
-                        and state.get("candidate_reads", {}).get(ident) == sha(doc.read_bytes())):
+                        and state.get("candidate_reads", {}).get(candidate_id) == sha(doc.read_bytes())):
                     data = load(doc)
                     changes = data.get("cross_rank", {}).get("delta", {})
                     row.update(overlap_pp=changes.get("overlap_pp"),
@@ -294,18 +254,18 @@ def _read_method(lines, method, end):
     return False
 
 
-def origin(author, history, revision):
+def origin(author, history, revision, *, direct=False):
     """Distinguish direct upstream invocations from independent graph changes."""
-    claims = citations(history, author["observation"], revision, required=False)
-    return _origin(author, history, claims)
+    claims = citations(history, _citation_text(author, direct), revision, required=False)
+    return _origin(author, history, claims, direct=direct)
 
 
-def _origin(author, history, claims):
+def _origin(author, history, claims, *, direct=False):
     from graph_rsi.tools.graph import hp_patch
     from graph_rsi.tools.graph.review import hp_request
 
     source = author["source"]
-    if bool(hp_patch.parse(source.encode())) != (author["kind"] == "hp_patch"):
+    if hp_patch.source_only(source.encode()) != (author["kind"] == "hp_patch"):
         raise ValueError("HyperParallel edits require kind=hp_patch and literal hp_edits")
     if author["kind"] in ("runtime", "hp_patch"):
         return dict(mode="authored")
@@ -314,11 +274,16 @@ def _origin(author, history, claims):
         return dict(mode="authored")
     if author["kind"] != "rewrite":
         raise ValueError("直接调用上游 Pass 需按 rewrite 审查")
+    if direct and "scope" in author and not history and not claims:
+        # Native-shell reads do not create broker citations. The signed turn binds
+        # the literal request and HP revision. upstream_guard checks the actual
+        # class, module, config and collective protocol on each training rank.
+        return dict(mode="hyperparallel", **native)
     path = native["module"].replace(".", "/") + ".py"
     lines = {r["line"]: r["text"] for page in reads(history) if page["path"] == path for r in page["items"]}
     starts = [i for i, s in lines.items() if re.match(r"^class " + native["name"] + r"\s*\(", s)]
     if len(starts) != 1 or not any(c["path"] == path for c in claims):
-        raise ValueError("须读到上游类的真实定义并在 observation 引用定义文件")
+        raise ValueError("须读到上游类的真实定义并在 report 引用定义文件")
     start, = starts
     end = min((i for i, s in lines.items() if i > start and s.startswith("class ")), default=max(lines)+1)
     methods = [i for i, s in lines.items() if start < i < end and re.match(r"^    def run\s*\(", s)]
@@ -343,10 +308,11 @@ def receipt(loop, role, turn, layer, chain, evidence, author, review_turn=None):
         paths.append(root / "reviewer" / f"{review_turn:04}.json")
     files = [{"path": f.relative_to(out).as_posix(), "sha256": sha(f.read_bytes())} for f in paths]
     history = evidence.get("research_history", [])
-    claims = citations(history, author["observation"], loop.revision, required=role != "optimizer")
+    direct = role == "optimizer" and bool(evidence.get("brief", {}).get("workspace"))
+    claims = citations(history, _citation_text(author, direct), loop.revision, required=role != "optimizer")
     obj = dict(role=role, parent=evidence["parent"], layer=layer, chain=chain, revision=loop.revision,
                anchor=author["scope"]["anchor"] if "scope" in author else evidence["plan"]["query"],
-               kind=author["kind"], files=files, origin=_origin(author, history, claims), citations=claims)
+               kind=author["kind"], files=files, origin=_origin(author, history, claims, direct=direct), citations=claims)
     if role == "optimizer":
         obj.update(scope=author["scope"] if "scope" in author else evidence["plan"], direction=author["direction"])
     path = out / ("authorship-" + chain + ".json")
@@ -354,7 +320,7 @@ def receipt(loop, role, turn, layer, chain, evidence, author, review_turn=None):
     return sha(path.read_bytes())
 
 
-def verify(tools, parent, chain, source, anchor, digest, *, direction=None):
+def verify(tools, parent, chain, source, anchor, digest, *, direction=None, report=None):
     if not re.fullmatch("[a-f0-9]{64}", chain):
         raise ValueError("Invalid chain")
     out = tools.out
@@ -380,11 +346,14 @@ def verify(tools, parent, chain, source, anchor, digest, *, direction=None):
     developer = turns[0]
     proposal, view = developer["result"], developer["view"]
     history = view.get("research_history", [])
-    claims = citations(history, proposal["observation"], revision, required=role != "optimizer")
+    direct = role == "optimizer" and bool(view.get("brief", {}).get("workspace"))
+    claims = citations(history, _citation_text(proposal, direct), revision, required=role != "optimizer")
+    if (report is not None or "report" in proposal) and report != proposal.get("report"):
+        raise ValueError("Optimization report does not match the frozen submission")
     if (proposal.get("action") != "propose" or proposal["source"] != source or proposal["kind"] != doc["kind"]
             or (direction is not None and proposal.get("direction") != direction)
             or view["parent"] != parent or claims != doc["citations"]
-            or _origin(proposal, history, claims) != doc["origin"]):
+            or _origin(proposal, history, claims, direct=direct) != doc["origin"]):
         raise ValueError("Candidate does not match the submitted model output")
     if role == "optimizer":
         from graph_rsi.tools.graph.review import runtime_targets

@@ -177,6 +177,8 @@ def loopback(lab):
             self.wfile.write(raw)
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as httpd:
+        # Join in-flight requests before the paired wire can serve the next role.
+        httpd.daemon_threads = False
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         thread.start()
         try:

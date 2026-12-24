@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from graph_rsi.backends.npu import transport as npu_transport
 from graph_rsi.experiment import profiling as prof_lead
-from graph_rsi.experiment import rounds, scheduler as cont
-from graph_rsi.experiment.records import exclusive, json_sha, load, read_source, save
+from graph_rsi.experiment import rounds, scheduler as cont, storage
+from graph_rsi.experiment.records import exclusive, json_sha, load, read_source, save, sha
 from graph_rsi.memory import bank
 from graph_rsi.tools.instrument import CONTEXT, STR, tool
 
@@ -53,7 +53,7 @@ def prepare(args, out):
         spec["autonomous"] = True
     if args.profile_run:
         spec["profile_archive"] = prof_lead.archive(args.profile_run, device, config["inherited"])
-    out.mkdir(parents=True)
+    out = storage.create(out, getattr(args, "workspace", None))
     if inherited:
         (out / "inherited.py").write_bytes(inherited)
     save(out / "mission.json", spec)
@@ -61,7 +61,7 @@ def prepare(args, out):
     return out, spec
 
 
-FIELDS = ("observation", "mechanism", "falsifier")
+FIELDS = ("report",)
 
 
 def _continuous_tools():
@@ -145,7 +145,7 @@ def _short(event):
     row = {key: event[key] for key in ("id", "stage", "decision", "sha256")}
     row.update({k: metrics[k] for k in ("step_ms", "total_ms", "tokens_per_s", "gain", "memory", "max_error", "reason",
                                         "hits", "layer_hits", "cumulative_gain", "performance_metric", "mismatch", "errors",
-                                        "pass_lines", "pass_diagnostic", "peak_allocated_mib", "peak_reserved_mib")
+                                        "pass_lines", "pass_diagnostic", "termination", "peak_allocated_mib", "peak_reserved_mib")
                 if k in metrics})
     if event["stage"] == "preflight" and metrics.get("audit"):
         warmup = _warmup_lines(metrics["audit"])
@@ -154,7 +154,8 @@ def _short(event):
     if "contemporary_parent" in metrics:
         control = metrics["contemporary_parent"]
         row["contemporary_parent"] = {k: control[k] for k in (
-            "available", "reason", "a1_ms", "a2_ms", "historical_ms", "gain", "drift", "uncertain", "interrupted")
+            "available", "reason", "busy_parent", "queued_before", "a1_ms", "a2_ms", "historical_ms",
+            "gain", "drift", "uncertain", "interrupted")
             if k in control}
         if "a1_ms" not in row["contemporary_parent"] and control.get("stages", {}).get("A1", {}).get("step_ms"):
             row["contemporary_parent"]["a1_ms"] = control["stages"]["A1"]["step_ms"]
@@ -175,10 +176,34 @@ def _short(event):
     return row
 
 
+def _history(events, devices):
+    """Annotate repeated FX structures in the brief, without editing or reusing measurements."""
+    rows = [_short(e) for e in events]
+    seen = {}
+    ranks = len(devices.split(",")) if isinstance(devices, str) and devices else 0
+    for event, row in zip(events, rows):
+        if (event["stage"] != "preflight" or event.get("restore") or row["decision"] == "failed"
+                or row.get("step_ms") is None or "parent" not in event):
+            continue
+        audits = event["metrics"].get("audit")
+        if not ranks or not isinstance(audits, list) or len(audits) != ranks:
+            continue
+        pair = tuple((a.get("before"), a.get("after")) for a in audits if isinstance(a, dict))
+        if len(pair) != ranks or not all(isinstance(v, str) and v for item in pair for v in item):
+            continue
+        key = event["parent"], pair
+        previous = seen.get(key)
+        if previous and previous["sha256"] != row["sha256"]:
+            row["same_fx_by_rank"] = dict(trial=previous["id"], ranks=ranks,
+                                          prior_ms=previous["step_ms"], diagnostic_only=True)
+        seen[key] = row
+    return rows
+
+
 class DeviceTools:
     def __init__(self, out, *, persistent_lead=False):
         self.persistent_lead = persistent_lead
-        self.out = out
+        self.out = out = storage.ledger(out)
         self.spec = load(out / "mission.json")
         self.device = self.spec["device"]
         self.scope = self.device["scope"]
@@ -208,7 +233,21 @@ class DeviceTools:
             state = load(self.path)
             if review is not None:
                 state.setdefault("code_reviews", {})[review["chain_sha256"]] = review
+                state.setdefault("review_followups", {}).setdefault(json_sha(review), {})
                 save(self.path, state)
+            rounds.export(self.out, state)
+
+    def record_review_note(self, review, role, path, text):
+        """Keep advice outside the experimental receipts, context hash and experience bank."""
+        with exclusive(self.out):
+            state = load(self.path)
+            chain = review["chain_sha256"]
+            if state.get("code_reviews", {}).get(chain) != review:
+                return
+            notes = state.setdefault("review_followups", {}).setdefault(json_sha(review), {})
+            key = path.relative_to(self.out).as_posix()
+            notes[key] = dict(role=role, text=text, record=key, sha256=sha(path.read_bytes()))
+            save(self.path, state)
             rounds.export(self.out, state)
 
     def _rpc(self, action, **data):
@@ -236,7 +275,7 @@ class DeviceTools:
         return self._accuracy_diagnostics[key]
 
     def _status(self, state):
-        history = [_short(e) for e in state["events"]]
+        history = _history(state["events"], self.device.get("devices"))
         for row, event in zip(history, state["events"]):
             if (row["stage"] == "preflight" and row["decision"] == "failed"
                     and row["failure"] == "numerical_mismatch"):
@@ -314,7 +353,7 @@ class DeviceTools:
                 state["pending"] = None
                 state["events"].append(event)
                 save(self.path, state)
-                if event["stage"] in ("preflight", "verify"):
+                if self.out.name == storage.PRIVATE or event["stage"] in ("preflight", "verify"):
                     rounds.export(self.out, state)
                 result = self._status(state)
                 if event["stage"] in ("profile", "profile-pass"):
@@ -360,7 +399,8 @@ class DeviceTools:
                     from graph_rsi.tools import research
                     hypothesis = event["hypothesis"]
                     research.verify(self, event["parent"], event["sha256"], cont.best_source(self.out, event)[-1],
-                                    hypothesis["overlap_anchor"], hypothesis["authorship"], direction=event["direction"])
+                                    hypothesis["overlap_anchor"], hypothesis["authorship"], direction=event["direction"],
+                                    report=hypothesis.get("report"))
 
     def _summary(self, state):
         if not state["closed"] or state["pending"]:

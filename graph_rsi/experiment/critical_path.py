@@ -5,7 +5,7 @@ import math
 from statistics import fmean
 from types import SimpleNamespace
 
-from graph_rsi.experiment import candidates, profiling
+from graph_rsi.experiment import candidates, profiling, storage
 from graph_rsi.experiment.records import load
 from graph_rsi.tools.profiler import cause
 
@@ -146,6 +146,7 @@ def _compare(doc, reports, captures=None):
 
 
 def _read(out, trial_id, detail):
+    out = storage.ledger(out)
     state = load(out / "campaign.json")
     tools = SimpleNamespace(out=out)
     trial = profiling._preflight(tools, state, trial_id)
@@ -189,3 +190,22 @@ def brief(out, trial_id):
 def read(out, trial_id):
     """Expand a past or current preflight and optionally reconcile local HCCL exports."""
     return _read(out, trial_id, True)
+
+
+def rank_context(out, trial_id):
+    """Preserve same-rank changes when the slowest rank switches between captures."""
+    try:
+        info = read(out, trial_id)
+        if not info.get("available") or info.get("trial_id") != trial_id:
+            return {}
+        table = info["paired_delta_ms"]
+        if not 0 < len(table["rows"]) <= 32:
+            return {}
+        return dict(trial_id=trial_id, parent=info["parent"], candidate=info["candidate"],
+                    diagnostic_only=True, paired_delta_ms=table,
+                    possible_cross_group_links=info["possible_cross_group_links"],
+                    basis="Candidate minus parent, same rank and sampled step. Null means unavailable. "
+                          "Earlier collectives on peers are clues, not proven dependencies. "
+                          "Wait and transit are not additive to stage. Compare with unprofiled timing separately.")
+    except (ValueError, OSError, KeyError, AttributeError, TypeError, ArithmeticError):
+        return {}

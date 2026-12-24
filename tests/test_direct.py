@@ -18,12 +18,75 @@ class DirectTest(TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
 
+    def test_review_response_stays_in_the_complete_report(self):
+        live = direct.Direct.__new__(direct.Direct)
+        live.loop = Mock(revision="rev")
+        live.loop.team.sessions = {"optimizer": dict(backend=Mock(), instructions="research", log={})}
+        live.loop.team.directory = live.workspace = self.root
+        live.layers, live.space = [], Mock()
+        view = dict(brief=dict(review=dict(comments="shape"), review_assessment="defer"))
+        for suffix in ("", "\n[检视处理] keep the guard"):
+            with patch.object(direct, "develop", return_value="faster" + suffix) as develop, \
+                    patch.object(direct, "freeze", return_value={}) as freeze:
+                result = live.exchange(view)
+                self.assertIn("defer", develop.call_args.args[3])
+                self.assertEqual(freeze.call_args.args[3], "faster" + suffix)
+                self.assertEqual(set(result), {"result"})
+
+    def test_direct_report_and_brief_are_not_duplicated(self):
+        live = direct.Direct.__new__(direct.Direct)
+        loop = live.loop = Controller.__new__(Controller)
+        loop.team, loop.log, loop.tools = SimpleNamespace(live=live), {}, Mock()
+        loop.team.sessions = {"optimizer": dict(backend=Mock(), instructions="research", log={})}
+        loop.team.directory = live.workspace = self.root
+        loop.revision, loop.review, loop.autonomous = "rev", None, True
+        loop.current_objective, loop.guidance = {"goal": "step time"}, "avoid materialization"
+        loop.limits, loop.turn = {}, 0
+        live.layers, live.space = [], Mock()
+        live.space.draft = self.root
+        (self.root / "pass.py").write_text("def rewrite(gm): return gm", encoding="utf8")
+        report = "x.py:123\n\n" + "完整报告\n" * 1600 + "[检视处理] 保留保护条件。"
+        brief = dict(advice=loop.guidance, objective=loop.current_objective, workspace="/hp")
+        def ask(role, index, view):
+            self.assertNotIn("objective", view)
+            self.assertNotIn("guidance", view)
+            data = live.exchange(view)
+            self.assertEqual(set(data), {"result"})
+            return data["result"]
+        loop.team.ask = ask
+        with patch.object(direct, "develop", return_value=report) as develop:
+            result = loop.ask("optimizer", task="submit_pass", brief=brief)
+        self.assertEqual(result["report"], report)
+        self.assertEqual(develop.call_args.args[3].count(loop.guidance), 1)
+        self.assertFalse({"observation", "mechanism", "falsifier", "review_response"} & result.keys())
+
     def test_review_context_is_optional_and_not_a_device_gate(self):
         live = direct.Direct.__new__(direct.Direct)
         live.workspace, live.loop, live.layers = self.root, SimpleNamespace(revision="a"*40), []
         self.assertIn("gm.recompile()", live.review_context("schedule", "")["codepass._run"])
         self.assertEqual(live.review_context("runtime", ""), {})
         self.assertEqual(live.review_context("hp_patch", "hp_edits = ("), {})
+
+    def test_joined_source_and_schedule_require_explicit_opt_in(self):
+        overlay = "hp_edits = (('hyper_parallel/components/ops/x.py', 'a', 'b'),)\n"
+        graph = "# launches: a b\ndef rewrite(gm):\n    for n in gm.graph.nodes: n.target = 'f'\n"
+        file = self.root / "pass.py"
+        with patch.object(direct.worktree, "snapshot", return_value=overlay) as snapshot:
+            file.write_bytes((graph + "'''\n# include-hp\n'''\n").encode())
+            self.assertFalse(direct.hp_patch.joint(direct.freeze(self.root, "rev", [], "FX")["source"].encode()))
+            snapshot.assert_not_called()
+            file.write_bytes(("# include-hp\r\n" + graph).encode())
+            author = direct.freeze(self.root, "rev", [], "joint")
+            snapshot.assert_called_once_with(self.root / "hyper-parallel", "rev", [], validate=True)
+            self.assertEqual(author["kind"], "schedule")
+            self.assertEqual(author["scope"]["member_names"], ["a", "b"])
+            self.assertTrue(direct.hp_patch.joint(author["source"].encode()))
+            snapshot.return_value = ""
+            with self.assertRaises(ValueError):
+                direct.freeze(self.root, "rev", [], "missing HP edits")
+            file.write_bytes(author["source"].encode())
+            with self.assertRaises(ValueError):
+                direct.freeze(self.root, "rev", [], "prebundled")
 
     def test_code_context_goes_to_reviewer_only(self):
         live = direct.Direct.__new__(direct.Direct)
@@ -48,12 +111,13 @@ class DirectTest(TestCase):
         commands = []
         def cli(cmd, **kw):
             commands.append(cmd)
-            self.assertEqual(kw["cwd"], self.root)
+            self.assertEqual(kw["cwd"], session)
             Path(cmd[cmd.index("--output-last-message")+1]).write_text("ok")
             for obj in (dict(type="thread.started", thread_id=tid), dict(type="turn.completed")):
                 kw["stdout"].write((json.dumps(obj)+"\n").encode())
             return SimpleNamespace(returncode=0)
-        backend = SimpleNamespace(executable="codex", model="gpt-6.2-sol")
+        from graph_rsi.agents.role_terminal import Terminal
+        backend = SimpleNamespace(executable="codex", model="gpt-6.2-sol", terminal=Terminal(lambda _: {}))
         usage = dict(input_tokens=0, output_tokens=0, responses=0)
         with patch.object(direct.subprocess, "run", cli):
             for _ in range(2):
@@ -61,8 +125,10 @@ class DirectTest(TestCase):
         self.assertNotIn("resume", commands[0])
         self.assertEqual(commands[1][-3:], ["resume", tid, "-"])
         for cmd in commands:
-            self.assertIn("workspace-write", cmd)
-            self.assertTrue({"shell_tool", "unified_exec", "--output-schema"}.isdisjoint(cmd))
+            self.assertIn("read-only", cmd)
+            self.assertIn("shell_tool", cmd)
+            self.assertIn("unified_exec", cmd)
+            self.assertTrue(any("mcp_servers.rsi_lab.url" in flag for flag in cmd))
         self.assertEqual(usage["responses"], 2)
         self.assertNotIn("swa_probe", instructions("optimizer"))
 
@@ -72,8 +138,9 @@ class DirectTest(TestCase):
             author = direct.freeze(self.root, "rev", [], "多层共用中间结果，减少重复计算。\n\nCPU 已验证。")
         self.assertEqual(author["source"], raw)
         self.assertEqual(author["scope"]["anchor"], "__whole_model__")
-        self.assertIn("重复计算", author["mechanism"])
-        freeze.assert_called_once_with(self.root / "hyper-parallel", "rev", [])
+        self.assertEqual(author["report"], "多层共用中间结果，减少重复计算。\n\nCPU 已验证。")
+        self.assertFalse({"mechanism", "observation", "falsifier"} & author.keys())
+        freeze.assert_called_once_with(self.root / "hyper-parallel", "rev", [], validate=True)
 
     def test_multi_file_label_uses_changed_lines_not_first_module_or_context(self):
         context = "unchanged\n" * 10
@@ -104,6 +171,11 @@ class DirectTest(TestCase):
         live.loop.operator_cache["t34"] = dict(available=True, diagnostic_only=True, rows=[])
         self.assertEqual(live.profile_paths(s)["last_candidate_profile"]["contrast"],
                          live.loop.operator_cache["t34"])
+        live.loop.rank_context = {"t34": dict(candidate="other")}
+        self.assertNotIn("rank_context", live.profile_paths(s)["last_candidate_profile"])
+        live.loop.rank_context["t34"] = dict(candidate="b", diagnostic_only=True)
+        self.assertEqual(live.profile_paths(s)["last_candidate_profile"]["rank_context"],
+                         live.loop.rank_context["t34"])
         s["history"].append(dict(stage="preflight", id="t35"))
         self.assertNotIn("last_candidate_profile", live.profile_paths(s))
 

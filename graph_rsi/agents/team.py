@@ -15,7 +15,7 @@ from graph_rsi.experiment.records import save, sha
 def _role_view(role, view):
     """Pass explicit handoffs only. Never forward optimizer traces or session histories."""
     if role == "reviewer":
-        keys = ("mode", "task", "source", "kind", "layer_sha256", "chain_sha256", "code_context")
+        keys = ("mode", "task", "source", "kind", "layer_sha256", "chain_sha256", "code_context", "report")
     elif role == "lead":
         keys = ("mode", "task", "objective", "parent", "progress", "recent", "diagnosis",
                 "feedback", "review", "proposal", "limits")
@@ -24,7 +24,7 @@ def _role_view(role, view):
     scoped = {key: view[key] for key in keys if key in view}
     proposal = scoped.pop("proposal", None)
     if isinstance(proposal, dict):
-        scoped["proposal"] = {key: proposal[key] for key in ("direction", "observation", "mechanism", "falsifier")
+        scoped["proposal"] = {key: proposal[key] for key in ("direction", "report")
                               if key in proposal}
     return scoped
 
@@ -71,6 +71,8 @@ class Team:
             save(folder / "session.json", session["log"])
 
     def ask(self, role, index, view):
+        if self.live is not None and hasattr(self.live, "space"):
+            self.live.space.refresh()
         session = self.sessions[role]
         view = _role_view(role, view)
         log = session["log"]

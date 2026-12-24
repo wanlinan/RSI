@@ -32,6 +32,7 @@ shape ndim dim size dtype layout stride device type storage_offset numel is_cont
 is_conj is_neg is_nested requires_grad fake_mode float to new_empty new_empty_strided
 _schema arguments returns alias_info is_mutable is_write default_value
 """.split())
+_LAYOUT = {"view", "reshape", "transpose", "permute", "movedim", "flatten", "unflatten", "squeeze", "unsqueeze"}
 _OTHER = {"operator": {"getitem", "add", "sub", "mul", "truediv", "floordiv", "neg"},
           "math": {"prod", "ceil", "floor", "sqrt", "isfinite", "isclose", "log2", "inf", "pi"}}
 # Out-of-place compute schemas in the pinned torch-npu environment.
@@ -45,7 +46,7 @@ def python_api():
     """Expose the static source checks without importing or running candidate code."""
     return dict(rewrite="rewrite(gm) 原地改图，连续调用两次结果须相同。使用 torch 时显式 import torch。"
                         "仅返回 None 或 gm，勿返回修改数。回放检查 gm.graph，gm.recompile() 仅在真机实际编译。",
-                members=sorted(_MEMBERS), builtins=sorted(_BUILTINS),
+                members=sorted(_MEMBERS), metadata_layout=sorted(_LAYOUT), builtins=sorted(_BUILTINS),
                 torch=sorted(_TORCH | {"ops", "fx", "_ops"}), allowed_from=dict(_FROM),
                 modules={name: sorted(items) for name, items in _OTHER.items()},
                 fx=["Node", "GraphModule", "map_arg"], private_aten=sorted(_PRIVATE_ATEN),
@@ -57,6 +58,18 @@ def python_api():
 
 def _fail(node, message):
     raise ValueError(f"第 {getattr(node, 'lineno', 1)} 行，{message}")
+
+
+def _metadata_layout(node):
+    """Allow out-of-place layout propagation on an FX value, not arbitrary receivers."""
+    if node.attr not in _LAYOUT or not isinstance(node.ctx, ast.Load):
+        return False
+    value = node.value
+    while isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr in _LAYOUT:
+        value = value.func.value
+    return (isinstance(value, ast.Subscript) and isinstance(value.value, ast.Attribute)
+            and value.value.attr == "meta" and isinstance(value.slice, ast.Constant)
+            and value.slice.value == "val")
 
 
 def _attribute(node, aliases):
@@ -81,7 +94,7 @@ def _attribute(node, aliases):
               or parts in (["fx", "Node"], ["fx", "GraphModule"], ["fx", "map_arg"],
                            ["_ops", "OpOverload"], ["_ops", "OpOverloadPacket"]))
     else:
-        ok = node.attr in _MEMBERS
+        ok = node.attr in _MEMBERS or _metadata_layout(node)
     if not ok:
         _fail(node, f"不支持的属性 {node.attr}，请使用 python_api 中的接口")
 
@@ -229,7 +242,7 @@ def review(raw: bytes) -> None:
 
     # Source edits are literal data. The rank worker checks the exact changed
     # functions against the pinned training checkout before importing them.
-    if hp_patch.parse(raw):
+    if hp_patch.source_only(raw):
         return
 
     # A native communication layer must be a single literal, audited request.
@@ -284,6 +297,8 @@ def review(raw: bytes) -> None:
             name = n.name if isinstance(n, ast.FunctionDef) else n.arg if isinstance(n, ast.arg) else n.id
             if (name.startswith("__") or name in _RESERVED or (name in aliases and bindings[name] is not n)
                     or (name == entry and n is not functions[0])):
+                if name in aliases:
+                    _fail(n, f"不能重复绑定 torch.ops.aten 的别名 {name}，可在辅助函数中直接用 torch.ops.aten")
                 _fail(n, f"不允许覆盖保留名称 {name}")
             names.add(name)
         if isinstance(n, ast.FunctionDef):
@@ -431,7 +446,7 @@ def review_authored(raw: bytes) -> None:
     if isinstance(raw, bytes) and raw.startswith(_MARKER.encode()):
         raise ValueError("自主候选只接受一层独立源码")
     review(raw)
-    if hp_patch.parse(raw):
+    if hp_patch.source_only(raw):
         return
     tree = ast.parse(raw.decode("utf-8-sig"))
     if _runtime(tree) or hp_request(tree) is not None:

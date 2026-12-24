@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from graph_rsi.experiment import scheduler as cont
+from graph_rsi.experiment import scheduler as cont, storage
 from graph_rsi.experiment.records import load, read_source, save, sha
 from graph_rsi.tools.graph.review import pack, unpack
 from graph_rsi.tools.instrument import CONTEXT, STR, tool
@@ -21,8 +21,8 @@ VIEWS = dict(target_overlap="Per-family FSDP exposure, sites, wait and transfer 
              allocation_pressure="FX live ranges and measured PTA allocations if available. Different units and coverage",
              memory_lifetime="FX alias, storage release and logical byte estimates")
 READ = {"inspect_" + key: key for key in VIEWS}
-NOTES = ("findings", "opportunities", "risks", "falsifier")
-PLAN = ("direction", "source", "observation", "mechanism", "falsifier")
+NOTES = ("findings", "opportunities", "risks")
+PLAN = ("direction", "source", "report")
 
 
 def catalog():
@@ -42,7 +42,7 @@ def catalog():
         tool("run_profile_analysis", "Read-only JSON query on visible rows. path, where, sort, select, limit "
              "or group_by, agg, field. No Python.", dict(script=STR), ["script"]),
         tool("compare_profiles", "Current minus preceding capture on matching steps. Not a speed verdict.", {}),
-        tool("diagnose", "Record quantified diagnosis, ranked opportunities, risks and falsifier before editing.",
+        tool("diagnose", "Record quantified diagnosis, ranked opportunities, and risks before editing.",
              dict(**CONTEXT, **{k: STR for k in NOTES}), ["context_id", *NOTES]),
         tool("draft", "Propose a new schedule layer before allocation. Replays dependencies only, no NPU.",
              dict(**CONTEXT, **{k: STR for k in PLAN}), ["context_id", *PLAN]),
@@ -53,7 +53,7 @@ def catalog():
 
 
 def archive(path, device, digest):
-    path = Path(path).resolve(strict=True)
+    path = storage.ledger(Path(path).resolve(strict=True))
     spec, history = load(path / "mission.json"), load(path / "campaign.json")
     old = spec["device"]
     event = cont.profile(history["events"], digest)
@@ -271,7 +271,8 @@ def _windows(tools, state, entry, report, query):
 
 
 def _validate(args, keys):
-    if not all(isinstance(args[k], str) and 0 < len(args[k].strip()) <= 2400 for k in keys):
+    if not all(isinstance(args[k], str) and args[k].strip() and "\0" not in args[k]
+               and (k == "report" or len(args[k].strip()) <= 2400) for k in keys):
         raise ValueError("Write a short, nonempty explanation for each field")
 
 

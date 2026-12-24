@@ -6,6 +6,7 @@ import re
 from statistics import fmean
 
 from graph_rsi.agents import lead_prof
+from graph_rsi.experiment import storage
 from graph_rsi.experiment.records import load
 from graph_rsi.tools.profiler import time as prof_time
 
@@ -112,9 +113,22 @@ def _contrast(key, dtypes, sides, steps):
     return dict(op=key[0], shape=key[1], parent_dtype=dtypes[0], candidate_dtype=dtypes[1], steps=results)
 
 
+def _count_change(key, dtype, sides):
+    """A repeated signature can shrink without disappearing. Compare totals, not individual calls."""
+    samples = [[v for step in side for v in step] for side in sides]
+    counts = [{v[0] for v in sample} for sample in samples]
+    if counts[0] == counts[1] or any(len(c) != 1 for c in counts):
+        return
+    before, after = [round(fmean(us for _, us in sample) / 1000, 6) for sample in samples]
+    return dict(op=key[0], shape=key[1], dtype=dtype,
+                parent_calls=samples[0][0][0], candidate_calls=samples[1][0][0],
+                parent_ms=before, candidate_ms=after, delta_ms=round(after - before, 6))
+
+
 def compare(out, trial_id):
     """Optional diagnosis only. Never impute missing rank data or affect acceptance."""
     try:
+        out = storage.ledger(out)
         captures = lead_prof._captures(out, trial_id)
         (parent, a), (candidate, b) = captures["parent"], captures["candidate"]
         paths, steps = _paths(out, (a, b))
@@ -123,6 +137,7 @@ def compare(out, trial_id):
             return dict(available=False, reason="missing_or_invalid_profile_pair")
         a, b = _signatures(tables[:8]), _signatures(tables[8:])
         matches, changes = [], {"parent_only": [], "candidate_only": []}
+        counts = []
         for key in a.keys() | b.keys():
             left, right = a.get(key, {}), b.get(key, {})
             if left is None or right is None:
@@ -139,9 +154,20 @@ def compare(out, trial_id):
                 if row:
                     change = max(max(abs(r["delta_mean_ms"]), abs(r["delta_max_ms"])) for r in row["steps"])
                     matches.append((pair[0] == pair[1], left.keys() == right.keys(), -change, key, pair, row))
+                elif pair[0] == pair[1]:
+                    changed = _count_change(key, pair[0], (left[pair[0]], right[pair[1]]))
+                    if changed:
+                        counts.append(changed)
         for name, rows in changes.items():
             rows.sort(key=lambda r: (-max(s["mean_ms"] for s in r["steps"]), r["op"], r["shape"], r["dtype"]))
             changes[name] = rows[:3]
+        if counts:
+            counts.sort(key=lambda r: (-abs(r["delta_ms"]), r["op"], r["shape"], r["dtype"]))
+            changes["count_changes"] = dict(
+                steps=steps, signatures=len(counts), largest=counts[:4],
+                delta_ms=round(sum(r["delta_ms"] for r in counts), 6),
+                basis="Stable counts per rank per step, same op, shape and dtype. Mean summed kernel ms per "
+                      "rank-step, candidate minus parent, across all such changes. Not time saved on the critical path.")
         if not matches and not any(changes.values()):
             return dict(available=False, reason="no_matched_signatures")
         return dict(available=True, diagnostic_only=True, parent_profile=parent, candidate_profile=candidate,

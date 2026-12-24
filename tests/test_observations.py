@@ -19,7 +19,7 @@ class ObservationTests(TestCase):
     def test_no_model_attribution_or_submission(self):
         note = self.summary("diagnose", parent="", min_gain=.003)
         self.assertIn("自动归档当前原图", note["findings"])
-        self.assertIn("0.300%", note["falsifier"])
+        self.assertIn("0.300%", note["risks"])
         for task in ("submit_pass", "review", "steer", "propose"):
             with self.assertRaises(ValueError):
                 summarize(dict(task=task))
@@ -64,11 +64,11 @@ class ObservationTests(TestCase):
         self.assertIn("诊断步时 1618.298 毫秒，不计收益", note["claim"])
         self.assertNotIn("/private", str(note))
 
-    def test_verification_carries_both_windows_and_marks_hypothesis(self):
+    def test_verification_carries_both_windows_without_copying_report(self):
         event = dict(id="t17", stage="verify", decision="rejected",
                      windows=[dict(gain=.004), dict(gain=-.002)])
         note = self.summary("reflect", receipt=event, hypothesis=dict(mechanism="减少冗余取行"))
         self.assertIn("复验落选", note["claim"])
         self.assertIn("+0.400%、-0.200%", note["claim"])
-        self.assertIn("假设", note["mechanism"])
-        self.assertIn("减少冗余取行", note["mechanism"])
+        self.assertNotIn("mechanism", note)
+        self.assertNotIn("减少冗余取行", str(note))

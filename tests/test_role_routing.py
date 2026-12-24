@@ -32,6 +32,15 @@ class RoleRoutingTests(unittest.TestCase):
                 self.assertTrue(rpc("tools/call", name=submit["name"], arguments={key: "x" * 4097})["isError"])
                 self.assertFalse(rpc("tools/call", name=submit["name"], arguments={key: "line 1\nline 2"})["isError"])
 
+    def test_lead_assessment_is_only_advice(self):
+        view = dict(mode="npu", task="steer", review=dict(comments="risk"))
+        with client.channel("lead", view) as rpc:
+            read, submit = rpc("tools/list")["tools"]
+            self.assertFalse(rpc("tools/call", name=read["name"], arguments={})["isError"])
+            advice = dict(guidance="continue", review_assessment="not applicable\ncheck shape")
+            self.assertTrue(rpc("tools/call", name=submit["name"], arguments=dict(advice, veto=True))["isError"])
+            self.assertFalse(rpc("tools/call", name=submit["name"], arguments=advice)["isError"])
+
     def test_optimizer_contracts(self):
         view = dict(mode="npu", task="plan")
         answer = dict(developer="optimizer", reason="test", query="relu")
@@ -40,7 +49,7 @@ class RoleRoutingTests(unittest.TestCase):
             server.check_optimizer(view, dict(answer, developer="lead"))
         self.assertEqual(server.catalog("optimizer", dict(mode="accuracy"))[0]["name"], "read_optimizer")
         proposal = dict(action="propose", kind="runtime", source="targets = ('relu',)\ndef kernel(x): return x",
-                        observation="test", direction="runtime_test", mechanism="test", falsifier="test")
+                        report="段落\n" * 3000, direction="runtime_test")
         view = dict(mode="npu", task="propose", kinds=["schedule", "rewrite", "runtime"])
         self.assertEqual(server.check_optimizer(view, proposal), proposal)
         with self.assertRaises(ValueError):

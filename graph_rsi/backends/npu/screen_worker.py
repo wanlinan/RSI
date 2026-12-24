@@ -140,6 +140,16 @@ def _measure(parent, candidate, metrics, affinity):
     return "inconclusive" if affinity else "screened_out"
 
 
+def _screen_config(cfg):
+    """Keep layer 2, the first compressed attention layer, for the short probe."""
+    model = cfg["model"]["config"]
+    model["num_hidden_layers"] = 3
+    model["v41_compress_ratios"] = model["v41_compress_ratios"][:3]
+    for key in ("v41_kv_source_layer_ids", "v41_index_source_layer_ids", "v41_engram_layer_ids"):
+        model[key] = [index for index in model[key] if index < 3]
+    cfg["training"]["max_steps"] = CONTRACT["steps"]
+
+
 def _screen(root, recipe, request, metrics):
     import yaml
     deadline = request["deadline"]
@@ -153,14 +163,11 @@ def _screen(root, recipe, request, metrics):
     original = (recipe / "config.yaml").read_bytes()
     cfg = yaml.safe_load(original)
     experiment.recipe(cfg)
-    # Layers 0 and 1 have no compressed attention. Layer 2 is the first
-    # consumer of the lookup rewrite in the inherited DSV4.1 chain.
-    cfg["model"]["num_hidden_layers"] = 3
-    cfg["training"]["max_steps"] = CONTRACT["steps"]
+    _screen_config(cfg)
     config = yaml.safe_dump(cfg, sort_keys=False).encode()
     env = experiment.environment(Path(os.environ["HP_ROOT"]).resolve(strict=True))
     metrics.update(config_sha256=sha(config), parent_sha256=sha(prior[0]),
-                   sha256=sha(proposal[0]), layers=cfg["model"]["num_hidden_layers"],
+                   sha256=sha(proposal[0]), layers=cfg["model"]["config"]["num_hidden_layers"],
                    steps=CONTRACT["steps"], warmup=CONTRACT["warmup"])
     key = json_sha([sha(original), metrics["config_sha256"], metrics["parent_sha256"],
                    env["ASCEND_RT_VISIBLE_DEVICES"], experiment.REVISION, SPEC])

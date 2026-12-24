@@ -41,6 +41,10 @@ def contrast(a1, b, a2, history, threshold):
                 uncertain=spread >= threshold or min(a1, a2) <= b <= max(a1, a2))
 
 
+class _BusyParent(ValueError):
+    """The last device check failed before this control could start."""
+
+
 def _parent(root, recipe, request, directory):
     from graph_rsi.backends.npu import experiment, job, verify
     from graph_rsi.experiment.judge import evaluate
@@ -64,6 +68,8 @@ def _parent(root, recipe, request, directory):
         experiment.check_pass(prior, digest)
     outcome = job.run(directory, recipe, control)
     save(directory / "result.json", outcome)
+    if outcome["decision"] == "blocked" and outcome["metrics"].get("reason") == "devices_busy":
+        raise _BusyParent("Parent devices busy")
     if outcome["decision"] not in verdicts or not outcome["metrics"].get("step_ms"):
         raise ValueError("Parent measurement unavailable")
     rows = experiment.records(directory / relative, config)
@@ -137,6 +143,8 @@ def run_window(ticket, root, recipe, request, verify_binding, launch, control=_p
         except (Exception, SystemExit) as exc:
             traceback.print_exc()
             note.update(reason=label + "_unavailable", error=type(exc).__name__)
+            if isinstance(exc, _BusyParent):
+                note["busy_parent"] = label
             return None
         finally:
             note["stages"][label]["end"] = time.time()

@@ -148,7 +148,7 @@ def reflect(tools, state, args, current):
     event = next(e for e in state["events"] if e["id"] == notes[0]["trial_id"])
     if load(tools.out / (event["id"] + ".json")) != event:
         raise ValueError("Changed experiment receipt")
-    entry, = bank.commit(tools.memory, tools.scope, [event], notes)
+    entry, = bank.commit(tools.memory, tools.scope, state["events"], notes)
     state.setdefault("reflected", {})[event["id"]] = entry["id"]
     save(tools.path, state)
     return tools._status(state)
@@ -180,8 +180,8 @@ def proposal(out, state, args, current, key):
         stage, direction = "preflight", args["direction"]
         if args.get("mode") != "new" or not re.fullmatch("[a-z][a-z0-9_]{1,47}", direction):
             raise ValueError("Submit one new layer and a stable lower-case direction")
-        if not all(isinstance(args[k], str) and 0 < len(args[k].strip()) <= 1200 for k in FIELDS):
-            raise ValueError("Explain observation, mechanism and falsifier")
+        if not all(isinstance(args[k], str) and args[k].strip() and "\0" not in args[k] for k in FIELDS):
+            raise ValueError("Expected a nonempty optimization report")
         hypothesis = {k: args[k] for k in FIELDS}
         if "operator_anchor" in args:
             import ast
@@ -236,7 +236,8 @@ def proposal(out, state, args, current, key):
             from graph_rsi.tools import research
             research.check_parent(raw)
             doc = research.verify(DeviceTools(out), parent_sha, digest, args["source"],
-                                  hypothesis.get("overlap_anchor"), args.get("authorship"), direction=direction)
+                                  hypothesis.get("overlap_anchor"), args.get("authorship"), direction=direction,
+                                  report=hypothesis["report"])
             if hypothesis.get("overlap_anchor") == "__whole_model__" and doc["kind"] not in ("hp_patch", "rewrite"):
                 raise ValueError("Schedules and runtime kernels must identify their affected nodes")
             hypothesis.update(authorship=args["authorship"], citations=doc["citations"], origin=doc["origin"])

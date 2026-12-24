@@ -25,6 +25,24 @@ def _sample(value, key=""):
     return value
 
 
+def _lead_recent(events):
+    """Label inherited work separately from the latest layer in the Lead's brief."""
+    recent = []
+    for event in events[-8:]:
+        # The latest report is handed off in proposal, never repeat it in receipts.
+        row = _sample({k: v for k, v in event.items() if k != "hypothesis"})
+        if "hits" in row:
+            row["chain_hits_by_rank"] = row.pop("hits")
+        layers = event.get("layer_hits")
+        if (event.get("stage") == "preflight" and isinstance(layers, list) and layers
+                and all(isinstance(rank, list) and rank for rank in layers)):
+            # Read from the complete chain, not the first eight entries in _sample.
+            row["added_layer_hits_by_rank"] = [rank[-1] for rank in layers]
+            del row["layer_hits"]
+        recent.append(row)
+    return recent
+
+
 class Controller:
     def __init__(self, team, tools, log, defaults):
         self.team, self.call, self.log = team, tools.call, log
@@ -39,7 +57,7 @@ class Controller:
         self.revision = self.spec["device"]["identity"]["hp"] if self.autonomous else None
         self.directory = []
         self.last_proposal = None
-        self.guidance = self.guidance_key = self.review = None
+        self.guidance = self.guidance_key = self.review = self.review_assessment = None
         self.current_objective = None
         self.seen = set()
         self.measured_goal = False
@@ -48,6 +66,7 @@ class Controller:
         self.strategy_runs = []
         self.sample_cache = {}
         self.operator_cache = {}
+        self.rank_context = {}
         self.prior_rejections = []
         self.pause_request = None
         if hasattr(tools, "out"):
@@ -68,7 +87,7 @@ class Controller:
             self.current_objective = self.objective(status)
             action = status["next_action"]
             ctx = dict(context_id=status["context_id"])
-            if self.review is None and action in ("diagnose_candidate", "reflect", "trial", "diagnose"):
+            if self.review is None and action in ("diagnose_candidate", "reflect", "trial", "diagnose", "finish"):
                 last = next((r for r in reversed(status["history"]) if r["stage"] == "preflight"
                              and not r.get("restore")), None)
                 if last and self.out:
@@ -88,9 +107,16 @@ class Controller:
             elif action == "confirm":
                 self.call(action, dict(**ctx, trial_id=status["confirm_id"]))
             elif action == "finish":
+                # A direct campaign can end right after verification, without another proposal.
+                if ((self.review or {}).get("comments") and not self.review_assessment
+                        and status.get("seconds_left", 0) >= 60 and "analysis_parent" in status):
+                    try:
+                        self.steer(status)
+                    except (RuntimeError, OSError, ValueError, KeyError) as exc:
+                        self.log["final_advice_error"] = type(exc).__name__
                 # An expired job can leave one unreflected receipt. No post-deadline API calls.
                 notes = [dict(trial_id=e["id"], trigger="任务收尾时仍有待归档结果",
-                              mechanism="未进行模型归因", claim=f'实验 {e["id"]} 的实测结论为 {e["decision"]}',
+                              claim=f'实验 {e["id"]} 的实测结论为 {e["decision"]}',
                               limits="仅记录本次回执，需结合原始指标复查")
                          for e in status["history"] if e["id"] in status["lesson_ids_due"]]
                 return self.call("finish", dict(**ctx, lessons=notes, reason=status["stop_reason"]))
@@ -116,7 +142,7 @@ class Controller:
                         raise
 
     def ask(self, role, **evidence):
-        if role == "optimizer":
+        if role == "optimizer" and "brief" not in evidence:
             evidence["objective"] = self.current_objective
             if evidence.get("task") in ("candidate", "reflect") and evidence.get("trial_id"):
                 costs = self.operator_costs(evidence["trial_id"])
@@ -126,14 +152,24 @@ class Controller:
             evidence.setdefault("parallelism", DSV41_PARALLELISM)
             if self.guidance:
                 evidence["guidance"] = self.guidance
+            if self.review_assessment:
+                evidence["review_assessment"] = self.review_assessment
             if self.review and not getattr(self.team, "live", None):
                 evidence["code_review"] = self.review
-        attempts = 1 if role == "reviewer" else (3 if self.autonomous else 2)
+        advisory = role == "reviewer" or (role == "lead" and (self.review or {}).get("comments"))
+        attempts = 1 if advisory else (3 if self.autonomous else 2)
         for attempt in range(attempts):
             self.turn += 1
             try:
-                return self.team.ask(role, self.turn, dict(mode="npu", limits=self.limits,
-                                                           autonomous=self.autonomous, **evidence))
+                view = dict(mode="npu", limits=self.limits, autonomous=self.autonomous, **evidence)
+                result = self.team.ask(role, self.turn, view)
+                if (role == "optimizer" and evidence.get("task") in ("submit_pass", "propose")
+                        and (self.review or {}).get("comments")):
+                    response = result.get("review_response")
+                    if not response:
+                        response = result.get("report", "").partition("[检视处理]")[2].strip()
+                    self._review_note(role, response or None)
+                return result
             except RuntimeError as exc:
                 if role == "optimizer" and getattr(self.team, "live", None):
                     raise
@@ -147,8 +183,18 @@ class Controller:
                 if evidence.get("task") == "research":
                     evidence["format_correction"] = "仅提交 action=query 与 requests 数组序列化后的单行 JSON 字符串。"
                 else:
-                    evidence["format_correction"] = ("上次输出未满足结构限制。请重新提交简短单行字段，每项不超过350字。"
-                                                     "只有源码可以多行。stop 时除 action 和 observation 外填写空字符串。")
+                    evidence["format_correction"] = "按当前接口提交。report 可多行，stop 时除 action 和 report 外填写空字符串。"
+
+    def _review_note(self, role, text):
+        """The controller binds a public response to the reviewed chain, never to the next row."""
+        if not self.out or not hasattr(self.tools, "record_review_note"):
+            return
+        path = self.team.directory / role / f"{self.turn:04}.json"
+        try:
+            self.tools.record_review_note(self.review, role, path, text)
+        except (OSError, ValueError, RuntimeError) as exc:
+            # A missing annotation must not cause a model retry or prevent device validation.
+            self.log.setdefault("review_note_errors", []).append(dict(turn=self.turn, error=type(exc).__name__))
 
     def operator_costs(self, trial_id):
         """Use only the paired exports for this trial. Missing data never gates a run."""
@@ -192,8 +238,10 @@ class Controller:
                     **goal, min_gain=status["min_gain"],
                     memory=(f"逐卡已分配与预留显存峰值相对原图和父版的增幅均不得超过 {self.limits['memory_slack']:.0%}，"
                             "绝对增量仅作诊断。历史实验按各自验收规则解读。"),
-                    timing="初筛相对历史父版。同期差异看 contemporary_parent 与双组 ABBA，漂移大时避免归因。",
-                    promotion="训练数值与显存合规，双组 ABBA 收益均过门槛与对照波动，累计收益为正")
+                    timing="初筛相对历史父版。一次性编译耗时不计入稳态。同期差异看 contemporary_parent 与双组 ABBA，"
+                           "漂移大或进程中断时避免归因。",
+                    promotion="训练数值与显存合规，累计收益为正。两组 ABBA 共用同一门槛，取 min_gain、"
+                              "第一组父版波动、第二组父版波动三者的最大值，两组稳态收益都须严格超过它。")
 
     def steer(self, status):
         """Re-anchor each iteration in measured outcomes, with no approval or code handoff."""
@@ -203,7 +251,7 @@ class Controller:
         objective = self.objective(status)
         reference = objective.get("preflight_reference", {})
         key = (status["analysis_parent"], reference.get("parent_id"), len(recent), failures,
-               len(self.log.get("screens", [])))
+               len(self.log.get("screens", [])), (self.review or {}).get("chain_sha256"))
         if key == self.guidance_key:
             return
         progress = {k: status.get(k) for k in ("measured", "measured_left", "attempts_left", "promotions",
@@ -214,11 +262,11 @@ class Controller:
                                              if r["stage"] == "baseline"), None)
         progress["parent_step_ms"] = reference.get("parent_step_ms")
         last = self.last_proposal
-        proposal = {k: last["proposal"][k] for k in ("direction", "observation", "mechanism", "falsifier")} if last else {}
+        proposal = {k: last["proposal"][k] for k in ("direction", "report")} if last else {}
         feedback = dict(validation=self.refusals[-2:], screens=self.log.get("screens", [])[-1:])
         if getattr(getattr(self.team, "live", None), "workspace", None):
-            from graph_rsi.agents.portfolio import effects
-            feedback["same_parent_ms"] = effects(status)
+            from graph_rsi.agents.portfolio import effects, proposal_index
+            feedback["same_parent_ms"] = effects(status, proposal_index(self.out))
         if self.pause_request:
             feedback["pause_request"] = self.pause_request
             feedback["question"] = ("是否有新证据或未探索的可行方向？若没有，说明阻碍，允许暂停。"
@@ -234,10 +282,27 @@ class Controller:
                     costs = self.operator_costs(note["trial_id"])
                     if costs.get("available"):
                         feedback["profile_only"]["operator_deltas"] = costs
-        result = self.ask("lead", task="steer", objective=objective, parent=status["analysis_parent"],
-                          progress=progress, recent=_sample(recent[-8:]), diagnosis=status.get("diagnosis"),
-                          proposal=proposal, feedback=feedback, review=self.review)
+                    if (getattr(getattr(self.team, "live", None), "workspace", None)
+                            and self.spec["device"].get("executor") == "local"):
+                        key_id = note["trial_id"]
+                        if key_id not in self.rank_context:
+                            self.rank_context[key_id] = critical_path.rank_context(self.out, key_id)
+                        if self.rank_context[key_id]:
+                            feedback["profile_only"]["rank_context"] = self.rank_context[key_id]
+        reviewed = (self.review or {}).get("comments")
+        try:
+            result = self.ask("lead", task="steer", objective=objective, parent=status["analysis_parent"],
+                              progress=progress, recent=_lead_recent(recent), diagnosis=status.get("diagnosis"),
+                              proposal=proposal, feedback=feedback, review=self.review)
+        except (RuntimeError, ValueError, OSError) as exc:
+            if not reviewed or isinstance(exc, TimeoutError):
+                raise
+            self.log.setdefault("advice_errors", []).append(dict(turn=self.turn, error=type(exc).__name__))
+            result = {"guidance": None}
         self.guidance = result["guidance"]
+        self.review_assessment = result.get("review_assessment") if reviewed else None
+        if self.review_assessment:
+            self._review_note("lead", self.review_assessment)
         self.guidance_key = key
 
     def revision_context(self, status):
@@ -268,12 +333,14 @@ class Controller:
             context = getattr(getattr(self.team, "live", None), "review_context", None)
             snippets = context(author["kind"], author["source"]) if context else {}
             response = self.ask("reviewer", task="review", source=author["source"], kind=author["kind"],
-                                **review, **({"code_context": snippets} if snippets else {}))
+                                **review, **({"report": author["report"]} if "report" in author else {}),
+                                **({"code_context": snippets} if snippets else {}))
             review["comments"] = response["comments"]
         except (RuntimeError, OSError, ValueError, KeyError) as exc:
             # A model/transport failure must not lose a pending device ticket or become a veto.
             review["unavailable"] = type(exc).__name__
         self.review = review
+        self.review_assessment = None
         self.log.setdefault("code_reviews", []).append(review)
         self.tools.index_rounds(review)
         if getattr(self.team, "live", None):
@@ -590,7 +657,7 @@ class Controller:
         author_turn = self.turn
         if author["action"] == "stop":
             if status.get("measured_left"):
-                return self.reject(dict(unsupported_query=query, evidence=author["observation"][:420]))
+                return self.reject(dict(unsupported_query=query, report=author["report"]))
             return "developer_stop"
         if not author["kind"]:
             return self.reject("需要选择与实现一致的优化类型")
@@ -607,7 +674,7 @@ class Controller:
         self.seen.add(key)
         try:
             from graph_rsi.tools.graph import hp_patch
-            if bool(hp_patch.parse(source.encode())) != (author["kind"] == "hp_patch"):
+            if hp_patch.source_only(source.encode()) != (author["kind"] == "hp_patch"):
                 raise ValueError("HyperParallel 源码修改须按 hp_patch 提交 hp_edits")
             targets = runtime_targets(source.encode())
             if bool(targets) != (author["kind"] == "runtime") or (targets and query not in targets):
@@ -618,7 +685,8 @@ class Controller:
                 raise ValueError("单算子路径不接受通信调度，请选择整组通信目标")
             if self.autonomous:
                 research.check_layer(source.encode())
-                research.origin(author, evidence["research_history"], self.revision)
+                research.origin(author, evidence["research_history"], self.revision,
+                                direct=bool(evidence.get("brief", {}).get("workspace")))
             if author["kind"] in ("schedule", "rewrite"):
                 check_rewrite_contract(source.encode(), schedule=author["kind"] == "schedule")
             chain = sha(pack([*layers, source]))
@@ -668,7 +736,7 @@ class Controller:
                 replay = self.call("replay_schedule", replay_args)["replay"]
                 if replay.get("valid") is not True or replay.get("available") is not True:
                     failure = dict(reason=replay.get("reason"), query=query, direction=author["direction"],
-                                   mechanism=author["mechanism"], examples=replay.get("examples", [])[:2])
+                                   examples=replay.get("examples", [])[:2])
                     if "diagnostic" in replay:
                         failure["diagnostic"] = replay["diagnostic"]
                     return self.reject(failure, digest)

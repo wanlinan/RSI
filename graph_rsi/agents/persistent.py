@@ -91,7 +91,7 @@ def catalog(local, autonomous):
     if local or autonomous:
         # Access to training sources is independent of proposal provenance policy.
         policy = ("Optional. For a native upstream Pass, read the class and run method, cite file.py:line "
-                  "in observation and use rewrite. Only the last three source batches count for citations."
+                  "in report and use rewrite. Only the last three source batches count for citations."
                   if autonomous else "Optional source research.")
         items.append(lead_mcp.source_tool(policy))
     if local:
@@ -320,7 +320,7 @@ class Research:
             # crowd the whole conversation. The optimizer chooses which fields to read.
             remaining = 14000
             result.update(evidence={}, paged_fields={})
-            focus = {"objective", "guidance", "feedback", "code_review", "recent_outcomes",
+            focus = {"objective", "guidance", "feedback", "code_review", "review_assessment", "recent_outcomes",
                      "critical_path", "contemporary_parent", "operator_deltas"}
             sizes = {key: len(encode(data)) for key, data in view.items()}
             for key in sorted(view, key=lambda k: (k not in focus, sizes[k])):

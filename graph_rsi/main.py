@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from graph_rsi.controller import Controller
-from graph_rsi.experiment import profiling, session
+from graph_rsi.experiment import profiling, session, storage
 from graph_rsi.experiment.judge import DEFAULT
 from graph_rsi.experiment.records import exclusive, load, save
 from graph_rsi.experiment.scheduler import DEFAULT_MIN_GAIN
@@ -150,7 +150,7 @@ def _check(args, spec):
     _check_accuracy(args, memory)
     bank._file(memory, "0" * 64)
     if args.profile_run:
-        path = args.profile_run
+        path = storage.ledger(args.profile_run)
         if not all((path / f"{name}.json").is_file() for name in ("mission", "campaign", "summary")):
             raise ValueError("--profile-run 需要完整的已关闭设备任务")
         mission, state = load(path / "mission.json"), load(path / "campaign.json")
@@ -173,7 +173,7 @@ def _exit_status(status):
 
 def execute(args, defaults):
     out = args.out.resolve()
-    spec = load(out / "mission.json") if args.resume else None
+    spec = load(storage.ledger(out) / "mission.json") if args.resume else None
     _check(args, spec)
     if args.resume:
         device = spec.get("device", {})
@@ -193,10 +193,13 @@ def run_team(args, defaults, out, spec):
     """Both NPU entry points run the same three isolated roles."""
     from graph_rsi.agents.team import Team
 
-    folder = out / ("api-" + uuid4().hex)
+    directory = storage.ledger(out) if spec is not None else out / storage.PRIVATE
+    folder = directory / ("api-" + uuid4().hex)
     team = Team(Namespace(**{**vars(args), "out": folder}))
     if spec is None:
-        _, spec = session.prepare(args, out)
+        out, spec = session.prepare(args, out)
+    else:
+        out = directory
     with exclusive(out, ".lead-session.lock"):
         tools = session.DeviceTools(out, persistent_lead=team.direct_research)
         if tools.spec != spec:
@@ -240,7 +243,8 @@ def run_team(args, defaults, out, spec):
             log["status"] = "closed" if status["learning_complete"] else "paused"
         finally:
             save(folder / "summary.json", log)
-    print(f"设备实验{log['status']}，{status['stop_reason']}，详见 {folder / 'summary.json'}")
+    report = storage.root(out) / "README.md" if out.name == storage.PRIVATE else folder / "summary.json"
+    print(f"设备实验{log['status']}，{status['stop_reason']}，详见 {report}")
     return _exit_status(status)
 
 

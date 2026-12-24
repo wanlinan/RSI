@@ -67,3 +67,23 @@ class RewriteContractTest(TestCase):
         review.check_rewrite_contract(b"def len(x): return x\ndef rewrite(gm): return len(gm)")
         review.check_rewrite_contract(b"def rewrite(gm):\n    gm = gm.graph\n    gm.recompile()", schedule=True)
         review.check_rewrite_contract(b"targets = ('x',)\ndef kernel(x): return 1")
+
+    def test_metadata_layout_propagation_for_fused_cast(self):
+        source = b'''import torch
+def rewrite(gm):
+    src = next(iter(gm.graph.nodes))
+    node = gm.graph.call_function(torch.ops.aten.view.default, (src, (2, 4)))
+    node.meta["val"] = src.meta["val"].view(2, 4).transpose(0, 1)
+    return gm
+'''
+        review.review_authored(source)
+        review.check_rewrite_contract(source)
+        self.assertIn("view", review.python_api()["metadata_layout"])
+        for bad in (b'src', b'src.meta["other"]', b'src.meta[key]', b'torch'):
+            with self.subTest(receiver=bad), self.assertRaises(ValueError):
+                review.review_authored(source.replace(b'src.meta["val"]', bad))
+        for bad in (b'transpose_', b'resize_', b'as_strided_', b'untyped_storage'):
+            with self.subTest(op=bad), self.assertRaises(ValueError):
+                review.review_authored(source.replace(b'transpose', bad))
+        with self.assertRaises(ValueError):
+            review.review(b"targets = ('x',)\ndef kernel(x): return x.meta['val'].view(2, 4)")

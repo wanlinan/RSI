@@ -9,6 +9,18 @@ from graph_rsi.experiment.records import save, sha
 
 
 class PortfolioTests(unittest.TestCase):
+    def test_single_anchor_exposes_prior_mechanism_before_any_repeat(self):
+        event = dict(id="t55", stage="preflight", sha256="a", parent="p", direction="rewrite_div_363")
+        status = dict(analysis_parent="p", history=[event])
+        entry = dict(parent_sha256="p", sha256="a", review="private",
+                     hypothesis=dict(mechanism="Reuse Sinkhorn FP32 quotients. " + "x" * 200))
+        row, = portfolio.effects(status, {"t55": entry})
+        self.assertIn("Sinkhorn", row["proposed_change"])
+        self.assertEqual(row["proposed_change"], "Reuse Sinkhorn FP32 quotients. " + "x" * 200)
+        self.assertNotIn("private", str(row))
+        for missing in ({}, {"t55": dict(entry, sha256="stale")}, {"t55": dict(entry, hypothesis=None)}):
+            self.assertNotIn("proposed_change", portfolio.effects(status, missing)[0])
+
     def test_keep_comparisons_separate_and_exclude_failed_timings(self):
         a = dict(id="t1", stage="preflight", sha256="a", parent="base", decision="keep",
                  step_ms=9.2, contemporary_parent=dict(available=True, a1_ms=11, a2_ms=9))
@@ -26,6 +38,34 @@ class PortfolioTests(unittest.TestCase):
         self.assertNotIn("bracket_saved_ms", rows[1])
         self.assertNotIn("bracket_saved_ms", rows[2])
         self.assertEqual(portfolio.effects(dict(analysis_parent="new", history=data)), [])
+
+    def test_both_windows_use_the_same_recorded_gate_and_keep_reasons(self):
+        a = dict(id="t1", stage="preflight", sha256="a", parent="base", decision="keep")
+        b = dict(id="t2", stage="verify", sha256="a", parent="base", decision="rejected",
+                 gate=.006, windows=[
+                     dict(control_ms=1000, candidate_ms=995, variation=.001, reasons=["steady_gain"]),
+                     dict(control_ms=1010, candidate_ms=1006, variation=.006, reasons=["steady_gain", "B3_memory"])])
+        row, = portfolio.effects(dict(analysis_parent="base", history=[a, b]))
+        self.assertEqual(row["reason"], "steady_gain, B3_memory")
+        self.assertEqual(row["abba_shared_gate"], .006)
+        self.assertEqual(row["abba_required_ms"], [6, 6.06])
+        self.assertEqual(row["abba_saved_ms"], [5, 4])
+        self.assertEqual(row["outcome"], "rejected")
+
+    def test_distinguish_same_anchor_from_public_matching_proposals_only(self):
+        a = dict(id="t1", stage="preflight", sha256="a", parent="base", direction="repeat")
+        b = dict(a, id="t2", sha256="b")
+        entries = {e["id"]: dict(parent_sha256="base", sha256=e["sha256"], review="private",
+                                 hypothesis=dict(mechanism=note))
+                   for e, note in ((a, "share"), (b, "share and reuse quotients"))}
+        status = dict(analysis_parent="base", history=[a, b])
+        rows = portfolio.effects(status, entries)
+        self.assertEqual([r["proposed_change"] for r in rows], ["share", "share and reuse quotients"])
+        self.assertNotIn("private", str(rows))
+        entries["t1"]["parent_sha256"] = "other"
+        entries["t2"]["sha256"] = "other"
+        for row in portfolio.effects(status, entries):
+            self.assertNotIn("proposed_change", row)
 
     def test_patch_rebuilt_from_pinned_base_and_accepted_layers(self):
         with TemporaryDirectory() as tmp:
@@ -67,6 +107,40 @@ class PortfolioTests(unittest.TestCase):
             self.assertNotIn("source", ref())
             (out/"rounds.json").unlink()
             self.assertEqual(ref()["id"], key)
+
+    def test_scoped_report_reference_survives_verification_and_old_notes(self):
+        from graph_rsi.memory import bank
+        from graph_rsi.tools import research
+        from graph_rsi.experiment.records import save, sha
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            out, old, mem = root / "current", root / "prior", root / "memory"
+            out.mkdir()
+            old.mkdir()
+            scope = "a" * 64
+            report = "文件 /hp/a.py:152\n\n" + "原始报告\n" * 1500
+            trial = dict(id="t02", stage="preflight", sha256="b"*64, parent="", decision="keep",
+                         metrics=dict(step_ms=99), hypothesis=dict(report=report))
+            verify = dict(trial, id="t03", stage="verify", decision="accepted", hypothesis={}, metrics=dict(gain=.01))
+            events = [trial, verify]
+            save(old / "mission.json", dict(device=dict(scope=scope)))
+            save(old / "campaign.json", dict(closed=True, events=events))
+            note = dict(trial_id="t03", claim="复验通过", trigger="整网", limits="当前配方")
+            legacy = dict(trial, id="t01", hypothesis={}, decision="discard")
+            bank.commit(mem, scope, [legacy], [dict(note, trial_id="t01", mechanism="原有方法", claim="初筛落选")])
+            saved, = bank.commit(mem, scope, events, [note])
+            self.assertEqual(saved["report_ref"], dict(candidate_id="t02", sha256=sha(report.encode())))
+            self.assertNotIn("mechanism", saved)
+            self.assertNotIn("原始报告", str(saved))
+            lessons = bank.history(mem, scope)
+            self.assertEqual(lessons[-1]["mechanism"], "原有方法")
+            self.assertEqual(bank.search(mem, scope)["items"][0]["report_ref"], saved["report_ref"])
+            self.assertEqual(research.outcomes(out, scope, "", lessons)[0]["report"], report)
+            self.assertEqual(research.outcomes(out, scope, "d"*64, lessons), [])
+            self.assertEqual(research.outcomes(out, "f"*64, "", lessons), [])
+            trial["hypothesis"]["report"] = "changed"
+            save(old / "campaign.json", dict(closed=True, events=events))
+            self.assertNotIn("report", research.outcomes(out, scope, "", lessons)[0])
 
     def test_campaign_memory_keeps_verified_outcomes_beyond_recent_twelve(self):
         from graph_rsi.memory import bank

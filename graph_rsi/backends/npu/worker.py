@@ -244,7 +244,11 @@ def _audit(gm, layers, digest, windows, *, patch=None):
         report["before"] = patch["original"]
         report["layers"] = report["edits"]
         fx_hits = iter(report["hits"])
-        report["layer_hits"] = [count or next(fx_hits) for count in patch["edits"]]
+        joint = patch.get("joint_layers", ())
+        report["layer_hits"] = [(count or 0) + (next(fx_hits) if not count or i in joint else 0)
+                                for i, count in enumerate(patch["edits"])]
+        if next(fx_hits, None) is not None:
+            raise ValueError("FX layer audit mismatch")
         report["hits"] = [sum(report["layer_hits"])]
         report["edits"] = [dict(sha256=digest, before=report["before"], after=report["after"])]
     elif len(layers) > 1:
@@ -287,7 +291,8 @@ def run_pass(*, compare=False, windows=None):
             raw = control
     layers = unpack(raw) if raw is not None else []
     edits = [hp_patch.parse(layer) for layer in layers]
-    fx = [layer for layer, changes in zip(layers, edits) if not changes]
+    joint = [i for i, layer in enumerate(layers) if hp_patch.joint(layer)]
+    fx = [layer for i, layer in enumerate(layers) if not edits[i] or i in joint]
     original = None
     if any(edits):
         if windows is not None:
@@ -307,6 +312,8 @@ def run_pass(*, compare=False, windows=None):
                 raise ValueError(f"{MESSAGE} [{detail}]" if detail else MESSAGE)
             patch = dict(modules=active.receipt(), original=original["before"], traced=audit["before"],
                          edits=[len(span) or None for span in edits])
+            if joint:
+                patch["joint_layers"] = joint
         if compare:
             audit["comparison"] = _compare(gm, fx, comparison, audit["before"])
             if patch:

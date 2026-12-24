@@ -73,6 +73,29 @@ class SourceEdits(unittest.TestCase):
         with self.assertRaises(ValueError):
             hp_patch.prepare(self.root, [layer()])
 
+    def test_combined_layer_checks_both_parts_and_roundtrips(self):
+        from graph_rsi.tools.graph.review import pack, unpack
+        from graph_rsi.tools.research import check_parent
+        graph = ("# include-hp\ndef rewrite(gm):\n    for n in gm.graph.nodes:\n"
+                 "        if n.op == 'call_method' and n.target == 'clamp_min':\n"
+                 "            n.target = 'clamp'\n")
+        source = hp_patch.combine(graph, layer().decode())
+        raw = source.encode()
+        self.assertTrue(hp_patch.joint(raw))
+        self.assertFalse(hp_patch.source_only(raw))
+        self.assertEqual(hp_patch.parse(raw), hp_patch.parse(layer()))
+        self.assertEqual(hp_patch.prepare(self.root, [raw]), hp_patch.prepare(self.root, [layer()]))
+        chain = pack([graph, source])
+        self.assertEqual(unpack(chain), [graph.encode(), raw])
+        check_parent(chain)
+        for code in ("import os\n" + graph, "def rewrite(gm): return gm\n"):
+            with self.assertRaises(ValueError):
+                check_parent(hp_patch.combine(code, layer().decode()).encode())
+        for bad in (raw.splitlines()[0], raw.splitlines()[0] + b"\n" + raw,
+                    raw.replace(PATH.encode(), b"../trainer.py")):
+            with self.assertRaises(ValueError):
+                hp_patch.parse(bad)
+
     def test_computation_paths_and_excluded_control_files(self):
         for path in ("components/ops/impl/dsa_indexer_kl.py", "distributed/data_parallel/fsdp.py",
                      "collectives/all_gather.py", "compile/passes/scheduling.py", "core/dtensor.py",
@@ -143,6 +166,16 @@ class SourceEdits(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU PyTorch required")
     def test_graph_binding_preflight_and_both_variants(self):
+        self._exercise_graph_binding(layer(), 1)
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU PyTorch required")
+    def test_joint_graph_binding_preflight_and_both_variants(self):
+        graph = ("# include-hp\ndef rewrite(gm):\n    for n in gm.graph.nodes:\n"
+                 "        if n.op == 'call_method' and n.target == 'clamp_min':\n"
+                 "            n.target = 'clamp'\n")
+        self._exercise_graph_binding(hp_patch.combine(graph, layer().decode()).encode(), 2)
+
+    def _exercise_graph_binding(self, raw, hits):
         import torch
         from graph_rsi.tools.graph.codepass import _fingerprint
 
@@ -150,9 +183,9 @@ class SourceEdits(unittest.TestCase):
         self._patch(patch.object(sys, "path", [str(file.parent), *sys.path]))
         candidate = self.root / "passes" / "test.py"
         candidate.parent.mkdir()
-        candidate.write_bytes(layer())
+        candidate.write_bytes(raw)
         self._patch(patch.dict(os.environ, GRAPH_RSI_PASS=str(candidate), GRAPH_RSI_TRUST_PYTHON="1",
-                               GRAPH_RSI_PARENT_SHA256="", GRAPH_RSI_SHA256=sha(layer()), RANK="0",
+                               GRAPH_RSI_PARENT_SHA256="", GRAPH_RSI_SHA256=sha(raw), RANK="0",
                                GRAPH_RSI_MIN_GAIN="0.003", HP_ROOT=str(self.root)))
         base = torch.fx.symbolic_trace(lambda x: x.relu())
         original = dict(before=_fingerprint(base))
@@ -184,5 +217,10 @@ class SourceEdits(unittest.TestCase):
         self.assertEqual(parent["comparison"]["before"], parent["comparison"]["after"])
         for key in ("before", "after", "hp"):
             self.assertEqual(changed[key], tested["comparison"][key])
-        self.assertEqual(changed["hits"], [1])
-        experiment.check_pass([dict(audit=candidate_audit)], sha(layer()))
+        self.assertEqual(changed["hits"], [hits])
+        self.assertEqual(changed["layer_hits"], [hits])
+        self.assertEqual(changed["hp"]["edits"], [1])
+        if hp_patch.joint(raw):
+            self.assertEqual(changed["hp"]["joint_layers"], [0])
+            self.assertEqual(changed["layers"][0]["sha256"], sha(raw))
+        experiment.check_pass([dict(audit=candidate_audit)], sha(raw))
