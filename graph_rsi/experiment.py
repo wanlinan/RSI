@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import sandbox
 from .metrics import evaluate
 
 
@@ -62,7 +63,8 @@ def benchmark(best, src, config, directory, min_gain):
         cmd = [sys.executable, str(Path(__file__).with_name("measure.py")), str(config), str(run)]
         log = run / "train.log"
         with log.open("wb") as stream:
-            result = subprocess.run(cmd, cwd=repo, stdout=stream, stderr=subprocess.STDOUT)
+            result = sandbox.train(cmd, cwd=repo, config=config, output=run,
+                                   stdout=stream, stderr=subprocess.STDOUT)
         if result.returncode:
             if repo == best:
                 raise RuntimeError(f"对照训练失败，检查设备、环境和配方，见 {log}")

@@ -26,7 +26,7 @@ class SessionTest(unittest.TestCase):
         self.calls = []
         self.session_maps = {}
         self.override = None
-        cli = patch("graph_rsi.agents.subprocess.run", side_effect=self.codex)
+        cli = patch("graph_rsi.sandbox.agent", side_effect=self.codex)
         cli.start()
         self.addCleanup(cli.stop)
 
@@ -52,12 +52,28 @@ class SessionTest(unittest.TestCase):
                          "workspace-write" if stage == "develop" else "read-only")
         context = json.loads(kwargs["input"].decode().splitlines()[-1])
         self.assertNotIn("sessions", context)
+        added = [Path(cmd[i + 1]) for i, arg in enumerate(cmd) if arg == "--add-dir"]
+        if stage == "develop":
+            analysis = answer.parents[1] / "analysis"
+            self.assertEqual(Path(context["analysis_dir"]), analysis)
+            self.assertEqual(Path(kwargs["analysis_dir"]), analysis)
+            knowledge = self.root / "private/developer/knowledge"
+            self.assertEqual(added, [analysis, knowledge])
+            self.assertEqual(Path(context["knowledge_dir"]), knowledge)
+            self.assertTrue(knowledge.is_dir())
+            self.assertTrue(analysis.is_absolute())
+            for name in ("scripts", "results", "directions"):
+                self.assertTrue((analysis / name).is_dir())
+        else:
+            self.assertFalse(added)
+            self.assertNotIn("analysis_dir", context)
+            self.assertNotIn("knowledge_dir", context)
+            self.assertIsNone(kwargs.get("analysis_dir"))
         responses = {
-            "plan": dict(analysis="baseline", opportunity="gathers", change="reuse", validation="ABBA"),
-            "develop": dict(ready=True, change="reuse", checks="unit", limitations="none"),
+            "develop": dict(ready=True, scenario="scene 0", change="reuse", checks="unit",
+                            limitations="none", require_fx=True),
             "review": dict(inspection="verified", findings=[]),
             "adjudicate": dict(decisions=[]),
-            "diagnose": dict(attempted="reuse", limits="memory", evidence="ABBA", next="reduce"),
         }
         save(answer, responses[stage])
         resumed = "resume" in cmd
@@ -74,13 +90,13 @@ class SessionTest(unittest.TestCase):
         return subprocess.CompletedProcess(cmd, 0, stdout=payload)
 
     def turn(self, slot, stage, attempt):
-        src = self.root / "work" / f"feature-{slot}" / "src"
+        src = self.root / "work" / f"feature-{slot}"
         src.mkdir(parents=True, exist_ok=True)
         role = ACTIONS[stage][0]
         output = self.root / "private" / role / f"feature-{slot}" / f"try-{attempt}"
         output.mkdir(parents=True, exist_ok=True)
         ask(stage, src, output, sessions=self.session_maps.setdefault(slot, {}),
-            feature={"title": "same title"})
+            experiment_log=str(self.root / "public/history.jsonl"), feature={"title": "same title"})
 
     def sessions(self, slot):
         result = {}
@@ -92,32 +108,51 @@ class SessionTest(unittest.TestCase):
             result[role] = entry["thread_id"]
         return result
 
-    def test_retries_and_diagnosis_resume_only_the_matching_role_and_feature(self):
+    def test_revisions_resume_only_the_matching_role_and_round(self):
+        self.assertEqual(set(ACTIONS), {"develop", "review", "adjudicate"})
         seen = set()
         for slot in (1, 2):
             self.calls.clear()
             stages = ("develop", "review", "adjudicate")
-            self.turn(slot, "plan", 1)
             for attempt in (1, 2):
                 for stage in stages:
                     self.turn(slot, stage, attempt)
-            self.turn(slot, "diagnose", 2)
-            developer, reviewer, lead = (call[2] for call in self.calls[1:4])
+            developer, reviewer, lead = (call[2] for call in self.calls[:3])
             sessions = dict(developer=developer, reviewer=reviewer, lead=lead)
             self.assertEqual(self.sessions(slot), sessions)
             self.assertEqual(len(set(sessions.values())), 3)
             self.assertTrue(seen.isdisjoint(sessions.values()))
             seen.update(sessions.values())
             self.assertEqual(self.calls, [
-                ("plan", False, developer),
-                ("develop", True, developer),
+                ("develop", False, developer),
                 ("review", False, reviewer),
                 ("adjudicate", False, lead),
                 ("develop", True, developer),
                 ("review", True, reviewer),
                 ("adjudicate", True, lead),
-                ("diagnose", True, developer),
             ])
+
+    def test_developer_analysis_is_reused_only_in_the_same_round(self):
+        self.turn(1, "develop", 1)
+        root = self.root / "private/developer"
+        artifacts = ("opportunities.json", "scripts/custom.py", "results/evidence.txt")
+        for name in artifacts:
+            (root / "feature-1/analysis" / name).write_text("first round")
+        self.turn(1, "develop", 2)
+        self.turn(2, "develop", 1)
+        for name in artifacts:
+            self.assertEqual((root / "feature-1/analysis" / name).read_text(), "first round")
+            self.assertFalse((root / "feature-2/analysis" / name).exists())
+
+    @unittest.skipUnless(os.name == "posix", "Linux symlinks")
+    def test_analysis_symlinks_rejected_before_cli(self):
+        for slot, suffix in enumerate(("analysis", "analysis/scripts", "analysis/results"), 1):
+            path = self.root / f"private/developer/feature-{slot}" / suffix
+            path.parent.mkdir(parents=True)
+            path.symlink_to(self.source_home, target_is_directory=True)
+            with self.subTest(path=suffix), self.assertRaises(ValueError):
+                self.turn(slot, "develop", 1)
+        self.assertFalse(self.calls)
 
     def test_unexpected_resume_id_cannot_replace_a_role_session(self):
         self.turn(1, "develop", 1)
@@ -153,9 +188,9 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.calls[-1], ("develop", True, thread))
 
     def test_wrong_role_and_duplicate_attempt_rejected_before_cli(self):
-        self.turn(1, "plan", 1)
+        self.turn(1, "develop", 1)
         with self.assertRaises(FileExistsError):
-            self.turn(1, "plan", 1)
+            self.turn(1, "develop", 1)
         with self.assertRaises(ValueError):
             ask("review", self.root / "work", self.root / "private/developer/feature-1/try-1",
                 sessions=self.session_maps[1])
@@ -173,9 +208,9 @@ class SessionTest(unittest.TestCase):
                 self.assertEqual((home / name).resolve(), self.source_home / name)
             return self.codex(cmd, **kwargs)
 
-        with patch("graph_rsi.agents.subprocess.run", side_effect=check_links):
-            self.turn(1, "plan", 1)
+        with patch("graph_rsi.sandbox.agent", side_effect=check_links):
             self.turn(1, "develop", 1)
+            self.turn(1, "develop", 2)
         self.assertEqual(os.environ["CODEX_HOME"], str(self.source_home))
         self.assertEqual(os.environ["CODEX_SQLITE_HOME"], "shared")
         for name in ("config.toml", "auth.json"):
@@ -186,25 +221,25 @@ class SessionTest(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o700 if path.is_dir() else 0o600)
             if path.is_file():
                 self.assertNotIn(b"test credential", path.read_bytes())
-        files = private / "developer/feature-1/try-1"
-        for stage in ("plan", "develop"):
+        for attempt in (1, 2):
+            files = private / f"developer/feature-1/try-{attempt}"
             for suffix in ("prompt.txt", "events.jsonl", "input.json", "log", "schema.json", "json"):
-                self.assertTrue((files / f"{stage}.{suffix}").is_file())
+                self.assertTrue((files / f"develop.{suffix}").is_file())
 
     @unittest.skipUnless(os.name == "posix", "Linux file permissions and symlinks")
     def test_cleanup_on_start_failure_and_reject_redirected_role_home(self):
         login = self.source_home / "auth.json"
         login.write_text("login", encoding="utf-8")
-        with patch("graph_rsi.agents.subprocess.run", side_effect=OSError("start failed")):
+        with patch("graph_rsi.sandbox.agent", side_effect=OSError("start failed")):
             with self.assertRaises(OSError):
-                self.turn(1, "plan", 1)
+                self.turn(1, "develop", 1)
         home = self.root / "private/developer/codex"
         self.assertFalse((home / "auth.json").is_symlink())
         self.assertEqual(login.read_text(), "login")
         home.rmdir()
         home.symlink_to(self.source_home, target_is_directory=True)
         with self.assertRaises(ValueError):
-            self.turn(2, "plan", 1)
+            self.turn(2, "develop", 1)
         self.assertFalse(self.calls)
 
     @unittest.skipUnless(os.name == "posix", "Linux file permissions and symlinks")
@@ -220,9 +255,9 @@ class SessionTest(unittest.TestCase):
             temp.replace(home / "auth.json")
             return self.codex(cmd, **kwargs)
 
-        with patch("graph_rsi.agents.subprocess.run", side_effect=replace_link):
+        with patch("graph_rsi.sandbox.agent", side_effect=replace_link):
             with self.assertRaisesRegex(RuntimeError, "勿打包"):
-                self.turn(1, "plan", 1)
+                self.turn(1, "develop", 1)
         self.assertEqual(login.read_text(), "source")
         self.assertEqual((home / "auth.json").read_text(), "renewed")
         self.assertFalse((home / "config.toml").exists())

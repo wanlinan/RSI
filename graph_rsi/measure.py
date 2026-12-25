@@ -1,4 +1,4 @@
-"""Measure a HyperParallel DSV4.1 training-demo recipe on eight Ascend NPUs."""
+"""Measure DSV4.1 on eight Ascend NPUs or screen a small recipe on two or four."""
 
 import argparse
 import hashlib
@@ -39,7 +39,11 @@ def sample(model):
     return values
 
 
-def worker(config, out, profile=False):
+def worker(config, out, profile=False, quick_ranks=None):
+    if quick_ranks is not None and (type(quick_ranks) is not int or quick_ranks not in (2, 4)):
+        raise ValueError("Quick runs require two or four ranks")
+    ranks = quick_ranks or 8
+
     import torch.distributed as dist
     from torch_npu import npu
     import hyper_parallel
@@ -49,18 +53,21 @@ def worker(config, out, profile=False):
     if Path(hyper_parallel.__file__).resolve().parent != Path.cwd() / "hyper_parallel":
         raise RuntimeError("HyperParallel must be imported from the checkout under test")
     cfg = parse_training_args([str(config)])
+    steps = cfg.training.max_steps if quick_ranks else 30
+    if type(steps) is not int or steps <= 0:
+        raise ValueError("Training max_steps must be a positive integer")
     if (not cfg.model.to_dict()["_target_"].startswith("hyper_parallel.models.deepseek_v41.")
             or not cfg.compile.enabled or not cfg.compile.use_joint_graph
-            or cfg.training.max_steps != 30 or cfg.accelerator.pp_size != 1
+            or cfg.training.max_steps != steps or cfg.accelerator.pp_size != 1
             or cfg.profiler.enable or getattr(cfg, "dry_run", None)):
-        raise ValueError("Require 30 steps of DSV4.1 joint graph with PP=1, no profiler or dry-run")
+        raise ValueError(f"Require {steps} steps of DSV4.1 joint graph with PP=1, no profiler or dry-run")
     if profile:
         # Use HyperParallel's native torch_npu.profiler callback in a separate
         # launch. Keep the timing probe, D2H samples and barriers out of its trace.
         cfg.training.max_steps = 10
         cfg.profiler.enable = True
         cfg.profiler.start_step, cfg.profiler.stop_step = 9, 10
-        cfg.profiler.rank_ids = list(range(8))
+        cfg.profiler.rank_ids = list(range(ranks))
         cfg.profiler.output_path = str(out)
         cfg.profiler.level = 1
         cfg.profiler.warmup_steps = 0
@@ -102,8 +109,8 @@ def worker(config, out, profile=False):
             return result
 
     trainer = TextTrainer(cfg) if profile else MeasuredTrainer(cfg)
-    if dist.get_world_size() != 8 or trainer.base.graph_compiler is None:
-        raise RuntimeError("Expected eight GraphCompiler ranks")
+    if dist.get_world_size() != ranks or trainer.base.graph_compiler is None:
+        raise RuntimeError(f"Expected {ranks} GraphCompiler ranks")
     rank = dist.get_rank()
     trainer.train()
     if profile:
@@ -113,8 +120,8 @@ def worker(config, out, profile=False):
         if rank == 0:
             (out / "rank-0.fx.py").write_text(compiler.joint_graph.graph_module.code, encoding="utf-8")
         return
-    if not rows or len(rows) != cfg.training.max_steps:
-        raise RuntimeError(f"Expected {cfg.training.max_steps} complete steps, got {len(rows)}")
+    if len(rows) != steps:
+        raise RuntimeError(f"Expected {steps} complete steps, got {len(rows)}")
     (out / f"rank-{rank}.json").write_text(json.dumps(rows, allow_nan=False), encoding="utf-8")
 
 
@@ -123,13 +130,15 @@ def main():
     parser.add_argument("config", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--profile", action="store_true", help="Collect a separate baseline trace at steps 9–10")
+    parser.add_argument("--quick-ranks", type=int, choices=(2, 4), help="按小网配方的 training.max_steps 测量")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.worker:
-        return worker(args.config, args.out, args.profile)
+        return worker(args.config, args.out, args.profile, args.quick_ranks)
+    ranks = args.quick_ranks or 8
     ids = os.environ.get("ASCEND_RT_VISIBLE_DEVICES", "").split(",")
-    if len(ids) != 8 or not all(i.isdecimal() for i in ids) or len(set(map(int, ids))) != 8:
-        parser.error("Set ASCEND_RT_VISIBLE_DEVICES to eight allocated NPU IDs")
+    if len(ids) != ranks or not all(i.isdecimal() for i in ids) or len(set(map(int, ids))) != ranks:
+        parser.error(f"Set ASCEND_RT_VISIBLE_DEVICES to {ranks} allocated NPU IDs")
     args.out.mkdir(parents=True, exist_ok=True)
     if "LOCAL_RANK" in os.environ or any(args.out.glob("rank-*.json")) or (args.out / "profile").exists():
         parser.error("Launch once outside torchrun with a fresh output directory")
@@ -137,8 +146,9 @@ def main():
                       HCCL_OP_EXPANSION_MODE="HOST", PYTHONDONTWRITEBYTECODE="1")
     os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [os.getcwd(), os.getenv("PYTHONPATH")]))
     os.execv(sys.executable, [sys.executable, "-m", "torch.distributed.run", "--standalone",
-                              "--nproc_per_node=8", "--max_restarts=0", str(Path(__file__).resolve()),
+                              f"--nproc_per_node={ranks}", "--max_restarts=0", str(Path(__file__).resolve()),
                               "--worker", *(["--profile"] if args.profile else []),
+                              *(["--quick-ranks", str(ranks)] if args.quick_ranks else []),
                               str(args.config.resolve(strict=True)), str(args.out.resolve())])
 
 
