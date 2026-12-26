@@ -24,6 +24,37 @@ class TemporaryCase(unittest.TestCase):
 
 
 class SessionEvents(TemporaryCase):
+    def test_all_roles_pin_model_and_effort_on_start_and_resume(self):
+        ask = agents.Codex(timeout=10)
+        for role, stages in (("intake", ("analyze", "triage", "decide")),
+                             ("developer", ("develop", "develop")),
+                             ("reviewer", ("review", "review")),
+                             ("developer", ("preflight",))):
+            run = self.root / stages[0]
+            root = run / "agents" / role
+            (root / "outbox").mkdir(parents=True)
+            session = str(uuid4())
+            for i, stage in enumerate(stages):
+                with self.subTest(stage=stage, resume=bool(i)), \
+                     patch("agents._mounts", return_value=["codex"]) as mounts, \
+                     patch("agents.subprocess.Popen") as process:
+                    def respond(*args, **kwargs):
+                        call = mounts.call_args.args[1]
+                        (call / "answer.json").write_text("{}")
+                        event = dict(type="thread.started", thread_id=session)
+                        process.call_args.kwargs["stdout"].write(json.dumps(event).encode())
+
+                    process.return_value.communicate.side_effect = respond
+                    process.return_value.returncode = 0
+                    ask(stage, root, {}, {})
+                    cmd = process.call_args.args[0]
+                    self.assertEqual(cmd[cmd.index("--model") + 1], "gpt-6.3-astra")
+                    self.assertEqual(cmd[cmd.index("-c") + 1], 'model_reasoning_effort="ultra"')
+                    if i:
+                        self.assertEqual(cmd[-3:], ["resume", session, "-"])
+                    else:
+                        self.assertNotIn("resume", cmd)
+
     def test_only_thread_started_identifies_session(self):
         path = self.root / "events.jsonl"
         expected = str(uuid4())

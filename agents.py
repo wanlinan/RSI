@@ -13,6 +13,8 @@ from flow import load, save
 
 HERE = Path(__file__).resolve().parent
 SKILLS = HERE / ".agents/skills"
+MODEL = "gpt-6.3-astra"
+REASONING_EFFORT = "ultra"
 POLICY = {
     "analyze": "INITIAL。只输出文字需求和验收条件，sources 一律为空数组。不要编写验收脚本。",
     "develop": "每个有效需求 ID（含回归）恰好一个 checks 项。脚本和证据必须是已存在的非空普通文件。"
@@ -152,7 +154,9 @@ class Codex:
         save(call / "schema.json", schema)
         save(log / "request.json", request)
         cmd = _mounts(root, call, self.assets, npu)
-        cmd.extend(["exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
+        # Pin both settings on every invocation, including role session resumes.
+        cmd.extend(["exec", "--model", MODEL, "-c", f'model_reasoning_effort="{REASONING_EFFORT}"',
+                    "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
                     "--output-schema", "/call/schema.json", "-o", "/call/answer.json"])
         if previous:
             cmd += ["resume", previous]

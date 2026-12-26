@@ -4,6 +4,8 @@
 
 ## 快速启动
 
+Intake、Developer 和 Reviewer 的每次 Codex 调用都由 `agents.py` 指定模型 `gpt-6.3-astra` 和推理强度 `ultra`，包括预检与会话恢复。运行环境的 Codex CLI 和账号需要支持这组设置。控制器不会在调用失败后改用其他模型或强度。
+
 在 Linux 上准备 Python 3.10+、Git、已登录且支持 `exec resume` 和 `--output-schema` 的 Codex CLI，以及可用的 bubblewrap（`bwrap`，也可由 CLI 附带）。运行环境须允许创建隔离所需的命名空间和挂载。控制器只依赖 Python 标准库。以下命令在 RSI 目录执行。
 
 1. 将目标项目检出到本地，确认所需版本已提交。`--repo` 接受本地 Git 仓库路径，默认是当前目录。控制器从启动时的 `HEAD` 创建独立副本并移除远端，未提交的改动不会进入基线。当前只支持普通 Git 文件，不支持符号链接和子模块。
