@@ -15,6 +15,8 @@ description: RSI 统筹角色专用。首次分析用户目标并制定文字验
 
 ## 检视后裁决
 
+检视时按控制器的快照路径核对。Developer 运行时的 `/work/workspace/project/` 对应 `inbox/delivery/project/`，`/work/experiments/round-NNN/` 对应 `inbox/delivery/evidence/`，`/work/acceptance/` 对应 `inbox/delivery/acceptance/`，`/work/public/baseline/` 仍对应 `public/baseline/`。NPU 进程使用 `/project`、`/acceptance`、`/resources` 和单次作业的 `/output`。报告中的路径相对 Developer 工作目录。先按上述映射检查文件、运行配置与内容，不能仅因快照重新布局或检视环境未分配设备就认定证据缺失。Developer 应自行编写脚本，Intake 的文字输出限制只适用于 Intake。
+
 1. 即使意见为空，也检查 `inbox/delivery/` 的 `review.json`、`requirements.json`、`development.json`，并用 `project/`、`candidate.patch`、`acceptance/` 和 `evidence/` 核实关键结论。
 2. 对每条检视意见按原编号恰好裁决一次。说明依据、影响、是否采纳。拒绝时给出与目标、范围或实测证据相关的理由并关闭该意见，无需退回 Reviewer。
 3. 把每项采纳的意见关联到下一轮具体需求，保留来源编号、约束和可复验的文字条件。可合并同根问题，确保无遗漏。发现尚未满足的原目标也须纳入后续工作，不能因检视意见为空直接放行。
