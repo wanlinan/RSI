@@ -36,6 +36,13 @@ def decide(*, accepted=(), rejected=(), more=()):
                 requirements=list(more), constraints=[])
 
 
+def triage(action, *kinds, more=(), constraints=()):
+    return dict(action=action, summary="Intake diagnosis", blockers=[
+        dict(kind=kind, detail=f"{kind} problem", evidence="see development report",
+             next_step=f"Resolve {kind} problem") for kind in kinds
+    ], requirements=list(more), constraints=list(constraints))
+
+
 class Workflow(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -76,10 +83,19 @@ class Workflow(unittest.TestCase):
         delivery = root / "inbox/delivery"
         self.assertTrue((delivery / "project/value").is_file())
         self.assertTrue((delivery / "candidate.patch").is_file())
-        self.assertTrue((delivery / "acceptance/scripts/check.py").is_file())
-        self.assertTrue(any(path.is_file() for path in (delivery / "evidence").rglob("*")))
         self.assertFalse((delivery / "project/private.md").exists())
         self.assertNotIn("developer private note", json.dumps(request))
+        result = read(delivery / "development.json")
+        if stage == "triage":
+            self.assertEqual((root / "memory/private.md").read_text(), "intake private note")
+            self.assertEqual(request["delivery"], "inbox/delivery/")
+            self.assertEqual(result["status"], "blocked")
+            self.assertTrue((delivery / "evidence").is_dir())
+            self.assertFalse((delivery / "review.json").exists())
+            return self.triage(delivery, request)
+        self.assertEqual(result["status"], "passed")
+        self.assertTrue((delivery / "acceptance/scripts/check.py").is_file())
+        self.assertTrue(any(path.is_file() for path in (delivery / "evidence").rglob("*")))
         if stage == "review":
             write(root / "memory/private.md", "reviewer private note")
             return self.inspect(delivery)
@@ -165,26 +181,121 @@ class Workflow(unittest.TestCase):
         self.assertEqual((self.out / "final/project/value").read_text(), "2")
         self.assertFalse(self.marker.exists())
 
-    def test_blocked_resumes_same_round_with_work_in_place(self):
+    def test_intake_pause_resumes_same_round_with_work_in_place(self):
         develop = self.develop
+        pause = triage("pause", "resource", "information")
 
         def blocked(root, request):
             self.assertEqual(request["round"], 1)
             source = root / "workspace/project/value"
             if len(self.requests) == 1:
                 write(source, "work in progress")
+                write(root / "experiments/round-001/result.log", "devices unavailable")
                 return dict(status="blocked", report="no devices available", checks=[])
             self.assertEqual(source.read_text(), "work in progress")
+            self.assertEqual(request["previous_result"]["triage"], pause)
+            self.assertEqual(request["requirements"], [requirement("R1")])
             return develop(root, request)
 
+        def diagnose(delivery, request):
+            self.assertEqual(request["attempt"], 1)
+            self.assertEqual((delivery / "evidence/result.log").read_text(), "devices unavailable")
+            self.assertIn(b"work in progress", (delivery / "candidate.patch").read_bytes())
+            return pause
+
         self.develop = blocked
+        self.triage = diagnose
         self.start()
-        self.assertEqual(self.calls, ["analyze", "develop"])
-        self.assertEqual(read(self.state)["status"], "blocked")
+        self.assertEqual(self.calls, ["analyze", "develop", "triage"])
+        state = read(self.state)
+        self.assertEqual((state["status"], state["stage"], state["round"]), ("paused", "develop", 1))
         self.assertFalse((self.out / "final").exists())
         flow.resume(self.out, self.ask, 1)
-        self.assertEqual(self.calls, ["analyze", "develop", "develop", "review", "decide"])
+        self.assertEqual(self.calls, ["analyze", "develop", "triage", "develop", "review", "decide"])
+        self.assertEqual(set(self.requests[0]), set(self.requests[1]))
         self.assertEqual(read(self.state)["status"], "completed")
+        old = self.out / "blockers/round-001/attempt-001"
+        self.assertEqual(read(old / "triage.json"), pause)
+        self.assertEqual(read(old / "development.json")["report"], "no devices available")
+        self.assertEqual((old / "project/value").read_text(), "work in progress")
+        self.assertEqual((old / "evidence/result.log").read_text(), "devices unavailable")
+
+    def test_repeated_triage_extends_current_work_and_preserves_regressions(self):
+        self.inspect = lambda _: review("F1") if len(self.requests) == 1 else review()
+        fix = requirement("R2", "F1")
+        self.decide = lambda report: (decide(accepted=["F1"], more=[fix])
+                                      if report["findings"] else decide())
+        plans = [triage("continue", "implementation", more=[requirement("R3")],
+                        constraints=["Preserve settings"]),
+                 triage("continue", "implementation", more=[requirement("R4")])]
+        develop = self.develop
+
+        def retry(root, request):
+            if request["round"] == 1:
+                return develop(root, request)
+            attempt = len(self.requests) - 1
+            self.assertEqual(set(request), set(self.requests[0]))
+            self.assertEqual(request["regression_requirements"], ["R1"])
+            self.assertEqual(request["requirements"],
+                             [fix] + [p["requirements"][0] for p in plans[:attempt - 1]])
+            self.assertIn("Preserve behavior", request["constraints"])
+            source = root / "workspace/project/value"
+            if attempt > 1:
+                self.assertIn("Preserve settings", request["constraints"])
+                self.assertEqual(request["previous_result"]["triage"], plans[attempt - 2])
+                self.assertEqual(source.read_text(), f"partial {attempt - 1}")
+            if attempt == 3:
+                return develop(root, request)
+            write(source, f"partial {attempt}")
+            return dict(status="blocked", report=f"failure {attempt}", checks=[])
+
+        def diagnose(delivery, request):
+            attempt = len(self.requests) - 1
+            self.assertEqual((request["round"], request["attempt"]), (2, attempt))
+            self.assertEqual(read(delivery / "development.json")["report"], f"failure {attempt}")
+            return plans[attempt - 1]
+
+        self.develop = retry
+        self.triage = diagnose
+        self.start(rounds=2)
+        self.assertEqual(self.calls, ["analyze", "develop", "review", "decide", "develop",
+                                      "triage", "develop", "triage", "develop", "review", "decide"])
+        self.assertEqual(read(self.state)["status"], "completed")
+        self.assertEqual((self.out / "final/project/value").read_text(), "2")
+        for attempt, plan in enumerate(plans, 1):
+            old = self.out / f"blockers/round-002/attempt-{attempt:03d}"
+            self.assertEqual(read(old / "triage.json"), plan)
+            self.assertEqual((old / "project/value").read_text(), f"partial {attempt}")
+            self.assertEqual(read(old / "development.json")["report"], f"failure {attempt}")
+            self.assertFalse((old / "review.json").exists())
+
+    def test_invalid_triage_stays_with_intake_until_corrected(self):
+        self.develop = lambda *_: dict(status="blocked", report="cannot continue", checks=[])
+        invalid = [
+            triage("pause"),
+            triage("pause", "resource", "implementation"),
+            triage("pause", "information", more=[requirement("R2")]),
+            triage("pause", "resource", constraints=["Change configuration"]),
+            triage("continue", "implementation"),
+            triage("continue", "implementation", more=[requirement("R1")]),
+            triage("continue", "implementation", more=[requirement("R2", "F1")]),
+            triage("continue", "implementation", more=[dict(requirement("R2"), acceptance_criteria=[])]),
+        ]
+        for i, plan in enumerate(invalid):
+            with self.subTest(plan=plan):
+                self.triage = lambda *_: plan
+                with self.assertRaises(ValueError):
+                    if i == 0:
+                        self.start()
+                    else:
+                        flow.resume(self.out, self.ask, 1)
+                self.assertEqual(read(self.state)["status"], "error")
+                self.assertEqual(read(self.state)["stage"], "triage")
+        self.triage = lambda *_: triage("pause", "information")
+        flow.resume(self.out, self.ask, 1)
+        self.assertEqual(read(self.state)["status"], "paused")
+        self.assertEqual(self.calls, ["analyze", "develop"] + ["triage"] * (len(invalid) + 1))
+        self.assertFalse((self.out / "final").exists())
 
     def test_missing_evidence_stops_before_review(self):
         develop = self.develop

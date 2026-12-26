@@ -23,7 +23,7 @@ RUNS=/workspace/rsi-runs
 python rsi.py task.json --repo "$REPO" --runs "$RUNS" --rounds 1
 ```
 
-第一行打印本次运行目录 `rsi-*` 的绝对路径，随后打印角色、阶段和调用编号。`--runs` 默认是 `runs/`。`--rounds` 默认 5，表示允许的总轮数。`--rounds 1` 允许一次开发、检视和裁决，Developer 在同一轮内可多次修复和重测。`--timeout` 默认 7200 秒，分别限制每次角色调用，包含该角色等待训练的时间。
+第一行打印本次运行目录 `rsi-*` 的绝对路径，随后打印角色、阶段和调用编号。`--runs` 默认是 `runs/`。`--rounds` 默认 5，表示允许的总轮数。`--rounds 1` 允许 Developer 在首轮内多次修复、重测和请求 Intake 裁决阻塞。只有检视后 Intake 要求返工才进入下一轮。`--timeout` 默认 7200 秒，分别限制每次角色调用，包含该角色等待训练的时间。
 
 ## 在 wln 容器中先做八卡预检
 
@@ -66,14 +66,24 @@ python /npu.py --baseline --ranks 8 --timeout 1800 train.py
 
 | 阶段 | 角色收到的内容 | 角色负责的输出 |
 | --- | --- | --- |
-| `analyze` · Intake | 固定的原始目标 | 需求编号、描述、文字验收条件和约束，初始 `sources` 为空 |
-| `develop` · Developer | 本轮任务、历史回归项、累计约束、上次结果及持续保留的项目副本 | 代码、验收脚本和配置、实测证据、逐项报告。通过后交付，确实无法继续时报告 `blocked` |
+| `analyze` · Intake | 固定的原始目标 | 提炼需求编号、描述、文字验收条件和约束，初始 `sources` 为空。保留明确约束，避免将参考背景、示例或估算自行升级为硬性要求 |
+| `develop` · Developer | 本轮任务、历史回归项、累计约束、上次结果及持续保留的项目副本 | 代码、验收脚本和配置、实测证据、逐项报告。全部自测通过后送审，有未解阻塞时用 `blocked` 请求 Intake 裁决 |
+| `triage` · Intake（仅阻塞时） | 原始目标、部分交付快照及阻塞依据 | 将仍可推进的工作发回 Developer，或明确所需外部条件后暂停。两种情况均保留当前轮次 |
 | `review` · Reviewer | 当轮交付快照、原始基线、有效需求 | 检视累计代码、脚本、证据和回归情况，给出带编号、位置、依据和建议的问题清单。零意见也交回 Intake |
 | `decide` · Intake | 原始目标、交付快照和检视意见 | 逐条决定采纳或拒绝并说明理由。将采纳项转化为新需求和文字验收条件，用 `sources` 关联意见编号。无需修改时确认完成 |
 
-Developer 每轮收到相同字段。`round` 和 `objective` 给出轮次与固定目标，`requirements` 是本轮需求，`regression_requirements` 列出已有需求编号，`constraints` 为累计约束，`previous_result` 首轮为 `null`，后续包含上次报告和工作区位置。完整需求可查 `public/requirements_registry.json`。被拒绝的意见保留在裁决记录里，Developer 不接收原始检视报告。
+Developer 每次收到相同的顶层字段。`round` 和 `objective` 给出轮次与固定目标，`requirements` 是本轮需求，`regression_requirements` 列出历史回归编号，`constraints` 为累计约束。`previous_result` 首次调用为 `null`，后续包含上次报告和工作区位置，阻塞裁决后还包含 `previous_result.triage`。完整需求可查 `public/requirements_registry.json`。被拒绝的意见保留在裁决记录里，Developer 不接收原始检视报告。
 
 Python 控制器负责角色调度、隔离、保存状态、检查交付格式和导出结果。`passed` 必须对每个有效需求（含回归项）提交一条通过记录，引用存在且非空的脚本与当轮证据。控制器还检查意见裁决是否完整、采纳项是否映射到新需求。**正式任务的验收脚本由 Developer 编写、发起并判定，控制器不另行执行项目验收。** 仅有文件和通过标记无法证明数值正确，Reviewer 需要核对证据。
+
+### Developer 遇到阻塞时
+
+Developer 先自行排查、修复并重测。源码缺少必要能力或拒绝目标配置时，Developer 负责补齐实现，在保留指定配置的前提下验证行为，不能仅删除检查。若确实需要裁决，报告应分别列出已完成的验证、仍能推进的源码或测试工作，以及实际缺少的外部条件，附上失败证据与尝试记录。
+
+**`blocked` 是 Developer 向同一位 Intake 提出的裁决请求。** 控制器保存部分交付并进入 `triage`，此时尚未送审。Intake 在 `summary` 中说明理由，在 `blockers` 中逐项记录类别 `kind`、缺口 `detail`、依据 `evidence` 和下一步 `next_step`，再用 `action` 指明处理方式。
+
+- **`continue`**。只要仍有源码、配置或测试可推进（`implementation`），即使同时缺资源或信息，也要继续。Intake 沿用首次分析的格式追加具体需求，赋予全新编号、可验证的文字条件和空 `sources`，在 `constraints` 中列出必要的新增约束。Developer 沿用当前工作区、本轮原任务和回归项。同一轮可多次发回。
+- **`pause`**。只有可推进的工作全部完成，剩余问题都依赖缺失的外部资源（`resource`）或无法推导的必要信息（`information`），才可暂停。Intake 说明需要谁提供什么，`requirements` 和 `constraints` 均为空数组。补足条件后从同一轮的 `develop` 恢复。
 
 ## 谁能看到哪些文件
 
@@ -83,7 +93,7 @@ Python 控制器负责角色调度、隔离、保存状态、检查交付格式�
 | --- | --- |
 | `public/` | 三方只读。`objective.json`、`requirements_registry.json`、`resources.json` 和无 Git 元数据的 `baseline/` |
 | `inbox/request.json` | 当前角色只读，控制器为每次调用写入 |
-| `inbox/delivery/` | Reviewer 检视时和 Intake 裁决时只读。裁决时额外包含 `review.json` |
+| `inbox/delivery/` | Intake 在 `triage` 读取部分交付快照，Reviewer 在 `review` 读取送审快照，Intake 在 `decide` 还可读取 `review.json`。均为只读 |
 | `memory/`、`outbox/` | 各自私有可写。角色可保存笔记，控制器将角色的结构化回复存入对应 `outbox/` |
 | `workspace/project/` | 仅 Developer 可修改项目文件，`.git` 只读。其他角色通过快照检视 |
 | `acceptance/scripts/`、`acceptance/configs/`、`experiments/round-NNN/` | Developer 写入验收脚本、配置和本轮证据。交付后其他角色可读对应快照 |
@@ -93,11 +103,17 @@ Python 控制器负责角色调度、隔离、保存状态、检查交付格式�
 
 ## 查看结果和恢复
 
-将 `RUN` 设为正式运行第一行打印的目录。以下路径随阶段推进生成。
+将 `RUN` 设为正式运行第一行打印的目录。以下路径随阶段推进生成。若正在裁决阻塞或已经暂停，先查 `blockers/` 中对应轮次最近一次尝试。通过自测后再查 `deliveries/` 中的送审记录。
 
 ```sh
 RUN=/workspace/rsi-runs/rsi-xxxxxxxx
 cat "$RUN/controller/state.json"
+
+# 首轮第一次阻塞的报告和裁决（如有）
+cat "$RUN/blockers/round-001/attempt-001/development.json"
+cat "$RUN/blockers/round-001/attempt-001/triage.json"
+
+# 首轮通过自测后的交付
 ls "$RUN/deliveries/round-001"
 cat "$RUN/deliveries/round-001/development.json"
 cat "$RUN/deliveries/round-001/review.json"
@@ -107,20 +123,32 @@ cat "$RUN/deliveries/round-001/decision.json"
 | 状态 | 含义和后续动作 |
 | --- | --- |
 | `ready` / `running` | `stage` 和 `round` 指明当前阶段与轮次。`controller/logs/<调用编号>/events.jsonl` 记录角色执行过程 |
-| `blocked` | Developer 保留了当前成果和阻塞说明，尚未进入检视。解决环境阻塞后恢复同一轮 |
+| `paused` | Intake 已裁定暂停，`stage` 为 `develop`。检查最近一次 `triage.json`，补足所需外部条件后恢复同一轮，无需提高轮数上限 |
 | `error` | 在 `error` 字段及调用日志中排查原因，恢复时从未完成阶段继续 |
 | `round_limit` | Intake 已提出下一轮需求，但总轮数用尽。提高 `--rounds` 后恢复 |
 | `completed` | 已导出 `final/`。正式任务以退出码 0 结束，未完成时返回非零 |
 
-恢复时使用原运行目录，不再提供任务文件或仓库。保留原来的执行模式、资产目录和设备顺序。下例将总上限从 1 提高到 3，普通任务省略 `--wln --assets "$ASSETS"`。
+恢复时使用原运行目录，不再提供任务文件或仓库。保留原来的执行模式、资产目录和设备顺序。下例分别展示首轮暂停和轮数用尽后的恢复命令，请按状态选用。普通任务省略 `--wln --assets "$ASSETS"`。
 
 ```sh
+# paused，补足外部条件后继续首轮
+python rsi.py --resume "$RUN" --rounds 1 --timeout 14400 --wln --assets "$ASSETS"
+
+# round_limit，将总上限从 1 提高到 3
 python rsi.py --resume "$RUN" --rounds 3 --timeout 14400 --wln --assets "$ASSETS"
 ```
 
 控制器把每轮的交付材料和最终结果分别保存，文件内容的来源如下。
 
 ```text
+blockers/round-001/attempt-001/   每次请求阻塞裁决单独留档
+  requirements.json     当次 Developer 输入
+  development.json      Developer 的阻塞报告
+  project/              控制器保存的当次部分项目快照
+  candidate.patch       当次相对初始 HEAD 的累计补丁
+  acceptance/           当次脚本和配置
+  evidence/             当次实测证据
+  triage.json           Intake 的阻塞分类、依据、行动和追加任务
 deliveries/round-001/
   requirements.json     控制器组装的 Developer 输入，需求和条件由 Intake 提出
   project/              控制器导出的 Developer 项目快照
@@ -136,7 +164,7 @@ final/
   accepted.patch        最终累计补丁
   acceptance/           最终脚本和配置
   evidence/             最后一轮交付的证据
-  review_history/       控制器汇总的历轮 JSON 记录
+  review_history/       历轮 JSON 记录，含各轮 attempt-NNN/ 下的阻塞记录
 ```
 
 `development.json` 中的证据路径相对于 Developer 工作目录。查看交付快照时，将 `experiments/round-001/` 前缀替换为同轮的 `evidence/`。完整作业日志保留在 `controller/jobs/`。RSI 不会自动修改源仓库、提交或推送。对于非空补丁，可先在与基线一致的干净仓库中检查能否应用。

@@ -21,13 +21,17 @@ REQ = obj(id=STR, description=STR, acceptance_criteria=many(STR), sources=many(S
 PLAN = dict(requirements=many(REQ), constraints=many(STR))
 CHECK = obj(id=STR, passed=BOOL, script=STR, evidence=STR, detail=STR)
 FINDING = obj(id=STR, location=STR, issue=STR, evidence=STR, suggestion=STR)
+BLOCKER = obj(kind=dict(type="string", enum=["implementation", "resource", "information"]),
+              detail=STR, evidence=STR, next_step=STR)
 SCHEMAS = {
     "analyze": obj(**PLAN),
     "develop": obj(status=dict(type="string", enum=["passed", "blocked"]), report=STR, checks=many(CHECK)),
+    "triage": obj(action=dict(type="string", enum=["continue", "pause"]), summary=STR,
+                  blockers=many(BLOCKER), **PLAN),
     "review": obj(report=STR, findings=many(FINDING)),
     "decide": obj(completed=BOOL, summary=STR, decisions=many(obj(id=STR, accept=BOOL, reason=STR)), **PLAN),
 }
-ROLES = dict(analyze="intake", develop="developer", review="reviewer", decide="intake")
+ROLES = dict(analyze="intake", develop="developer", triage="intake", review="reviewer", decide="intake")
 
 
 def validate(value, schema, key="response"):
@@ -138,7 +142,7 @@ def snapshot(dev, folder, number, base, answer, active):
     save(folder / "development.json", answer)
 
 
-def schedule(state, answer, findings=None):
+def schedule(state, answer, findings=None, *, extend=False):
     accepted = set()
     if findings is not None:
         if ids(answer["decisions"]) != ids(findings):
@@ -152,9 +156,29 @@ def schedule(state, answer, findings=None):
     if bool(reqs) == answer.get("completed", False):
         raise ValueError("Completion requires no changes, otherwise provide next requirements")
     state["constraints"] = list(dict.fromkeys(state["constraints"] + answer["constraints"]))
-    state["regression"] = [r["id"] for r in state["registry"]]
+    if extend:
+        # Triage extends the current work. Only review can start a new round.
+        state["requirements"].extend(reqs)
+    else:
+        state["regression"] = [r["id"] for r in state["registry"]]
+        state["requirements"] = list(reqs)
     state["registry"].extend(reqs)
-    state["requirements"] = reqs
+
+
+def apply_triage(state, answer):
+    """Intake can pause only for external dependencies, or extend the current task."""
+    if not answer["blockers"]:
+        raise ValueError("Intake must identify the blocking issues and cite evidence")
+    if answer["action"] == "pause":
+        if (answer["requirements"] or answer["constraints"]
+                or any(row["kind"] == "implementation" for row in answer["blockers"])):
+            raise ValueError("Only outstanding resource or information needs can justify a pause")
+        state["status"] = "paused"
+    else:
+        schedule(state, answer, extend=True)
+    state["previous_result"]["triage"] = answer
+    state["attempt"] += 1
+    state["stage"] = "develop"
 
 
 def start(source, task, out, rounds, resources, ask):
@@ -183,7 +207,7 @@ def start(source, task, out, rounds, resources, ask):
     git(project, "remote", "remove", "origin")
     git(project, "checkout", "-q", "--detach", base)
     export_tree(project, public / "baseline")
-    save(out / "controller/state.json", dict(base=base, round=1, stage="analyze", status="ready",
+    save(out / "controller/state.json", dict(base=base, round=1, attempt=1, stage="analyze", status="ready",
                                            registry=[], constraints=[], previous_result=None))
     return resume(out, ask, rounds)
 
@@ -202,6 +226,10 @@ def _publish(out, folder, summary):
         history.mkdir(parents=True)
         for path in item.glob("*.json"):
             shutil.copyfile(path, history / path.name)
+        for attempt in sorted((out / "blockers" / item.name).glob("attempt-*")):
+            (history / attempt.name).mkdir()
+            for path in attempt.glob("*.json"):
+                shutil.copyfile(path, history / attempt.name / path.name)
     (tmp / "summary.md").write_text(summary + "\n", encoding="utf-8")
     tmp.rename(final)
 
@@ -211,10 +239,16 @@ def resume(out, ask, rounds):
     path = out / "controller/state.json"
     public, deliveries = out / "public", out / "deliveries"
     state = load(path)
+    statuses = {"ready", "running", "blocked", "paused", "error", "round_limit", "completed"}
     if (rounds < 1 or not isinstance(state, dict) or state.get("stage") not in (*ROLES, "export")
             or type(state.get("round")) is not int or state["round"] < 1
-            or state.get("status") not in ("ready", "running", "blocked", "error", "round_limit", "completed")):
+            or type(state.get("attempt", 1)) is not int or state.get("attempt", 1) < 1
+            or state.get("status") not in statuses):
         raise ValueError("Invalid controller state or round limit")
+    state.setdefault("attempt", 1)
+    if state["status"] == "blocked":  # Upgrade an interrupted pre-triage run.
+        state.update(stage="triage", status="ready")
+        save(path, state)
     objective = load(public / "objective.json")["requirement"]
     while state["status"] != "completed":
         before = load(path)
@@ -244,7 +278,15 @@ def resume(out, ask, rounds):
                 request.update(requirements=state["requirements"], regression_requirements=state["regression"],
                                constraints=state["constraints"], previous_result=state["previous_result"])
                 save(folder / "requirements.json", request)
-            elif stage in ("review", "decide"):
+            elif stage in ("triage", "review", "decide"):
+                if stage == "triage":
+                    # Preserve the complete interrupted snapshot even on a failed Intake call.
+                    archive = out / "blockers" / number / f"attempt-{state['attempt']:03d}"
+                    if not archive.exists():
+                        archive.parent.mkdir(parents=True, exist_ok=True)
+                        folder.rename(archive)
+                    folder = archive
+                    request.update(attempt=state["attempt"], development=load(folder / "development.json"))
                 delivery = inbox / "delivery"
                 if delivery.exists():
                     shutil.rmtree(delivery)
@@ -262,10 +304,10 @@ def resume(out, ask, rounds):
             elif stage == "develop":
                 snapshot(root, folder, number, state["base"], answer, ids(state["registry"]))
                 state["previous_result"] = dict(round=n, workspace="workspace/project/", **answer)
-                if answer["status"] == "blocked":
-                    save(path, dict(state, status="blocked"))
-                    return 1
-                state["stage"] = "review"
+                state["stage"] = "triage" if answer["status"] == "blocked" else "review"
+            elif stage == "triage":
+                apply_triage(state, answer)
+                save(folder / "triage.json", answer)
             elif stage == "review":
                 ids(answer["findings"])
                 save(folder / "review.json", answer)
@@ -276,7 +318,10 @@ def resume(out, ask, rounds):
                 state["stage"] = "export" if answer["completed"] else "develop"
                 if not answer["completed"]:
                     state["round"] += 1
+                    state["attempt"] = 1
             save(path, state)
+            if state["status"] == "paused":
+                return 1
         except (Exception, KeyboardInterrupt) as exc:
             save(path, dict(before, status="error", error=str(exc)))
             raise
