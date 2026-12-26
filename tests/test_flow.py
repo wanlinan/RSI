@@ -1,222 +1,254 @@
+"""Exercise real git snapshots and handoffs with deterministic role responses."""
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
-import rsi
-
-
-SCRIPT = """\
-import json
-import os
-from pathlib import Path
-
-value = int(Path("value").read_text())
-Path("acceptance-only.txt").write_text("scratch")
-rows = [dict(id="C1", passed=value >= 2, evidence=f"value={value}")]
-Path(os.environ["RSI_RESULTS"]).write_text(json.dumps(rows), encoding="utf8")
-"""
+import flow
 
 
-def intake(script=SCRIPT):
-    return dict(report="plan", criteria=["value >= 2"], script=script)
+def read(path):
+    return json.loads(path.read_text(encoding="utf8"))
 
 
-def development():
-    return dict(report="changed")
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf8")
 
 
-def review(ctx, findings, fixed=True, maintain=False):
-    return dict(report="review", findings=findings,
-                assessment=[dict(passed=True, evidence="test")],
-                verification=[dict(id=k, fixed=fixed, evidence="source") for k in ctx["required"]],
-                reconsideration=[dict(id=k, maintain=maintain, reason="evidence") for k in ctx["disputed"]])
+def requirement(key, *sources):
+    return dict(id=key, description=f"Implement {key}",
+                acceptance_criteria=[f"Demonstrate {key}"], sources=list(sources))
 
 
-def ruling(ctx, accept):
-    return dict(report="decision", decisions=[
-        dict(id=k, accept=accept, reason="scope") for k in ctx["proposals"]])
+def review(*ids):
+    return dict(report="reviewed", findings=[
+        dict(id=key, location="value:1", issue=f"assessment {key}",
+             evidence="observed in candidate", suggestion="correct the value") for key in ids
+    ])
+
+
+def decide(*, accepted=(), rejected=(), more=()):
+    decisions = [dict(id=key, accept=True, reason="required") for key in accepted]
+    decisions += [dict(id=key, accept=False, reason="outside scope") for key in rejected]
+    return dict(completed=not more, summary="Intake decision", decisions=decisions,
+                requirements=list(more), constraints=[])
 
 
 class Workflow(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
-        self.repo = root / "source"
-        self.out = root / "out"
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.repo, self.out = self.root / "source", self.root / "run"
         self.repo.mkdir()
         self.out.mkdir()
-        rsi.git(self.repo, "init", "-q")
-        (self.repo / "value").write_text("0")
-        rsi.git(self.repo, "add", ".")
-        rsi.git(self.repo, "-c", "user.name=test", "-c", "user.email=test@example.org",
-                "commit", "-qm", "base")
-        self.task = dict(requirement="value >= 2")
+        self.git("init", "-q")
+        write(self.repo / "value", "original")
+        self.git("add", "value")
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "base")
+        self.task = dict(requirement="Change the value")
+        self.calls = []
+        self.requests = []
+        self.marker = self.root / "controller-ran-script"
+        self.state = self.out / "controller/state.json"
 
-    def test_feedback_and_delivery(self):
-        calls = []
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.repo)
 
-        def fake(role, repo, folder, context, timeout):
-            calls.append(role)
-            if role == "intake":
-                return intake()
-            if role == "adjudicate":
-                return ruling(context, True)
-            if role == "develop":
-                self.assertFalse((repo / "acceptance-only.txt").exists())
-                n = len(context["history"]) + 1
-                if n == 2:
-                    self.assertFalse(context["history"][-1]["acceptance"]["passed"])
-                if n == 3:
-                    self.assertIn("R2-P1-1", context["required"])
-                (repo / "value").write_text(str(n))
-                (repo / "new.bin").write_bytes(b"\0abc")
-                return development()
-            if role == "review":
-                self.assertTrue(context["acceptance"]["passed"])
-                self.assertFalse((repo / "acceptance-only.txt").exists())
-                return review(context, [] if (repo / "value").read_text() == "3" else ["fix"])
-            self.fail(f"Unexpected role {role}")
+    def start(self, rounds=1):
+        flow.start(self.repo, self.task, self.out, rounds, {}, self.ask)
 
-        with patch("rsi.agent", fake):
-            self.assertEqual(rsi.run(self.repo, self.task, self.out, 3, 30), 0)
-        self.assertEqual(calls, ["intake", "develop", "develop", "review", "adjudicate", "develop", "review"])
-        self.assertEqual((self.repo / "value").read_text(), "0")
-        self.assertFalse((self.out / "final/acceptance-only.txt").exists())
-        rsi.git(self.repo, "apply", str(self.out / "accepted.patch"))
-        self.assertEqual((self.repo / "value").read_text(), "3")
-        self.assertEqual((self.repo / "new.bin").read_bytes(), b"\0abc")
-        self.assertFalse((self.repo / "acceptance-only.txt").exists())
+    def ask(self, stage, root, request, schema):
+        self.calls.append(stage)
+        self.assertEqual(read(root / "inbox/request.json"), request)
+        if stage == "analyze":
+            write(root / "memory/private.md", "intake private note")
+            return dict(requirements=[requirement("R1")], constraints=["Preserve behavior"])
+        if stage == "develop":
+            self.requests.append(request)
+            self.assertNotIn("intake private note", json.dumps(request))
+            self.assertNotIn("reviewer private note", json.dumps(request))
+            self.assertNotIn("assessment F2", json.dumps(request))
+            self.assertFalse((root / "inbox/delivery/review.json").exists())
+            return self.develop(root, request)
+        delivery = root / "inbox/delivery"
+        self.assertTrue((delivery / "project/value").is_file())
+        self.assertTrue((delivery / "candidate.patch").is_file())
+        self.assertTrue((delivery / "acceptance/scripts/check.py").is_file())
+        self.assertTrue(any(path.is_file() for path in (delivery / "evidence").rglob("*")))
+        self.assertFalse((delivery / "project/private.md").exists())
+        self.assertNotIn("developer private note", json.dumps(request))
+        if stage == "review":
+            write(root / "memory/private.md", "reviewer private note")
+            return self.inspect(delivery)
+        self.assertEqual(stage, "decide")
+        self.assertEqual((root / "memory/private.md").read_text(), "intake private note")
+        return self.decide(read(delivery / "review.json"))
 
-    def test_exhausted(self):
-        with patch("rsi.agent", side_effect=[intake(), development()]) as agent:
-            self.assertEqual(rsi.run(self.repo, self.task, self.out, 1, 30), 1)
-            self.assertEqual(agent.call_count, 2)
-        self.assertFalse((self.out / "accepted.patch").exists())
+    def develop(self, root, request):
+        n = request["round"]
+        write(root / "memory/private.md", "developer private note")
+        write(root / "workspace/project/value", str(n))
+        script = "acceptance/scripts/check.py"
+        evidence = f"experiments/round-{n:03d}/result.log"
+        # Any attempt by the controller to execute this script is a test failure.
+        write(root / script, f"from pathlib import Path\nPath({str(self.marker)!r}).touch()\n")
+        write(root / evidence, f"observed value {n}")
+        ids = request["regression_requirements"] + [req["id"] for req in request["requirements"]]
+        checks = [dict(id=key, passed=True, script=script, evidence=evidence, detail="checked")
+                  for key in ids]
+        return dict(report="developed", status="passed", checks=checks)
 
-    def test_invalid_task(self):
-        for checks in [[], ["echo"], [[]]]:
-            path = self.out / "input"
-            rsi.save(path, dict(requirement="x", checks=checks))
-            with self.assertRaises(ValueError):
-                rsi.load_task(path)
+    def inspect(self, delivery):
+        return review()
 
-    def test_invalid_assessment(self):
-        response = review({"required": {}, "disputed": {}}, [])
-        response["assessment"][0]["passed"] = "false"
-        rsi.save(self.out / "review.json", response)
-        with patch("subprocess.run"), self.assertRaises(ValueError):
-            rsi.agent("review", self.repo, self.out, {}, 30)
+    def decide(self, report):
+        return decide()
 
-    def test_mixed_then_recheck(self):
-        calls = []
+    def test_no_findings_still_requires_intake_and_never_executes_developer_scripts(self):
+        self.start()
+        self.assertEqual(self.calls, ["analyze", "develop", "review", "decide"])
+        self.assertEqual(read(self.state)["status"], "completed")
+        self.assertFalse(self.marker.exists())
+        self.assertFalse((self.out / "accept.py").exists())
+        self.assertEqual((self.repo / "value").read_text(), "original")
+        final = self.out / "final"
+        self.assertEqual((final / "project/value").read_text(), "1")
+        self.assertTrue((final / "acceptance/scripts/check.py").is_file())
+        self.assertTrue((final / "summary.md").is_file())
+        self.assertFalse(list(final.rglob("private.md")))
+        self.git("apply", str(final / "accepted.patch"))
+        self.assertEqual((self.repo / "value").read_text(), "1")
 
-        def fake(role, repo, folder, ctx, timeout):
-            calls.append(role)
-            if role == "intake":
-                return intake()
-            self.assertEqual(ctx["plan"]["criteria"], ["value >= 2"])
-            if role == "develop":
-                n = calls.count(role)
-                if n > 1:
-                    self.assertEqual(list(ctx["required"]), ["R1-P1-1"])
-                (repo / "value").write_text(str(n + 1))
-                return development()
-            if role == "adjudicate":
-                result = ruling(ctx, True)
-                result["decisions"][1]["accept"] = False
-                return result
-            n = calls.count(role)
-            if n == 2:
-                self.assertEqual(list(ctx["disputed"]), ["R1-P1-2"])
-                self.assertEqual(list(ctx["queued"]), ["R1-P1-1"])
-                self.assertEqual(calls.count("develop"), 1)
-            return review(ctx, ["first", "second"] if n == 1 else [], fixed=n == 4)
+    def test_mixed_decisions_limit_and_resume(self):
+        self.inspect = lambda delivery: review("F1", "F2") if len(self.requests) == 1 else review("F3")
 
-        with patch("rsi.agent", fake):
-            self.assertEqual(rsi.run(self.repo, self.task, self.out, 3, 30), 0)
-        self.assertEqual((self.out / "final/value").read_text(), "4")
+        def rule(report):
+            if len(self.requests) == 1:
+                self.assertEqual([row["id"] for row in report["findings"]], ["F1", "F2"])
+                return decide(accepted=["F1"], rejected=["F2"], more=[requirement("R2", "F1")])
+            return decide(rejected=["F3"])
 
-    def test_dispute_never_delivers(self):
-
-        def fake(role, repo, folder, ctx, timeout):
-            if role == "review":
-                return review(ctx, [] if ctx["disputed"] else ["bug"], maintain=True)
-            if role == "adjudicate":
-                return ruling(ctx, False)
-            if role == "develop":
-                (repo / "value").write_text("2")
-                return development()
-            return intake()
-
-        with patch("rsi.agent", fake):
-            self.assertEqual(rsi.run(self.repo, self.task, self.out, 2, 30, passes=2), 1)
+        self.decide = rule
+        self.start()
+        self.assertEqual(read(self.state)["status"], "round_limit")
         self.assertFalse((self.out / "final").exists())
-        self.assertIn("disputed", (self.out / "result.json").read_text())
+        old = self.out / "deliveries/round-001"
+        self.assertEqual((old / "project/value").read_text(), "1")
+        first_patch = (old / "candidate.patch").read_bytes()
+        develop = self.develop
 
-    def test_unmet_criterion_blocks_delivery(self):
-        bad = review({"required": {}, "disputed": {}}, [])
-        bad["assessment"][0]["passed"] = False
-        (self.repo / "value").write_text("2")
-        rsi.git(self.repo, "-c", "user.name=test", "-c", "user.email=test@example.org",
-                "commit", "-qam", "satisfy script")
-        with patch("rsi.agent", side_effect=[intake(), development(), bad]):
-            with self.assertRaisesRegex(ValueError, "Unmet criteria"):
-                rsi.run(self.repo, self.task, self.out, 1, 30)
+        def rework(root, request):
+            self.assertEqual((root / "workspace/project/value").read_text(), "1")
+            self.assertTrue((root / "acceptance/scripts/check.py").exists())
+            return develop(root, request)
+
+        self.develop = rework
+        flow.resume(self.out, self.ask, 2)
+        self.assertEqual(self.calls, ["analyze", "develop", "review", "decide",
+                                      "develop", "review", "decide"])
+        one, two = self.requests
+        self.assertEqual(set(one), {"round", "objective", "requirements", "regression_requirements",
+                                    "constraints", "previous_result"})
+        self.assertEqual(set(one), set(two))
+        self.assertEqual(one["objective"], two["objective"])
+        self.assertIsNone(one["previous_result"])
+        self.assertTrue(two["previous_result"])
+        self.assertEqual(two["requirements"], [requirement("R2", "F1")])
+        self.assertEqual(two["regression_requirements"], ["R1"])
+        self.assertIn("Preserve behavior", two["constraints"])
+        self.assertEqual(read(self.state)["status"], "completed")
+        self.assertEqual((old / "project/value").read_text(), "1")
+        self.assertEqual((old / "candidate.patch").read_bytes(), first_patch)
+        self.assertEqual((self.out / "final/project/value").read_text(), "2")
+        self.assertFalse(self.marker.exists())
+
+    def test_blocked_resumes_same_round_with_work_in_place(self):
+        develop = self.develop
+
+        def blocked(root, request):
+            self.assertEqual(request["round"], 1)
+            source = root / "workspace/project/value"
+            if len(self.requests) == 1:
+                write(source, "work in progress")
+                return dict(status="blocked", report="no devices available", checks=[])
+            self.assertEqual(source.read_text(), "work in progress")
+            return develop(root, request)
+
+        self.develop = blocked
+        self.start()
+        self.assertEqual(self.calls, ["analyze", "develop"])
+        self.assertEqual(read(self.state)["status"], "blocked")
+        self.assertFalse((self.out / "final").exists())
+        flow.resume(self.out, self.ask, 1)
+        self.assertEqual(self.calls, ["analyze", "develop", "develop", "review", "decide"])
+        self.assertEqual(read(self.state)["status"], "completed")
+
+    def test_missing_evidence_stops_before_review(self):
+        develop = self.develop
+
+        def missing(root, request):
+            output = develop(root, request)
+            output["checks"][0]["evidence"] = "experiments/round-001/absent.log"
+            return output
+
+        self.develop = missing
+        with self.assertRaises(ValueError):
+            self.start()
+        self.assertEqual(self.calls, ["analyze", "develop"])
+        self.assertEqual(read(self.state)["status"], "error")
         self.assertFalse((self.out / "final").exists())
 
-    def test_id_coverage(self):
-        for rows in [[], [{"id": "other"}], [{"id": "a"}] * 2]:
-            with self.assertRaises(ValueError):
-                rsi.indexed(rows, {"a": {}})
+    def test_unaddressed_finding_prevents_completion(self):
+        self.inspect = lambda _: review("F1")
+        with self.assertRaises(ValueError):
+            self.start()
+        self.assertEqual(read(self.state)["status"], "error")
+        self.assertFalse((self.out / "final").exists())
 
-    def test_cli_contract(self):
-        task = rsi.load_task(Path(rsi.__file__).with_name("task.example.json"))
-        self.assertEqual(set(task), {"requirement"})
-        outputs = {
-            "intake": intake(),
-            "develop": development(),
-            "review": review({"required": {}, "disputed": {}}, ["bug"]),
-            "adjudicate": dict(report="fix", decisions=[dict(id="X", accept=True, reason="bug")]),
-        }
+    def test_accepted_finding_requires_new_task(self):
+        self.inspect = lambda _: review("F1")
+        self.decide = lambda _: decide(accepted=["F1"])
+        with self.assertRaises(ValueError):
+            self.start()
+        self.assertEqual(read(self.state)["status"], "error")
+        self.assertFalse((self.out / "final").exists())
 
-        def cli(cmd, **kwargs):
-            output = Path(cmd[cmd.index("-o") + 1])
-            role = output.stem
-            self.assertIn(rsi.ROLES[role], kwargs["input"].decode())
-            schema = json.loads(Path(cmd[cmd.index("--output-schema") + 1]).read_text())
-            self.assertEqual(set(schema["required"]), set(outputs[role]))
-            rsi.save(output, outputs[role])
+    def test_resume_cannot_bypass_invalid_state(self):
+        write(self.state, '{"stage":"unknown","status":"error"}')
+        with self.assertRaises(ValueError):
+            flow.resume(self.out, self.ask, 1)
+        self.assertEqual(self.calls, [])
 
-        with patch("subprocess.run", cli):
-            for role, expected in outputs.items():
-                self.assertEqual(rsi.agent(role, self.repo, self.out, {"task": task}, 30), expected)
+    def test_evidence_cannot_reference_private_memory(self):
+        develop = self.develop
 
-    def test_invalid_acceptance_blocks_review(self):
-        row = dict(id="C1", passed=True, evidence="value=2")
-        cases = {
-            "no-file": None,
-            "missing-id": [],
-            "duplicate": [row, row],
-            "unknown": [dict(row, id="C2")],
-            "no-evidence": [dict(row, evidence="  ")],
-            "bad-boolean": [dict(row, passed="true")],
-            "nonzero": [row],
-        }
-        for name, rows in cases.items():
-            with self.subTest(case=name):
-                out = self.out / name
-                out.mkdir()
-                script = "import os, pathlib\n"
-                if rows is not None:
-                    script += f'pathlib.Path(os.environ["RSI_RESULTS"]).write_text({json.dumps(rows)!r})\n'
-                if name == "nonzero":
-                    script += "raise SystemExit(7)\n"
-                with patch("rsi.agent", side_effect=[intake(script), development()]) as agent:
-                    self.assertEqual(rsi.run(self.repo, self.task, out, 1, 30), 1)
-                    self.assertEqual(agent.call_count, 2)
-                self.assertFalse((out / "accepted.patch").exists())
-                result = json.loads((out / "result.json").read_text(encoding="utf8"))
-                self.assertFalse(result["history"][0]["acceptance"]["passed"])
+        def invalid(root, request):
+            output = develop(root, request)
+            output["checks"][0]["evidence"] = "experiments/round-001/../../memory/private.md"
+            return output
+
+        self.develop = invalid
+        with self.assertRaises(ValueError):
+            self.start()
+        self.assertEqual(self.calls, ["analyze", "develop"])
+        self.assertFalse((self.out / "final").exists())
+
+    def test_regression_checks_cannot_be_omitted(self):
+        self.inspect = lambda _: review("F1")
+        self.decide = lambda _: decide(accepted=["F1"], more=[requirement("R2", "F1")])
+        develop = self.develop
+
+        def skip_old(root, request):
+            output = develop(root, request)
+            if request["round"] == 2:
+                output["checks"] = [row for row in output["checks"] if row["id"] != "R1"]
+            return output
+
+        self.develop = skip_old
+        with self.assertRaises(ValueError):
+            self.start(rounds=2)
+        self.assertEqual(self.calls, ["analyze", "develop", "review", "decide", "develop"])
+        self.assertFalse((self.out / "final").exists())
