@@ -1,6 +1,6 @@
 # 固定需求 RSI
 
-给定一个本地 Git 仓库、一条固定需求和一组验收命令，控制器调用 Codex 自动分析、开发、检视和返工。通过后输出可应用的 Git 补丁。运行期间需求不变，迭代的是目标项目代码。
+给定一个本地 Git 仓库和一条固定需求，控制器调用 Codex 自动分析、开发、自测、检视和返工。通过后输出可应用的 Git 补丁。运行期间需求不变，迭代的是目标项目代码。
 
 ## 启动
 
@@ -10,22 +10,26 @@
 python -c "import shutil; shutil.copyfile('task.example.json', 'task.json')"
 ```
 
-编辑 [task.example.json](task.example.json) 的副本 `task.json`，把 `requirement` 换成目标和边界条件，把 `checks` 换成项目的验收命令。每条命令是参数数组，按顺序在测试副本根目录直接执行，退出码 0 表示通过。需要安装依赖时将准备命令放在最前面。命令不会自动展开管道、变量或通配符。
+编辑 `task.json`，只填写 `requirement`。旧配置请删除 `checks`。
+
+```json
+{"requirement": "在项目根目录新增 math_utils.py，实现支持负数的 add(a, b) 函数。"}
+```
 
 ```sh
 python rsi.py task.json --repo /path/to/project --rounds 5 --passes 5 --timeout 1800
 ```
 
-省略 `--repo` 时使用当前目录。只读取启动时的 HEAD 提交，未提交文件、被忽略的依赖和子模块工作区不会复制。每次调用模型和每条验收命令分别计时，单位为秒。每次启动创建独立的 `runs/rsi-*` 目录并打印路径。
+省略 `--repo` 时使用当前目录。只读取启动时的 HEAD 提交，未提交文件、被忽略的依赖和子模块工作区不会复制。每次 Agent 调用单独计时，单位为秒。每次启动创建独立的 `runs/rsi-*` 目录并打印路径。
 
 ## Intake 统筹流程
 
-1. Intake 读取基线和任务，生成开发计划及非空的验收条件列表。每轮开发和检视都收到原始需求和同一份条件。用户的命令固定执行，模型生成的条件由 Reviewer 逐项举证。
-2. Developer 在持续保留的工作区开发、自测。每轮收到全部未关闭的必改项及最近三轮历史。控制器提取相对基线的补丁，在独立副本执行验收。失败直接返工。
-3. Reviewer 在新副本核对补丁。assessment 按条件顺序给出结论和证据，verification 按 ID 验证上轮必改项，findings 列出新增意见。
+1. Intake 读取基线和任务，生成开发计划及非空的验收条件列表。每轮开发和检视都收到原始需求和同一份条件。条件按顺序编号 C1、C2 等，由 Intake 给出验证方法。
+2. Developer 自行设计、编写和执行测试，失败后修复并重测。每轮收到全部未关闭的必改项及最近三轮历史。Developer 对最终代码逐条填写 self_tests，包含条件 ID、命令或步骤、实际证据和通过状态。Python 校验报告格式和 ID 覆盖，不执行验收命令。任一项失败或无法验证时跳过检视，在原开发副本继续下一轮。
+3. Reviewer 在新副本核对补丁和开发自测证据。assessment 按条件顺序给出结论和证据，verification 按 ID 验证上轮必改项，findings 列出新增意见。
 4. Python 为新意见编号，例如 R2-P1-3 表示第 2 轮第 1 次检视的第 3 条。Intake 通过 adjudicate 逐条裁决。接纳的意见进入 queued，未接纳的带理由进入 disputed。
 5. 有争议时在同一补丁上重新检视。Reviewer 在 reconsideration 中逐条撤回或补证维持，维持的送 Intake 再裁决。已接纳项一直保留，争议清空后和未修复项一起交给开发。每次调用都是新会话，通过 JSON 传递上下文。
-6. 命令全部通过、每条条件满足、没有未解决意见才交付。漏报或重复 ID、条件数量错误或条件未通过却无可处理意见均停止报错。开发最多 --rounds 轮，每份补丁最多 --passes 次检视，均默认 5。
+6. 开发自测全部通过、每条条件满足、没有未解决意见才交付。漏报或重复 ID、条件数量错误或条件未通过却无可处理意见均停止报错。开发最多 --rounds 轮，每份补丁最多 --passes 次检视，均默认 5。
 
 ## 运行目录和内容来源
 
@@ -39,10 +43,8 @@ runs/rsi-*/
 ├── round-N/
 │   ├── develop.json         A  Developer 变更和自测报告
 │   ├── candidate.patch      P  本轮累计补丁
-│   ├── test/                P  验收副本，命令可能生成文件
-│   ├── check-K.log          P  第 K 条命令输出
-│   ├── checks.json          P  验收结果
-│   └── pass-M/                 验收通过后才创建
+│   ├── self_test_status.json P  条件编号与未通过项
+│   └── pass-M/                 开发自测全部通过后才创建
 │       ├── review/          P  独立检视副本
 │       ├── review.json      A  Reviewer 条件核对、复检、争议回应和新意见
 │       ├── adjudicate.json  A  Intake 逐条裁决和理由，有待裁决意见时生成
@@ -66,9 +68,9 @@ git -C /path/to/project apply /absolute/path/to/accepted.patch
 | 0 | accepted / already_satisfied | 通过。后者为空补丁，无需应用 |
 | 1 | disputed | 检视次数用尽仍有争议，不交付 |
 | 1 | exhausted | 用完轮次仍未通过 |
-| 2 | error | 配置、Git、模型或命令启动异常，检查对应日志 |
+| 2 | error | 配置、Git、模型或报告异常，检查对应日志 |
 
-每轮的 `candidate.patch`、角色 JSON、日志和副本保留在 `round-N/`。大型仓库需要预留磁盘空间。日志可能含源码和敏感信息。只在可信仓库或隔离环境运行，验收命令以当前用户权限执行，Git 副本不提供系统级隔离。若要防止项目自身测试被削弱，可使用仓库外的固定验收脚本。
+每轮的 `candidate.patch`、角色 JSON、日志和副本保留在 `round-N/`。大型仓库需要预留磁盘空间。日志可能含源码和敏感信息。只在可信仓库或隔离环境运行，Git 副本不提供系统级隔离。自测结论由 Developer 报告，Python 不复跑测试。Reviewer 需要核查证据是否足以支撑结论。
 
 ## 控制器测试
 

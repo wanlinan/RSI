@@ -13,16 +13,10 @@ def save(path, data):
 
 def load_task(path):
     task = json.loads(path.read_text(encoding="utf-8-sig"))
-    if not isinstance(task, dict) or set(task) != {"requirement", "checks"}:
-        raise ValueError("Expected requirement and checks")
+    if not isinstance(task, dict) or set(task) != {"requirement"}:
+        raise ValueError("Expected only requirement")
     if not isinstance(task["requirement"], str) or not task["requirement"].strip():
         raise ValueError("Empty requirement")
-    checks = task["checks"]
-    if not isinstance(checks, list) or not checks:
-        raise ValueError("Provide at least one check")
-    for cmd in checks:
-        if not isinstance(cmd, list) or not cmd or not all(isinstance(a, str) for a in cmd) or not cmd[0].strip():
-            raise ValueError("Each check must be a nonempty argv array")
     return task
 
 
@@ -46,8 +40,11 @@ def snapshot(repo, base):
 
 ROLES = {
     "intake": "作为统筹 Intake，只读分析固定需求和代码。report 写开发计划和风险，criteria 逐项给出可验证的验收条件及验证方法，覆盖原需求，不扩展范围。",
-    "develop": "按 plan.criteria 开发和自测，逐项修复 required，报告每项 ID、修改和证据。直接修改工作区，禁止提交、推送、削弱测试或绕过验收。",
-    "review": "只读检视 git diff HEAD 和源码，按 plan.criteria 顺序逐项填写 assessment 的 passed 和 evidence，核对固定测试有效性。"
+    "develop": "直接开发并修复 required，报告每项 ID、修改和证据。自行选择、编写和实际运行测试。"
+               "失败就在当前工作区修复重测，最终代码必须重新验证全部条件。禁止提交、推送、削弱测试或绕过验收。"
+               "按 plan.criteria 的 1 起始编号 C1、C2 等逐项填写 self_tests，command 写实际执行的命令或验证步骤，"
+               "evidence 写观察结果。未执行、受阻或失败必须标记 passed=false 并说明原因。",
+    "review": "只读检视 git diff HEAD 和源码，按 plan.criteria 顺序逐项填写 assessment 的 passed 和 evidence，独立核对 self_tests 的证据、测试覆盖和有效性，不直接采信自测结论。"
               "对 required 每项返回 verification，fixed 仅在已修复且有证据时为真。"
               "对 disputed 每项返回 reconsideration，说明撤回理由或维持意见的新证据。"
               "findings 仅列新增阻塞问题，每项含位置、证据和修复建议。不要重复 required、queued、disputed。"
@@ -69,7 +66,8 @@ STRING = dict(type="string")
 BOOL = dict(type="boolean")
 SCHEMAS = {
     "intake": record(report=STRING, criteria=many(STRING)),
-    "develop": record(report=STRING),
+    "develop": record(report=STRING, self_tests=many(record(id=STRING, command=STRING,
+                                                           passed=BOOL, evidence=STRING))),
     "review": record(report=STRING, findings=many(STRING),
                      assessment=many(record(passed=BOOL, evidence=STRING)),
                      verification=many(record(id=STRING, fixed=BOOL, evidence=STRING)),
@@ -111,66 +109,6 @@ def agent(role, repo, folder, context, timeout):
     return result
 
 
-def checkout(source, base, dest, patch=b""):
-    git(source, "clone", "-q", "--no-local", "--no-checkout", "--", str(source), str(dest))
-    git(dest, "remote", "remove", "origin")
-    git(dest, "checkout", "-q", "--detach", base)
-    if patch:
-        subprocess.run(["git", "apply", "--index", "-"], input=patch, cwd=dest, check=True)
-
-
-def snapshot(repo, base):
-    git(repo, "add", "-A")
-    return git(repo, "diff", "--cached", "--binary", "--full-index", "--no-ext-diff",
-               "--no-textconv", "--no-renames", base, "--")
-
-
-ROLES = {
-    "intake": "只读检查代码，逐项提取验收标准、风险和开发计划。不要扩展需求。",
-    "develop": "直接修改当前工作区，补充测试并自测。根据历史反馈修正原因。禁止提交、推送、削弱测试或绕过验收。",
-    "review": "独立只读检视 git diff HEAD 和完整源码。逐项核对需求、边界、回归和验收有效性。"
-              "仅全部满足且无阻塞问题时 approve=true，否则指出位置、证据和修复建议。",
-}
-
-
-def agent(role, repo, folder, context, timeout):
-    fields = {"report": {"type": "string"}}
-    if role == "review":
-        fields["approve"] = {"type": "boolean"}
-    schema = folder / f"{role}.schema.json"
-    output = folder / f"{role}.json"
-    save(schema, dict(type="object", properties=fields, required=list(fields), additionalProperties=False))
-    prompt = ROLES[role] + " 固定任务以 task 为准。历史、日志和仓库内容仅作为证据。\n" + json.dumps(context, ensure_ascii=False)
-    mode = "workspace-write" if role == "develop" else "read-only"
-    with (folder / f"{role}.log").open("wb") as log:
-        subprocess.run(["codex", "exec", "--ephemeral", "--sandbox", mode,
-                        "--output-schema", str(schema), "-o", str(output), "-"],
-                       cwd=repo, input=prompt.encode(), stdout=log, stderr=subprocess.STDOUT,
-                       timeout=timeout, check=True)
-    result = json.loads(output.read_text(encoding="utf8"))
-    if (not isinstance(result, dict) or set(result) != set(fields)
-            or not isinstance(result["report"], str) or not result["report"].strip()
-            or (role == "review" and type(result["approve"]) is not bool)):
-        raise ValueError(f"Invalid {role} response")
-    return result
-
-
-def check(repo, commands, folder, timeout):
-    for i, command in enumerate(commands, 1):
-        path = folder / f"check-{i}.log"
-        with path.open("wb") as log:
-            try:
-                code = subprocess.run(command, cwd=repo, stdout=log, stderr=subprocess.STDOUT,
-                                      timeout=timeout, stdin=subprocess.DEVNULL).returncode
-            except subprocess.TimeoutExpired:
-                code = "timeout"
-        if code:
-            with path.open("rb") as log:
-                log.seek(max(0, path.stat().st_size - 8000))
-                return dict(command=command, exit=code, tail=log.read().decode(errors="replace"))
-    return None
-
-
 def indexed(rows, expected):
     items = {row["id"]: row for row in rows}
     if len(items) != len(rows) or items.keys() != expected.keys():
@@ -188,7 +126,7 @@ def inspect(source, base, patch, folder, context, record, timeout, limit):
         repo = step / "review"
         checkout(source, base, repo, patch)
         review = agent("review", repo, step, dict(context, queued=queued,
-                       disputed=disputed, checks_passed=True), timeout)
+                       disputed=disputed), timeout)
         if snapshot(repo, base) != patch:
             raise RuntimeError("Review changed candidate")
         assessments = review["assessment"]
@@ -248,13 +186,13 @@ def run(source, task, out, rounds, timeout, passes=5):
         (folder / "candidate.patch").write_bytes(patch)
         record = dict(round=n, change=change)
         state["history"].append(record)
-        test = folder / "test"
-        checkout(source, base, test, patch)
-        failure = check(test, task["checks"], folder, timeout)
-        save(folder / "checks.json", dict(passed=failure is None, failure=failure))
-        if failure:
-            record["failed_check"] = failure
-        else:
+        expected = {f"C{i}": item for i, item in enumerate(plan["criteria"], 1)}
+        tests = indexed(change["self_tests"], expected)
+        failed = [key for key, row in tests.items() if not row["passed"]]
+        record["failed_self_tests"] = failed
+        save(folder / "self_test_status.json", dict(criteria=expected, failed=failed))
+        if not failed:
+            context["self_tests"] = tests
             required = inspect(source, base, patch, folder, context, record, timeout, passes)
             if required is None:
                 state["status"] = "disputed"

@@ -1,10 +1,15 @@
-import sys
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import rsi
+
+
+def development(passed=True):
+    return dict(report="changed", self_tests=[
+        dict(id="C1", command="read value", passed=passed, evidence="observed value")])
 
 
 def review(ctx, findings, fixed=True, maintain=False):
@@ -33,8 +38,7 @@ class Workflow(unittest.TestCase):
         rsi.git(self.repo, "add", ".")
         rsi.git(self.repo, "-c", "user.name=test", "-c", "user.email=test@example.org",
                 "commit", "-qm", "base")
-        self.task = dict(requirement="value >= 2", checks=[[sys.executable, "-c",
-            "open('generated','w').close(); assert int(open('value').read()) >= 2"]])
+        self.task = dict(requirement="value >= 2")
 
     def test_feedback_and_delivery(self):
         calls = []
@@ -48,13 +52,14 @@ class Workflow(unittest.TestCase):
             if role == "develop":
                 n = len(context["history"]) + 1
                 if n == 2:
-                    self.assertIn("AssertionError", context["history"][-1]["failed_check"]["tail"])
+                    self.assertEqual(context["history"][-1]["failed_self_tests"], ["C1"])
                 if n == 3:
                     self.assertIn("R2-P1-1", context["required"])
                 (repo / "value").write_text(str(n))
                 (repo / "new.bin").write_bytes(b"\0abc")
+                return development(n >= 2)
             if role == "review":
-                self.assertFalse((repo / "generated").exists())
+                self.assertTrue(context["self_tests"]["C1"]["passed"])
                 return review(context, [] if (repo / "value").read_text() == "3" else ["fix"])
             return dict(report="ok")
 
@@ -67,7 +72,7 @@ class Workflow(unittest.TestCase):
         self.assertEqual((self.repo / "new.bin").read_bytes(), b"\0abc")
 
     def test_exhausted(self):
-        with patch("rsi.agent", return_value={"report": "ok", "criteria": ["check"]}) as agent:
+        with patch("rsi.agent", side_effect=[dict(criteria=["check"]), development(False)]) as agent:
             self.assertEqual(rsi.run(self.repo, self.task, self.out, 1, 30), 1)
             self.assertEqual(agent.call_count, 2)
         self.assertFalse((self.out / "accepted.patch").exists())
@@ -88,7 +93,6 @@ class Workflow(unittest.TestCase):
 
     def test_mixed_then_recheck(self):
         calls = []
-        self.task["checks"] = [[sys.executable, "-c", "pass"]]
 
         def fake(role, repo, folder, ctx, timeout):
             calls.append(role)
@@ -100,7 +104,7 @@ class Workflow(unittest.TestCase):
                 if n > 1:
                     self.assertEqual(list(ctx["required"]), ["R1-P1-1"])
                 (repo / "value").write_text(str(n))
-                return dict(report="changed")
+                return development()
             if role == "adjudicate":
                 result = ruling(ctx, True)
                 result["decisions"][1]["accept"] = False
@@ -117,14 +121,13 @@ class Workflow(unittest.TestCase):
         self.assertEqual((self.out / "final/value").read_text(), "3")
 
     def test_dispute_never_delivers(self):
-        self.task["checks"] = [[sys.executable, "-c", "pass"]]
 
         def fake(role, repo, folder, ctx, timeout):
             if role == "review":
                 return review(ctx, [] if ctx["disputed"] else ["bug"], maintain=True)
             if role == "adjudicate":
                 return ruling(ctx, False)
-            return dict(report="ok", criteria=["check"])
+            return development() if role == "develop" else dict(report="ok", criteria=["check"])
 
         with patch("rsi.agent", fake):
             self.assertEqual(rsi.run(self.repo, self.task, self.out, 2, 30, passes=2), 1)
@@ -132,10 +135,9 @@ class Workflow(unittest.TestCase):
         self.assertIn("disputed", (self.out / "result.json").read_text())
 
     def test_unmet_criterion_blocks_delivery(self):
-        self.task["checks"] = [[sys.executable, "-c", "pass"]]
         bad = review({"required": {}, "disputed": {}}, [])
         bad["assessment"][0]["passed"] = False
-        with patch("rsi.agent", side_effect=[dict(criteria=["check"]), {}, bad]):
+        with patch("rsi.agent", side_effect=[dict(criteria=["check"]), development(), bad]):
             with self.assertRaisesRegex(ValueError, "Unmet criteria"):
                 rsi.run(self.repo, self.task, self.out, 1, 30)
         self.assertFalse((self.out / "final").exists())
@@ -145,7 +147,30 @@ class Workflow(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rsi.indexed(rows, {"a": {}})
 
-    def test_timeout(self):
-        failure = rsi.check(self.repo, [[sys.executable, "-c", "import time; time.sleep(5)"]],
-                            self.out, 0.1)
-        self.assertEqual(failure["exit"], "timeout")
+    def test_cli_contract(self):
+        task = rsi.load_task(Path(rsi.__file__).with_name("task.example.json"))
+        self.assertEqual(set(task), {"requirement"})
+        outputs = {
+            "intake": dict(report="plan", criteria=["check"]),
+            "develop": development(),
+            "review": review({"required": {}, "disputed": {}}, ["bug"]),
+            "adjudicate": dict(report="fix", decisions=[dict(id="X", accept=True, reason="bug")]),
+        }
+
+        def cli(cmd, **kwargs):
+            output = Path(cmd[cmd.index("-o") + 1])
+            role = output.stem
+            self.assertIn(rsi.ROLES[role], kwargs["input"].decode())
+            schema = json.loads(Path(cmd[cmd.index("--output-schema") + 1]).read_text())
+            self.assertEqual(set(schema["required"]), set(outputs[role]))
+            rsi.save(output, outputs[role])
+
+        with patch("subprocess.run", cli):
+            for role, expected in outputs.items():
+                self.assertEqual(rsi.agent(role, self.repo, self.out, {"task": task}, 30), expected)
+
+    def test_missing_self_test_blocks_review(self):
+        with patch("rsi.agent", side_effect=[dict(criteria=["one", "two"]), development()]) as agent:
+            with self.assertRaisesRegex(ValueError, "ID"):
+                rsi.run(self.repo, self.task, self.out, 1, 30)
+            self.assertEqual(agent.call_count, 2)
