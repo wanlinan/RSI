@@ -7,9 +7,24 @@ from unittest.mock import patch
 import rsi
 
 
-def development(passed=True):
-    return dict(report="changed", self_tests=[
-        dict(id="C1", command="read value", passed=passed, evidence="observed value")])
+SCRIPT = """\
+import json
+import os
+from pathlib import Path
+
+value = int(Path("value").read_text())
+Path("acceptance-only.txt").write_text("scratch")
+rows = [dict(id="C1", passed=value >= 2, evidence=f"value={value}")]
+Path(os.environ["RSI_RESULTS"]).write_text(json.dumps(rows), encoding="utf8")
+"""
+
+
+def intake(script=SCRIPT):
+    return dict(report="plan", criteria=["value >= 2"], script=script)
+
+
+def development():
+    return dict(report="changed")
 
 
 def review(ctx, findings, fixed=True, maintain=False):
@@ -46,33 +61,37 @@ class Workflow(unittest.TestCase):
         def fake(role, repo, folder, context, timeout):
             calls.append(role)
             if role == "intake":
-                return dict(report="plan", criteria=["value >= 2"])
+                return intake()
             if role == "adjudicate":
                 return ruling(context, True)
             if role == "develop":
+                self.assertFalse((repo / "acceptance-only.txt").exists())
                 n = len(context["history"]) + 1
                 if n == 2:
-                    self.assertEqual(context["history"][-1]["failed_self_tests"], ["C1"])
+                    self.assertFalse(context["history"][-1]["acceptance"]["passed"])
                 if n == 3:
                     self.assertIn("R2-P1-1", context["required"])
                 (repo / "value").write_text(str(n))
                 (repo / "new.bin").write_bytes(b"\0abc")
-                return development(n >= 2)
+                return development()
             if role == "review":
-                self.assertTrue(context["self_tests"]["C1"]["passed"])
+                self.assertTrue(context["acceptance"]["passed"])
+                self.assertFalse((repo / "acceptance-only.txt").exists())
                 return review(context, [] if (repo / "value").read_text() == "3" else ["fix"])
-            return dict(report="ok")
+            self.fail(f"Unexpected role {role}")
 
         with patch("rsi.agent", fake):
             self.assertEqual(rsi.run(self.repo, self.task, self.out, 3, 30), 0)
         self.assertEqual(calls, ["intake", "develop", "develop", "review", "adjudicate", "develop", "review"])
         self.assertEqual((self.repo / "value").read_text(), "0")
+        self.assertFalse((self.out / "final/acceptance-only.txt").exists())
         rsi.git(self.repo, "apply", str(self.out / "accepted.patch"))
         self.assertEqual((self.repo / "value").read_text(), "3")
         self.assertEqual((self.repo / "new.bin").read_bytes(), b"\0abc")
+        self.assertFalse((self.repo / "acceptance-only.txt").exists())
 
     def test_exhausted(self):
-        with patch("rsi.agent", side_effect=[dict(criteria=["check"]), development(False)]) as agent:
+        with patch("rsi.agent", side_effect=[intake(), development()]) as agent:
             self.assertEqual(rsi.run(self.repo, self.task, self.out, 1, 30), 1)
             self.assertEqual(agent.call_count, 2)
         self.assertFalse((self.out / "accepted.patch").exists())
@@ -97,13 +116,13 @@ class Workflow(unittest.TestCase):
         def fake(role, repo, folder, ctx, timeout):
             calls.append(role)
             if role == "intake":
-                return dict(report="plan", criteria=["value >= 2"])
+                return intake()
             self.assertEqual(ctx["plan"]["criteria"], ["value >= 2"])
             if role == "develop":
                 n = calls.count(role)
                 if n > 1:
                     self.assertEqual(list(ctx["required"]), ["R1-P1-1"])
-                (repo / "value").write_text(str(n))
+                (repo / "value").write_text(str(n + 1))
                 return development()
             if role == "adjudicate":
                 result = ruling(ctx, True)
@@ -118,7 +137,7 @@ class Workflow(unittest.TestCase):
 
         with patch("rsi.agent", fake):
             self.assertEqual(rsi.run(self.repo, self.task, self.out, 3, 30), 0)
-        self.assertEqual((self.out / "final/value").read_text(), "3")
+        self.assertEqual((self.out / "final/value").read_text(), "4")
 
     def test_dispute_never_delivers(self):
 
@@ -127,7 +146,10 @@ class Workflow(unittest.TestCase):
                 return review(ctx, [] if ctx["disputed"] else ["bug"], maintain=True)
             if role == "adjudicate":
                 return ruling(ctx, False)
-            return development() if role == "develop" else dict(report="ok", criteria=["check"])
+            if role == "develop":
+                (repo / "value").write_text("2")
+                return development()
+            return intake()
 
         with patch("rsi.agent", fake):
             self.assertEqual(rsi.run(self.repo, self.task, self.out, 2, 30, passes=2), 1)
@@ -137,7 +159,10 @@ class Workflow(unittest.TestCase):
     def test_unmet_criterion_blocks_delivery(self):
         bad = review({"required": {}, "disputed": {}}, [])
         bad["assessment"][0]["passed"] = False
-        with patch("rsi.agent", side_effect=[dict(criteria=["check"]), development(), bad]):
+        (self.repo / "value").write_text("2")
+        rsi.git(self.repo, "-c", "user.name=test", "-c", "user.email=test@example.org",
+                "commit", "-qam", "satisfy script")
+        with patch("rsi.agent", side_effect=[intake(), development(), bad]):
             with self.assertRaisesRegex(ValueError, "Unmet criteria"):
                 rsi.run(self.repo, self.task, self.out, 1, 30)
         self.assertFalse((self.out / "final").exists())
@@ -151,7 +176,7 @@ class Workflow(unittest.TestCase):
         task = rsi.load_task(Path(rsi.__file__).with_name("task.example.json"))
         self.assertEqual(set(task), {"requirement"})
         outputs = {
-            "intake": dict(report="plan", criteria=["check"]),
+            "intake": intake(),
             "develop": development(),
             "review": review({"required": {}, "disputed": {}}, ["bug"]),
             "adjudicate": dict(report="fix", decisions=[dict(id="X", accept=True, reason="bug")]),
@@ -169,8 +194,29 @@ class Workflow(unittest.TestCase):
             for role, expected in outputs.items():
                 self.assertEqual(rsi.agent(role, self.repo, self.out, {"task": task}, 30), expected)
 
-    def test_missing_self_test_blocks_review(self):
-        with patch("rsi.agent", side_effect=[dict(criteria=["one", "two"]), development()]) as agent:
-            with self.assertRaisesRegex(ValueError, "ID"):
-                rsi.run(self.repo, self.task, self.out, 1, 30)
-            self.assertEqual(agent.call_count, 2)
+    def test_invalid_acceptance_blocks_review(self):
+        row = dict(id="C1", passed=True, evidence="value=2")
+        cases = {
+            "no-file": None,
+            "missing-id": [],
+            "duplicate": [row, row],
+            "unknown": [dict(row, id="C2")],
+            "no-evidence": [dict(row, evidence="  ")],
+            "bad-boolean": [dict(row, passed="true")],
+            "nonzero": [row],
+        }
+        for name, rows in cases.items():
+            with self.subTest(case=name):
+                out = self.out / name
+                out.mkdir()
+                script = "import os, pathlib\n"
+                if rows is not None:
+                    script += f'pathlib.Path(os.environ["RSI_RESULTS"]).write_text({json.dumps(rows)!r})\n'
+                if name == "nonzero":
+                    script += "raise SystemExit(7)\n"
+                with patch("rsi.agent", side_effect=[intake(script), development()]) as agent:
+                    self.assertEqual(rsi.run(self.repo, self.task, out, 1, 30), 1)
+                    self.assertEqual(agent.call_count, 2)
+                self.assertFalse((out / "accepted.patch").exists())
+                result = json.loads((out / "result.json").read_text(encoding="utf8"))
+                self.assertFalse(result["history"][0]["acceptance"]["passed"])

@@ -1,6 +1,10 @@
 """Run a fixed requirement against a local Git repository."""
 import argparse
+import hashlib
 import json
+import os
+import signal
+import time
 import subprocess
 import sys
 import tempfile
@@ -39,12 +43,20 @@ def snapshot(repo, base):
 
 
 ROLES = {
-    "intake": "作为统筹 Intake，只读分析固定需求和代码。report 写开发计划和风险，criteria 逐项给出可验证的验收条件及验证方法，覆盖原需求，不扩展范围。",
-    "develop": "直接开发并修复 required，报告每项 ID、修改和证据。自行选择、编写和实际运行测试。"
-               "失败就在当前工作区修复重测，最终代码必须重新验证全部条件。禁止提交、推送、削弱测试或绕过验收。"
-               "按 plan.criteria 的 1 起始编号 C1、C2 等逐项填写 self_tests，command 写实际执行的命令或验证步骤，"
-               "evidence 写观察结果。未执行、受阻或失败必须标记 passed=false 并说明原因。",
-    "review": "只读检视 git diff HEAD 和源码，按 plan.criteria 顺序逐项填写 assessment 的 passed 和 evidence，独立核对 self_tests 的证据、测试覆盖和有效性，不直接采信自测结论。"
+    "intake": "作为统筹 Intake，只读分析需求和代码。report 写开发计划和风险，criteria 按顺序给出验收条件。"
+              "script 必须是完整可直接运行的 Python 3 验收脚本源码，不带 Markdown。脚本由控制器执行，"
+              "你只编写不执行。以候选仓库为 cwd，基线副本在环境变量 RSI_BASELINE，输出目录 RSI_OUTPUT_DIR。"
+              "runtime 是控制器的可用资源说明，验收时通过 os.environ 读取对应路径。"
+              "脚本必须实际启动所需测试或训练、采集日志并核对需求，优先尝试核心复现，独立项目失败后尽量继续其余项。"
+              "不得依赖沙箱设备、开发报告、未提供的占位脚本或历史结果。禁止安装依赖、修改系统、读取密钥或访问外网。"
+              "未执行、跳过、证据不足、异常均为失败。即使失败也要用 finally 把 JSON 数组写到 os.environ['RSI_RESULTS'] 指定文件，"
+              "逐条仅含 id (C1、C2 等)、passed (布尔)、evidence (具体实测值或原因及日志路径)。全部通过才退出 0。",
+    "develop": "直接修改当前仓库实现核心需求，补充测试并在可用环境自测，逐项修复 required。"
+               "plan.script 是 Intake 固定的验收脚本，控制器会在独立环境用候选代码实际执行。"
+               "你的沙箱看不到设备或无法联网属正常现象，不能因此放弃核心实现。参考 history 中的验收日志返工。"
+               "禁止改动验收脚本、伪造结果、提交或推送。report 说明修改、自测及未验证风险。",
+    "review": "只读检视 git diff HEAD 和源码，按 plan.criteria 顺序逐项填写 assessment 的 passed 和 evidence，"
+              "独立审核 plan.script 与 acceptance 的证据和测试覆盖，不能仅凭退出码或开发自述通过。"
               "对 required 每项返回 verification，fixed 仅在已修复且有证据时为真。"
               "对 disputed 每项返回 reconsideration，说明撤回理由或维持意见的新证据。"
               "findings 仅列新增阻塞问题，每项含位置、证据和修复建议。不要重复 required、queued、disputed。"
@@ -65,9 +77,8 @@ def many(item):
 STRING = dict(type="string")
 BOOL = dict(type="boolean")
 SCHEMAS = {
-    "intake": record(report=STRING, criteria=many(STRING)),
-    "develop": record(report=STRING, self_tests=many(record(id=STRING, command=STRING,
-                                                           passed=BOOL, evidence=STRING))),
+    "intake": record(report=STRING, criteria=many(STRING), script=STRING),
+    "develop": record(report=STRING),
     "review": record(report=STRING, findings=many(STRING),
                      assessment=many(record(passed=BOOL, evidence=STRING)),
                      verification=many(record(id=STRING, fixed=BOOL, evidence=STRING)),
@@ -111,7 +122,7 @@ def agent(role, repo, folder, context, timeout):
 
 def indexed(rows, expected):
     items = {row["id"]: row for row in rows}
-    if len(items) != len(rows) or items.keys() != expected.keys():
+    if len(items) != len(rows) or items.keys() != set(expected):
         raise ValueError("Missing, duplicate or unknown issue ID")
     return items
 
@@ -162,7 +173,83 @@ def inspect(source, base, patch, folder, context, record, timeout, limit):
     return None  # Dispute budget exhausted. Never deliver this candidate.
 
 
-def run(source, task, out, rounds, timeout, passes=5):
+RESULT_ROWS = many(record(id=STRING, passed=BOOL, evidence=STRING))
+RESOURCES = ("DSV41_CONFIG", "DSV41_DATA_DIR", "ENGRAM_ASSETS_PATH",
+             "ASCEND_RT_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES", "RSI_RESOURCES")
+
+
+def execute(cmd, repo, env, log, timeout):
+    with log.open("wb") as stream:
+        proc = subprocess.Popen(cmd, cwd=repo, env=env, stdin=subprocess.DEVNULL, stdout=stream,
+                                stderr=subprocess.STDOUT, start_new_session=os.name == "posix")
+        try:
+            return proc.wait(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            if os.name == "posix":
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                proc.kill()
+            proc.wait()
+            raise
+
+
+def accept(source, base, patch, folder, plan, timeout, executor=None):
+    job = folder / "acceptance"
+    job.mkdir()
+    repo = job / "candidate"
+    checkout(source, base, repo, patch)
+    checkout(source, base, job / "baseline")
+    outputs = job / "output"
+    outputs.mkdir()
+    script = job / "accept.py"
+    # Regenerate from the immutable in-memory plan, never from developer files.
+    raw = plan["script"].encode("utf8")
+    script.write_bytes(raw)
+    results = outputs / "results.json"
+    log = job / "run.log"
+    env = {k: v for k, v in os.environ.items() if k.upper() in {
+        "PATH", "SYSTEMROOT", "WINDIR", "LANG", "LC_ALL", "LD_LIBRARY_PATH", "VIRTUAL_ENV",
+        "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "MAX_JOBS",
+        "PYTHONHASHSEED", "PYTHONPATH", *RESOURCES} or k.startswith(("ASCEND_", "HCCL_", "CANN_"))}
+    env.update(RSI_RESULTS=str(results), RSI_BASELINE=str(job / "baseline"),
+               RSI_OUTPUT_DIR=str(outputs), HOME=str(outputs), TMPDIR=str(outputs),
+               PYTHONPATH=os.pathsep.join(filter(None, [str(repo), env.get("PYTHONPATH")])),
+               PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
+    cmd = [sys.executable, "-u", str(script)]
+    if executor:
+        cmd.insert(0, str(executor))
+    summary = dict(passed=False, exit_code=None, script_sha256=hashlib.sha256(raw).hexdigest(),
+                   patch_sha256=hashlib.sha256(patch).hexdigest(), results=[])
+    start = time.monotonic()
+    try:
+        summary["exit_code"] = execute(cmd, repo, env, log, timeout)
+        if script.read_bytes() != raw:
+            raise ValueError("Acceptance script changed during execution")
+        if (outputs.is_symlink() or results.is_symlink() or not results.is_file()
+                or results.stat().st_size > 1024 * 1024):
+            raise ValueError("Missing or unsafe results.json (limit 1 MiB)")
+        rows = json.loads(results.read_text(encoding="utf8"))
+        validate(rows, RESULT_ROWS)
+        indexed(rows, {f"C{i}" for i in range(1, len(plan["criteria"]) + 1)})
+        summary["results"] = rows
+        summary["passed"] = summary["exit_code"] == 0 and all(row["passed"] for row in rows)
+    except subprocess.TimeoutExpired:
+        summary["error"] = f"Timeout after {timeout}s"
+    except (ValueError, OSError) as exc:
+        summary["error"] = str(exc)
+    if log.exists():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 6000))
+            summary["log_tail"] = stream.read().decode(errors="replace")
+    summary["seconds"] = round(time.monotonic() - start, 2)
+    save(job / "summary.json", summary)
+    return summary
+
+
+def run(source, task, out, rounds, timeout, passes=5, executor=None, acceptance_timeout=None):
     base = git(source, "rev-parse", "--verify", "HEAD").decode().strip()
     save(out / "task.json", task)
     state = dict(base=base, status="running", history=[])
@@ -170,7 +257,10 @@ def run(source, task, out, rounds, timeout, passes=5):
     save(result, state)
     dev = out / "developer"
     checkout(source, base, dev)
-    plan = agent("intake", dev, out, {"task": task}, timeout)
+    runtime = {key: os.environ[key] for key in RESOURCES if key in os.environ}
+    plan = agent("intake", dev, out, dict(task=task, runtime=runtime), timeout)
+    (out / "accept.py").write_bytes(plan["script"].encode("utf8"))
+    compile(plan["script"], "accept.py", "exec")
     if not plan["criteria"]:
         raise ValueError("Intake must supply acceptance criteria")
     required = {}
@@ -186,13 +276,13 @@ def run(source, task, out, rounds, timeout, passes=5):
         (folder / "candidate.patch").write_bytes(patch)
         record = dict(round=n, change=change)
         state["history"].append(record)
-        expected = {f"C{i}": item for i, item in enumerate(plan["criteria"], 1)}
-        tests = indexed(change["self_tests"], expected)
-        failed = [key for key, row in tests.items() if not row["passed"]]
-        record["failed_self_tests"] = failed
-        save(folder / "self_test_status.json", dict(criteria=expected, failed=failed))
-        if not failed:
-            context["self_tests"] = tests
+        save(result, state)
+        print("Running Intake acceptance script", flush=True)
+        check = accept(source, base, patch, folder, plan, acceptance_timeout or timeout, executor)
+        record["acceptance"] = check
+        save(result, state)
+        if check["passed"]:
+            context["acceptance"] = check
             required = inspect(source, base, patch, folder, context, record, timeout, passes)
             if required is None:
                 state["status"] = "disputed"
@@ -218,7 +308,17 @@ def main():
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--passes", type=int, default=5)
+    parser.add_argument("--executor", type=Path, help="Trusted launcher receiving python -u accept.py")
+    parser.add_argument("--acceptance-timeout", type=int, help="Seconds per acceptance run (default: --timeout)")
     args = parser.parse_args()
+    if args.executor:
+        args.executor = args.executor.resolve()
+        if not args.executor.is_file() or not os.access(args.executor, os.X_OK):
+            parser.error("--executor must be executable")
+    elif getattr(os, "geteuid", lambda: -1)() == 0:
+        parser.error("Use a non-root account or configure an isolated --executor")
+    if args.acceptance_timeout is not None and args.acceptance_timeout < 1:
+        parser.error("--acceptance-timeout must be positive")
     if min(args.rounds, args.timeout, args.passes) < 1:
         parser.error("rounds, passes and timeout must be positive")
     source = args.repo.resolve()
@@ -227,10 +327,11 @@ def main():
     out = Path(tempfile.mkdtemp(prefix="rsi-", dir=runs)).resolve()
     print(out, flush=True)
     try:
-        code = run(source, load_task(args.task), out, args.rounds, args.timeout, args.passes)
+        code = run(source, load_task(args.task), out, args.rounds, args.timeout, args.passes,
+                   args.executor, args.acceptance_timeout)
         print(json.loads((out / "result.json").read_text(encoding="utf8"))["status"])
         return code
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+    except (OSError, ValueError, SyntaxError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
         result = out / "result.json"
         state = json.loads(result.read_text(encoding="utf8")) if result.exists() else {}
         save(result, dict(state, status="error", error=str(exc)))
