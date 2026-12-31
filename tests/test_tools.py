@@ -24,20 +24,34 @@ class TemporaryCase(unittest.TestCase):
 
 
 class SessionEvents(TemporaryCase):
-    def test_only_reviewer_has_baseline_only_public_mount(self):
+    def test_reviewer_mounts_only_baseline_objective_and_criteria_read_only(self):
         public = self.root / "public"
         (public / "baseline").mkdir(parents=True)
+        for name in ("objective.json", "requirements_registry.json", "resources.json"):
+            (public / name).write_text("{}")
         for role in ("reviewer", "leader", "developer"):
             root = self.root / "agents" / role
             (root / "public").mkdir(parents=True)
             with self.subTest(role=role), patch("agents.shutil.which", return_value=sys.executable), \
                  patch("agents.os.geteuid", return_value=0, create=True):
                 cmd = agents._mounts(root, self.root / "call", self.root / "assets", False)
+                if role == "developer":
+                    index = cmd.index("/verify.py")
+                    self.assertEqual(cmd[index - 2], "--ro-bind")
+                else:
+                    self.assertNotIn("/verify.py", cmd)
                 binds = [(flag, src, dest) for flag, src, dest in zip(cmd, cmd[1:], cmd[2:])
                          if flag in ("--ro-bind", "--bind") and dest.startswith("/work/public")]
                 if role == "reviewer":
-                    self.assertEqual(binds, [("--ro-bind", str(public / "baseline"), "/work/public/baseline")])
+                    allowed = ("baseline", "objective.json", "requirements_registry.json")
+                    self.assertCountEqual(binds, [("--ro-bind", str(public / name), "/work/public/" + name)
+                                                  for name in allowed])
                     self.assertTrue((root / "public/baseline").is_dir())
+                    for name in allowed[1:]:
+                        self.assertTrue((root / "public" / name).is_file())
+                    self.assertNotIn(str(public / "resources.json"), cmd)
+                    self.assertNotIn(str(self.root / "agents/developer"), cmd)
+                    self.assertIn(("--ro-bind", str(root), "/work"), list(zip(cmd, cmd[1:], cmd[2:])))
                     self.assertNotIn("/resources", cmd)
                     self.assertNotIn("/work/jobs", cmd)
                 else:

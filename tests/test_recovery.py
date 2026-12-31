@@ -92,7 +92,9 @@ class Transport(unittest.TestCase):
                     stream.write((json.dumps(row) + "\n").encode())
 
             popen.return_value.communicate.side_effect = respond
-            result = agents.Codex(30, retries=2)("analyze", self.root, {}, {})
+            ask = agents.Codex(30, retries=2)
+            result = ask("analyze", self.root, {}, {})
+            self.assertEqual(ask.log_ids, [call.parent.name for call in self.logs])
             self.assertEqual(result, {"report": "ok"})
             return [c.args[0] for c in sleep.call_args_list]
 
