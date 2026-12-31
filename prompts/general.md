@@ -25,7 +25,7 @@ rsi task.json --repo "$REPO" --runs "$RUNS" --rounds 10 --timeout 43200
 
 - Leader 负责需求分析、制定文字验收条件、处理阻塞和裁决检视意见。
 - Developer 负责编写验收脚本、自主开发、自测和迭代修复。
-- Reviewer 负责独立检视代码。
+- Reviewer 对照目标和正式验收条件，独立检视代码、项目测试、验收计划、脚本和配置。
 
 不得修改 RSI 框架、角色职责、内置 Skill 和裁决机制。外层 Codex 只负责环境准备、启动、监控和基础设施故障恢复，不得介入开发闭环。
 

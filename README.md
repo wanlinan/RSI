@@ -1,6 +1,8 @@
 # RSI · 从一个目标到可检视的代码交付
 
-在 Linux 上给 RSI 一份本地 Git 仓库和一条任务目标。Leader 拆解需求与验收条件，Developer 编写测试、开发和实测，Reviewer 独立检视代码。Leader 根据原始目标裁决，决定继续迭代、等待外部条件或导出 `final/`。开发使用独立副本，源仓库保持原样。
+在 Linux 上给 RSI 一份本地 Git 仓库和一条任务目标。Leader 拆解需求与验收条件，Developer 编写测试、开发和实测，Reviewer 独立检视代码与验收方法。Leader 根据原始目标裁决，决定继续迭代、等待外部条件或导出 `final/`。开发使用独立副本，源仓库保持原样。
+
+RSI 固定产品需求，按缺陷跟踪修复。Developer 在沙箱内执行验收计划，控制器核对原始日志并生成逐项结果。局部修复可在同一轮完成，交付前必须经过独立完整审查。参阅[验收计划与迭代策略](docs/verification.md)。
 
 [安装](#安装) · [运行第一个任务](#运行第一个任务) · [配置模型](#配置模型) · [状态与恢复](#状态与恢复) · [Ascend 八卡训练](#ascend-八卡训练) · [角色隔离与交付记录](docs/workflow.md) · [案例索引](docs/cases.md)
 
@@ -94,6 +96,8 @@ rsi task.json --repo "$REPO" --runs "$RUNS" --model your-model --effort high
 
 先确认旧控制器和训练作业已结束。首次用新版 `--resume` 继续未完成的角色调用时，控制器会在运行目录锁内迁移旧角色工作区、技能缓存、Codex 会话目录及线程标识，保留原记忆和历史交付。遇到新旧目录或会话键并存时会报错，防止覆盖。查询状态、检查已完成的任务和单独恢复导出不会迁移角色目录。
 
+旧版未完成任务首次恢复时保留已登记的需求与工作区，将历轮已采纳的代码意见转入缺陷台账，交由 Reviewer 复核。使用旧格式且尚在 `review` 或 `decide` 的候选需要 Developer 补齐验收计划并重新验证。已批准的导出仍可离线完成。
+
 ## 状态与恢复
 
 把第一次运行输出的目录赋给 `RUN`。状态查询不启动角色，不要求重新登录。
@@ -107,10 +111,13 @@ rsi --resume "$RUN"
 rsi --resume "$RUN" --rounds 10
 ```
 
+任务完成、暂停、中断或达到上限时，终端自动打印各轮、各次尝试、阶段和验收检查的耗时，以及各角色、控制器和累计执行时间。`rsi --status "$RUN"` 可再次查看，`--json` 的 `timing` 字段便于进一步统计。原始记录在 `controller/metrics.jsonl`，完成后随 `final/metrics.jsonl` 交付。验收时间已包含在开发阶段，暂停等待恢复的时间不计入累计执行。[计时口径和日志字段](docs/verification.md#结果与测量)
+
 |状态|下一步|
 |---|---|
 |`ready` / `running`|查看 `controller/logs/`。原进程意外退出后可在同目录恢复。目录锁阻止两个控制器同时写入。|
-|`paused`|阅读 `blockers/round-*/attempt-*/triage.json`。补齐 Leader 指明的外部条件后显式恢复。|
+|`paused`|阅读 `blockers/round-*/attempt-*/triage.json` 或 `designs/round-*/plan.json`。补齐 Leader 指明的外部条件后显式恢复。|
+|`budget_limit`|用 `--budget-minutes` 增加累计调用预算后恢复。|
 |`round_limit`|提高 `--rounds`，保留原有轮次、会话和记录。|
 |`error`|先查 `controller/state.json`、最近一次 `stderr.log`、`events.jsonl` 和训练作业回执。修复环境后继续。|
 |`completed`|检查 `final/summary.md`、`accepted.patch`、`project/`、`acceptance/`、`evidence/` 和 `review_history/`。再次恢复不会重跑角色。|
@@ -123,13 +130,16 @@ rsi --resume "$RUN" --rounds 10
 
 |选项|默认值|含义|
 |---|---:|---|
-|`--rounds`|5|总轮数上限，阻塞裁决和同轮返工不另计一轮|
+|`--rounds`|5|总轮数上限，同轮尝试达到上限后进入下一轮|
+|`--max-attempts`|3|每轮最多尝试次数，包含首次开发|
+|`--design-review`|关闭|首次开发前先提交并评审方案，后续仍会按风险触发复审|
+|`--budget-minutes`|0|累计角色调用时间上限，0 表示无限制，在两次调用之间检查|
 |`--timeout`|7200|每次角色调用的秒数，包含等待训练的时间|
 |`--retries`|2|每次角色调用额外的传输重试上限，0–5，0 表示关闭|
 |`--retry-delay`|5|首次重试等待秒数，1–300|
 |`--min-free-gib`|0|启动或恢复前的最低可用磁盘空间，单位 GiB。检查不预留空间，长期任务需持续关注磁盘|
 
-命令返回 0 表示相应操作成功，1 表示暂停、达到轮数上限或八卡预检未通过，2 表示参数、环境或执行错误，130 表示收到中断。查询命令返回 0 代表成功读取状态，请同时查看 `status` 字段。
+命令返回 0 表示相应操作成功，1 表示暂停、达到轮数或时间预算上限、或八卡预检未通过，2 表示参数、环境或执行错误，130 表示收到中断。查询命令返回 0 代表成功读取状态，请同时查看 `status` 字段。
 
 ## Ascend 八卡训练
 
@@ -157,7 +167,7 @@ rsi task.json --repo "$REPO" "${opts[@]}" --rounds 10 --timeout 43200
 
 ## 如何检查交付
 
-初审和复审自动加载内置独立检视技能。Reviewer 只读原始目标、基线、候选项目、累计补丁与历轮采纳意见。Leader 另行核对验收脚本和实测证据，即使 Reviewer 没有意见也会逐项裁决。[角色可见范围及记录目录](docs/workflow.md) 说明了完整信息流。每个角色复用独立会话，使用同一启动用户的 CLI 登录。整个运行目录包含私有记录，分享前请检查交付内容。
+初审和复审自动加载内置独立检视技能。Reviewer 对照原始目标和正式验收条件，只读检视基线、候选代码、项目测试、补丁、验收计划、脚本和配置。开发报告、私有对话、实验日志和自测结论不随快照交给 Reviewer。Leader 按文件路径读取正式验收条件和本次审查意见，核对原始结果与日志并逐项裁决。Developer 仅在有必要说明的事项或遇到阻塞时填写报告。最终导出时生成 `final/evidence/self-test.md`。[角色可见范围及记录目录](docs/workflow.md) 说明了完整信息流。每个角色复用独立会话，使用同一启动用户的 CLI 登录。整个运行目录包含私有记录，分享前请检查交付内容。
 
 - [Host Engram 整图混精训练](examples/dsv41-host-engram/README.md) 记录 8 轮开发和 35 项需求验收。
 - [DSV4.1 整网 MFU 优化](examples/dsv41-mfu/README.md) 记录 9 轮开发与 30 项验收。第 8 轮八卡独立确认相对提升 12.390935%，第 9 轮只修改测试。

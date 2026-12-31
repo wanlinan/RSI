@@ -26,22 +26,30 @@ def fake_codex(root, call, args):
     number = request["round"]
     req = dict(description="Update value", acceptance_criteria=["Check value"], sources=[])
     if root.name == "developer":
-        script, evidence = "acceptance/scripts/check.py", f"experiments/round-{number:03d}/result"
+        import subprocess
+        runner = Path(__file__).resolve().parents[1] / "verification.py"
         (root / "workspace/project/value").write_text(str(number))
-        (root / script).write_text("assert True")
-        (root / evidence).write_text(str(number))
-        checks = [dict(id=str(i), passed=True, detail="checked", script=script, evidence=evidence)
-                  for i in range(1, number + 1)]
-        answer = dict(status="passed", checks=checks, report="developed")
+        (root / "acceptance/scripts/check.py").write_text(
+            "from pathlib import Path\nassert Path('value').read_text().isdigit()\nprint('checked')")
+        plan = dict(version=1, checks=[dict(id="unit", script="check.py",
+                                           assertions=[dict(requirement="1", line="checked")])])
+        (root / "acceptance/plan.json").write_text(json.dumps(plan))
+        subprocess.run([sys.executable, "-I", "-B", str(runner)], cwd=root, check=True, capture_output=True)
+        answer = dict(status="passed", report=None)
     elif root.name == "reviewer":
-        answer = dict(report="reviewed", findings=[])
-    elif "review" not in request:
+        answer = dict(report="review-body-sentinel", findings=[], rechecks=[], scope_changed=False)
+    elif "review_path" not in request:
         answer = dict(requirements=[dict(req, id="1")], constraints=[])
     else:
-        checks = [dict(id=str(i), passed=True, evidence="result") for i in range(1, number + 1)]
+        assert "review" not in request and "review-body-sentinel" not in prompt
+        assert json.loads((root / request["review_path"]).read_text())["report"] == "review-body-sentinel"
+        assert json.loads((root / request["results_path"]).read_text())["complete"]
+        assert json.loads((root / request["development_path"]).read_text()) == {"status": "passed"}
+        assert not (root / "inbox/delivery/requirements.json").exists()
+        checks = [dict(id="1", passed=number == 2, evidence="unit.log")]
         audit = dict(objective_covered=True, summary="checked", checks=checks)
-        answer = dict(completed=number == 2, summary="decided", decisions=[], acceptance_review=audit,
-                      constraints=[], requirements=[] if number == 2 else [dict(req, id="2")])
+        answer = dict(action="complete" if number == 2 else "revise", summary="decided",
+                      decisions=[], resolutions=[], acceptance_review=audit)
     (call / "answer.json").write_text(json.dumps(answer))
 
 

@@ -38,6 +38,7 @@ store = prefix / "lib/rsi"
 def payload():
     # Explicitly omit working directories, credentials and local user configuration.
     files = "agents.py flow.py rsi.py npu.py preflight.py training_box.py doctor.py settings.py recovery.py"
+    files += " convergence.py metrics.py verification.py"
     names = files.split() + ["config.example.json", "task.example.json"]
     skills = source / ".agents/skills"
     if skills.parent.is_symlink() or skills.is_symlink():
