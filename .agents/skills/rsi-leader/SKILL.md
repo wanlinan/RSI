@@ -21,6 +21,8 @@ description: RSI 统筹角色专用。分析目标、制定文字验收条件，
 2. 将目标拆为可独立核查的需求，每项包含全任务唯一的 `id`、具体 `description`、非空的 `acceptance_criteria` 和 `sources: []`。保留用户关于环境、输入、精度、范围及禁止变更的约束。
 3. 仅写文字验收条件，说明场景、可观察结果、判定标准及需要的证据。每项均应有可验证的通过路径。由 Developer 自行设计、编写和执行脚本。`constraints` 仅列出适用于实际开发和验收的项目约束，不传递 Leader 的角色指令。
 
+若目标涉及兼容性或多个执行模式，明确比较双方、需要保持的可观察行为和允许变化的范围。候选内部两种模式共用的代码，仍需独立依据才能判断其跨版本行为。
+
 ## 核对交付快照（`triage` 和 `decide`）
 
 检视时按控制器的快照路径核对。Developer 运行时的 `/work/workspace/project/` 对应 `inbox/delivery/project/`，`/work/experiments/round-NNN/` 对应 `inbox/delivery/evidence/`，`/work/acceptance/` 对应 `inbox/delivery/acceptance/`，`/work/public/baseline/` 仍对应 `public/baseline/`。NPU 进程使用 `/project`、`/acceptance`、`/resources` 和单次作业的 `/output`。报告中的路径相对 Developer 工作目录。先按上述映射检查文件、运行配置与内容，不能仅因快照重新布局或检视环境未分配设备就认定证据缺失。Developer 应自行编写脚本，Leader 的文字输出限制只适用于 Leader。
@@ -46,7 +48,11 @@ Developer 报告 `blocked` 时，先读取 `inbox/delivery/` 中的 `requirement
 2. 对照 `project/`、`candidate.patch`、`acceptance/scripts/`、`acceptance/configs/` 和 `evidence/` 检查 `development.json` 的每项结论。确认运行的代码版本、基线独立性、控制变量、阈值、执行路径、观察时机和退出状态。检查断言能否捕获错误结果，留意硬编码、跳过、替代用例、旧日志和缺失的最终状态。可只读复算关键数据，勿代跑验收、启动训练或修改交付。
 3. `checks` 对全部有效需求（含回归）各写一项，包含原 `id`、布尔值 `passed` 和 `evidence`。在 `evidence` 中给出可定位的脚本、原始记录及判断依据，区分本次复算、已有实测和代码推断。任一条件未满足、证据缺失或相互矛盾时填 `passed=false`，说明缺口和复验要求。
 
+每轮对照累计补丁，核查高影响变化实际经过的路径和判据。按相关风险查看同配置跨版本行为、旧状态恢复后待处理项的身份与顺序、字段跨组件传递后的首次读取，或非默认实现是否实际执行。检查对照双方是否共用可能出错的逻辑。在现有 `evidence` 或 `summary` 中说明关键依据和未验证范围。仅将目标缺口或有依据的代码问题转为需求。
+
 ### 再裁决代码意见并决定是否完成
+
+检查 `review.json` 的 `report` 中是否有未进入意见列表的已知失败。按用户明确的能力边界核对，区分示例默认值和明确排除项。属于目标缺口时按独立发现处理，范围外的已知限制在 `summary` 保留触发条件和排除依据。
 
 1. 读取 `review.json`，在 `decisions` 中对每条代码意见按原编号恰好裁决一次，给出采纳或拒绝的依据。没有意见时返回空数组。
 2. 将采纳的代码意见和全部验收缺口转为下一轮具体需求，使用新的唯一编号和可复验的文字条件。用 `sources` 关联本轮采纳的意见编号，不得引用拒绝的编号。独立发现的验收问题使用 `sources: []`，无需虚构 Reviewer 意见。

@@ -16,6 +16,24 @@ Choose the experiment that best separates competing explanations.
 | A threshold is enforced | Exercise the nearest legal values below, at and above the transition | Selected path and rejection semantics |
 | Cost follows active work | Fix active work and increase total capacity, then reverse | Peak resource use and growth slope |
 
+## Follow a change across boundaries
+
+Pick the relevant transitions from the cumulative diff. Start with the most
+consequential silent change or first-use failure. Use a legal caller from the
+project and a control that differs in one decision. Avoid a full product of options.
+
+| Changed behavior | Discriminating probe |
+|---|---|
+| Splitting, ordering or indexing | Find callers that persist a cursor or pending work. Save partway through a source on the baseline and resume on the candidate. Choose equal counts with different item identities or offsets. Compare replay with uninterrupted execution through the next source boundary. If state is incompatible, check that rejection precedes any progress and the documented migration works. |
+| Emitted field or type | Trace the producer, schema, transport and consumer. Compare the first item through the real transport with a direct call. Check keys, types, structure and values with the field present and absent where legal. |
+| Alternate dispatch | Find a supported option that bypasses the edited helper. Confirm which implementation ran and compare its result with a simple reference. When state is reused, cross a dispatch threshold in both directions on the same instance and check the next operation. |
+| Shared default or preprocessing | Compare versions with the same user configuration. Where modes share this logic, compare modes separately. Pass through the real configuration parser with one option omitted, then set it explicitly. Choose an input where that choice matters. Check downstream effects even when the primary result matches. |
+
+In a read-only review, derive the expected and actual observations from source
+when execution is unavailable. Distinguish a new regression, an existing gap in
+requested coverage, an intentional migration and an unmeasured risk. A missing
+test alone does not establish a defect.
+
 ## Separate a stale decision from a bad implementation
 
 Suppose a document renderer starts pooling formatters. Render the same value
